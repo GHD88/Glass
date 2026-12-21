@@ -238,6 +238,8 @@ sealed partial class Glass {
             case "searchTint":SetSearchTint(a);break;
             case "profiles":case "profileData":case "chromeList":case "chromeCopy":case "store":Migrate(command,a);break;
             case "inspectUpdate":InspectUpdate();break;
+            case "checkOnlineUpdate":CheckOnlineUpdate();break;
+            case "onlineUpdateStatus":ReportOnlineUpdate(onlineUpdateStatus,onlineUpdateBusy);break;
             case "translatePage":TranslatePage(p,a);break;
             case "storeInstall":StoreInstall(p);break;
             case "extUpdate":case "extList":case "extAdd":case "extEnable":case "extRemove":Extensions(command,a);break;

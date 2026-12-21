@@ -21,7 +21,7 @@ app.use(helmet({contentSecurityPolicy:{directives:{'upgrade-insecure-requests':n
 app.get('/healthz',async(req,res)=>{
     res.set('Cache-Control','no-store');
     await db.get('SELECT 1 AS ok');
-    res.json({ok:true,database:env.DATABASE_URL?'postgres':'sqlite'});
+    res.json({ok:true,database:env.DATABASE_URL?'postgres':'sqlite',feedbackConfigured:!!(mail||(env.HOST67_MAIL_TOKEN&&env.HOST67_MAIL_FROM))});
 });
 app.use('/api',(req,res,next)=>{
   res.set('Cache-Control','no-store');

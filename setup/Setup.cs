@@ -7,7 +7,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.Linq;
 [assembly:AssemblyTitle("GLASS — Установка")]
-[assembly:AssemblyVersion("1.0.0.9")]
+[assembly:AssemblyVersion("1.0.0.10")]
 [assembly:AssemblyProduct("Glass 1.0")]
 
 sealed partial class Setup : Form {
@@ -50,7 +50,7 @@ sealed partial class Setup : Form {
     static void Register(){
         using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(uninstallKey)){
             key.SetValue("DisplayName","Glass 1.0");
-            key.SetValue("DisplayVersion","1.0.0.9");
+            key.SetValue("DisplayVersion","1.0.0.10");
             key.SetValue("InstallLocation",target);
             key.SetValue("DisplayIcon",Path.Combine(target,"Glass.exe"));
             key.SetValue("UninstallString","\""+removalPath+"\" --uninstall");
@@ -177,7 +177,7 @@ sealed partial class Setup : Form {
         try{
             Unpack(stage,meter);
             File.Copy(Application.ExecutablePath,Path.Combine(stage,"Uninstall.exe"));
-            if(FileVersionInfo.GetVersionInfo(Path.Combine(stage,"Glass.exe")).FileVersion!="1.0.0.9")throw new InvalidDataException("Glass.exe");
+            if(FileVersionInfo.GetVersionInfo(Path.Combine(stage,"Glass.exe")).FileVersion!=Assembly.GetExecutingAssembly().GetName().Version.ToString())throw new InvalidDataException("Glass.exe");
             Validate(destination);
             if(!Directory.Exists(destination)){
                 Directory.Move(stage,destination);
@@ -260,7 +260,22 @@ sealed partial class Setup : Form {
         if(args.Length==1&&args[0]=="--verify")return Verify();
         Locate();
         if(args.Length==1&&(args[0]=="--uninstall"||args[0]=="--remove-files"))return Uninstall(args[0]=="--remove-files");
-        Application.Run(new Setup());
+        bool update=args.Length==2&&args[0]=="--auto-update";
+        if(update){
+            int processId;
+            if(prior==null||!Int32.TryParse(args[1],out processId))return 1;
+            try{
+                using(var existing=Process.GetProcessById(processId)){
+                    if(!existing.HasExited&&String.Equals(existing.MainModule.FileName,Path.Combine(prior,"Glass.exe"),StringComparison.OrdinalIgnoreCase)){
+                        if(!existing.WaitForExit(30000))return 1;
+                    }
+                }
+            }catch(ArgumentException){}
+            Version installed;
+            if(!Version.TryParse(FileVersionInfo.GetVersionInfo(Path.Combine(prior,"Glass.exe")).FileVersion,out installed)||
+                installed>=Assembly.GetExecutingAssembly().GetName().Version)return 1;
+        }
+        Application.Run(new Setup(update));
         return 0;
     }
 }

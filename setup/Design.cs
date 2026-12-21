@@ -19,6 +19,7 @@ sealed partial class Setup {
     readonly ActionButton browse=new ActionButton(),cancel=new ActionButton(),install=new ActionButton(),close=new ActionButton();
     float scale;
     bool working,finished;
+    readonly bool automatic;
     int progress;
     static bool RuntimeReady(){
         foreach(var hive in new[]{Microsoft.Win32.Registry.LocalMachine,Microsoft.Win32.Registry.CurrentUser})
@@ -107,7 +108,8 @@ sealed partial class Setup {
     void Choice(Option c,string label,bool chosen,int x,int y,int width){
         c.Text=label;c.Checked=chosen;c.unit=scale;c.Cursor=Cursors.Hand;Place(c,x,y,width,31);
     }
-    Setup(){
+    Setup(bool automaticUpdate=false){
+        automatic=automaticUpdate;
         Text="Установщик Glass";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle=FormBorderStyle.None;AutoScaleMode=AutoScaleMode.None;
@@ -123,8 +125,8 @@ sealed partial class Setup {
         folder.GotFocus+=delegate{Invalidate();};folder.LostFocus+=delegate{Invalidate();};
         ButtonAt(browse,"Обзор…",807,329,109,43,ChooseFolder);
         if(prior!=null){browse.Enabled=false;browse.Text="Текущая";}
-        Choice(desktop,"Ярлык на рабочем столе",prior!=null&&HasLink(false),405,396,237);
-        Choice(start,"Ярлык в меню «Пуск»",prior==null||HasLink(true),654,396,249);
+        Choice(desktop,"Ярлык на рабочем столе",!automatic&&prior!=null&&HasLink(false),405,396,237);
+        Choice(start,"Ярлык в меню «Пуск»",!automatic&&(prior==null||HasLink(true)),654,396,249);
         Choice(run,"Запустить Glass после установки",true,405,435,388);
         ButtonAt(cancel,"Отмена",643,514,116,46,delegate{Close();});
         install.primary=true;
@@ -138,7 +140,7 @@ sealed partial class Setup {
         MouseDown+=delegate(object o,MouseEventArgs e){if(e.Y<Px(48)&&e.Button==MouseButtons.Left)drag=e.Location;};
         MouseMove+=delegate{if(drag.HasValue)Location=Point.Subtract(Cursor.Position,new Size(drag.Value));};
         MouseUp+=delegate{drag=null;};
-        Shown+=delegate{install.Focus();};
+        Shown+=delegate{install.Focus();if(automatic)Apply(install,EventArgs.Empty);};
     }
     void ChooseFolder(object sender,EventArgs e){
         using(var dlg=new FolderBrowserDialog{Description="Выберите пустую папку. В непустой папке будет создана подпапка Glass.",ShowNewFolderButton=true}){
@@ -167,7 +169,7 @@ sealed partial class Setup {
             await Task.Run(()=>Stage(target,meter));
             Register();
             finished=true;
-            foreach(bool isStart in new[]{true,false}){
+            if(!automatic)foreach(bool isStart in new[]{true,false}){
                 try{Shortcut(isStart,isStart?start.Checked:desktop.Checked);}
                 catch(Exception ex){MessageBox.Show(this,"Glass установлен. Не удалось изменить ярлык.\n"+ex.Message,Text);}
             }
@@ -183,6 +185,10 @@ sealed partial class Setup {
                 if(finished)foreach(Control c in new Control[]{folder,browse,desktop,start,cancel})c.Visible=false;
                 Invalidate();install.Focus();
             }
+        }
+        if(automatic&&finished&&!IsDisposed){
+            await Task.Delay(500);
+            Apply(install,EventArgs.Empty);
         }
     }
     static void Word(Graphics g){

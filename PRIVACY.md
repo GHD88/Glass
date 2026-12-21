@@ -10,4 +10,6 @@ Feedback sends the message and any selected image through the Glass service to t
 
 The browser can be used without creating an account. Users can delete local history, bookmarks, credentials and profile data using the browser's settings. Synchronized history and password deletions propagate to connected devices. Uninstalling the program leaves the local profile intact.
 
+Glass checks GitHub Releases for a signed update manifest when the browser starts or the user requests an update. These requests do not include browser history or account credentials.
+
 Microsoft WebView2 is used to render websites. Its privacy information is available at https://privacy.microsoft.com/privacystatement. External search engines, websites, translation services and AI providers publish their own privacy policies.

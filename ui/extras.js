@@ -1,6 +1,6 @@
 'use strict';
 let profileToken=0;
-let extensions=[],setupReport='';
+let extensions=[],setupReport='',onlineUpdate={status:'Проверяем наличие обновлений…',version:'1.0',busy:false};
 function transferPanel(){return `<h3>Chrome, Edge и Яндекс Браузер</h3><p>Выберите профиль и проверьте закладки или историю перед импортом. Пароли не переносятся.</p><p>Закладки из папок будут объединены в один список. Структура папок не переносится.</p>
         <div id="autoProfiles"></div>
         <input id="transferFile" type="file" hidden>
@@ -21,16 +21,20 @@ function renderExtras(){
         <div id="addonList">Загрузка…</div>
         `;
     else body=`<h3>Glass 1.0</h3><div class="settings">${row('about','info','О браузере')}${row('feedback','message-circle','Обратная связь')}${row('diagnostics','monitor','Диагностика запуска')}${incognito?'':row('defaultBrowser','monitor','Браузер по умолчанию')}</div>
-        <h3>Обновление</h3>
-        <p>В сборке без цифровой подписи доступно только ручное обновление. Закройте Glass, распакуйте новый архив в отдельную папку и запустите Glass.exe. Профиль хранится отдельно.</p>
-        <p>Проверка версии установщика не подтверждает подлинность файла.</p>
-        <div id="releaseWatch"></div><div class="settings">${row('inspectUpdate','download','Проверить установщик','','EXE')}</div><p id="setupReport">${h(setupReport)}</p>`;
+        <h3>Обновление Glass</h3>
+        <div class="settings"><div class="setting"><span>Версия <strong id="onlineVersion">${h(onlineUpdate.version)}</strong></span></div>
+        <div class="setting"><span id="onlineUpdateStatus" role="status">${h(onlineUpdate.status)}</span></div>
+        ${row('checkOnlineUpdate','refresh-cw','Проверить и обновить')}
+        ${row('releaseWebsite','globe','Загрузить с официального сайта')}</div>
+        <p>Glass автоматически проверяет обновления при запуске. Установка новой версии начинается после проверки её подписи и контрольной суммы.</p>
+        <details><summary>Дополнительные способы обновления</summary><div id="releaseWatch"></div><div class="settings">${row('inspectUpdate','download','Проверить установщик','','EXE')}</div><p id="setupReport">${h(setupReport)}</p></details>`;
     $('sectionBody').innerHTML='<div class="extraPage">'+body+'</div>';
     if($('transferFile'))$('transferFile').onchange=e=>previewTransfer(e.target.files[0]);
-    if(section==='О Glass')drawWatch();
+    if(section==='О Glass'){drawWatch();showOnlineUpdate();host('onlineUpdateStatus')}
     else {host('profiles');if(section==='Расширения')host('extList')}
 }
 function extrasEvent(message,a){
+    if(message==='onlineUpdateState'){onlineUpdate=a;showOnlineUpdate();return true}
     if(message==='profileList'&&($('autoProfiles')||$('chromeProfiles'))){
         const options=a.items.map((x,i)=>`<option value="${i}">${h(x.name)}</option>`);
         if($('autoProfiles'))$('autoProfiles').innerHTML=options.length?`<div class="settings"><label class="setting">${ico('monitor')}<span>Браузер</span><select id="profilePick">${options.join('')}</select></label>
@@ -83,6 +87,13 @@ function extrasEvent(message,a){
     }
     return true;
 }
+function showOnlineUpdate(){
+    if(!$('onlineUpdateStatus'))return;
+    $('onlineUpdateStatus').textContent=onlineUpdate.status;
+    $('onlineVersion').textContent=onlineUpdate.version;
+    const button=document.querySelector('[data-act=checkOnlineUpdate]');
+    if(button)button.disabled=!!onlineUpdate.busy;
+}
 function extrasAction(action,arg){
     if(incognito)return false;
     switch(action){
@@ -95,6 +106,8 @@ function extrasAction(action,arg){
     case 'store':dismiss();createNewTab(true,'https://chromewebstore.google.com/?hl=ru&utm_source=ext_sidebar');break;
     case 'chooseTransfer':profileToken++;$('transferFile').click();break;
     case 'extAdd':case 'inspectUpdate':host(action);break;
+    case 'checkOnlineUpdate':host('checkOnlineUpdate');break;
+    case 'releaseWebsite':createNewTab(true,'https://glass-browser.host67.com/');break;
     case 'extUpdate':{const x=extensions[arg];if(x?.store){dismiss();host('extUpdate',{id:x.id})}break}
     case 'addonInfo':{
         const x=extensions[arg];

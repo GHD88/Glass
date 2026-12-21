@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Args = System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("GLASS")]
 [assembly:System.Reflection.AssemblyProduct("GLASS Browser")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.9")]
+[assembly:System.Reflection.AssemblyVersion("1.0.0.10")]
 
 sealed partial class Glass : Form {
     readonly string Shell = "https://glass.invalid/index.html";
@@ -62,13 +62,16 @@ sealed partial class Glass : Form {
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+#if TEST
+        if(args.Length==3&&args[0]=="--verify-update"){VerifyUpdateFixture(args[1],args[2]);return;}
+#endif
         bool primary;
 #if TEST
         using(var mutex=new System.Threading.Mutex(true,"Local\\Glass.Test."+Guid.NewGuid().ToString("N"),out primary))
 #else
         using(var mutex=new System.Threading.Mutex(true,"Local\\Glass.Browser.03."+(Array.IndexOf(args,"--private")>=0?"Private":"Regular"),out primary))
 #endif
-            {var glass=new Glass(args,primary);Application.Run(glass);glass.LaunchPending();}
+            {var glass=new Glass(args,primary);Application.Run(glass);if(!glass.LaunchOnlinePending())glass.LaunchPending();}
     }
     Glass(string[] args,bool primary) {
         incognito=Array.IndexOf(args,"--private")>=0;
@@ -139,6 +142,9 @@ sealed partial class Glass : Form {
             ready=true;
             StartFeatures(); StartIdeas();
             core.Navigate(Shell);
+#if !TEST
+            if(!incognito&&modeHost==null&&!Shell.Contains("?"))CheckOnlineUpdate();
+#endif
 #if TEST
             if(!testReceiver&&modeHost==null)await Exercise();
 #endif

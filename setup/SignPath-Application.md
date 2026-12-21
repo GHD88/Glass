@@ -1,6 +1,6 @@
 # Glass Browser — SignPath Foundation application draft
 
-Status — public GPL-3.0 source published at https://github.com/GHD88/Glass. A trusted Windows publisher certificate is pending application and approval.
+Status — public GPL-3.0 source published at https://github.com/GHD88/Glass. The owner submitted the SignPath Foundation application and received the submission confirmation. A trusted Windows publisher certificate is pending review and approval.
 
 Official application: https://signpath.org/apply
 

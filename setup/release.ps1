@@ -40,7 +40,11 @@ if ($SigningThumbprint) {
         $browserSignature.SignerCertificate.Thumbprint -ne $setupSignature.SignerCertificate.Thumbprint) { throw 'Publisher verification failed.' }
 }
 $run = Start-Process -FilePath $file -ArgumentList '--verify' -WorkingDirectory $qa -WindowStyle Hidden -Wait -PassThru
-if ($run.ExitCode -ne 0) { throw "Setup verification failed with code $($run.ExitCode)" }
+if ($run.ExitCode -ne 0) {
+    $failure = Join-Path $qa 'SetupError.log'
+    if (Test-Path -LiteralPath $failure) { Get-Content -LiteralPath $failure }
+    throw "Setup verification failed with code $($run.ExitCode)"
+}
 Get-ChildItem -LiteralPath "$root\site\release\dist" -File | Where-Object { $_.Extension -ne '.exe' } | Copy-Item -Destination $site
 Copy-Item -LiteralPath $file -Destination $site
 $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash

@@ -7,7 +7,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.Linq;
 [assembly:AssemblyTitle("GLASS — Установка")]
-[assembly:AssemblyVersion("1.0.0.8")]
+[assembly:AssemblyVersion("1.0.0.9")]
 [assembly:AssemblyProduct("Glass 1.0")]
 
 sealed partial class Setup : Form {
@@ -50,7 +50,7 @@ sealed partial class Setup : Form {
     static void Register(){
         using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(uninstallKey)){
             key.SetValue("DisplayName","Glass 1.0");
-            key.SetValue("DisplayVersion","1.0.0.8");
+            key.SetValue("DisplayVersion","1.0.0.9");
             key.SetValue("InstallLocation",target);
             key.SetValue("DisplayIcon",Path.Combine(target,"Glass.exe"));
             key.SetValue("UninstallString","\""+removalPath+"\" --uninstall");
@@ -177,7 +177,7 @@ sealed partial class Setup : Form {
         try{
             Unpack(stage,meter);
             File.Copy(Application.ExecutablePath,Path.Combine(stage,"Uninstall.exe"));
-            if(FileVersionInfo.GetVersionInfo(Path.Combine(stage,"Glass.exe")).FileVersion!="1.0.0.8")throw new InvalidDataException("Glass.exe");
+            if(FileVersionInfo.GetVersionInfo(Path.Combine(stage,"Glass.exe")).FileVersion!="1.0.0.9")throw new InvalidDataException("Glass.exe");
             Validate(destination);
             if(!Directory.Exists(destination)){
                 Directory.Move(stage,destination);

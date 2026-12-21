@@ -66,10 +66,13 @@ sealed partial class Glass{
             Send("accountRestore",new{login=sessionLogin,server=sessionOrigin,key});
         }catch(Exception){ForgetAccount();}
     }
-    bool accountPending;
+    bool accountPending,logoutPending;
     async void AccountRequest(Args args){
         var action=Convert.ToString(args["action"]);
-        if(accountPending){Send("accountResult",new{action,status=429});return;}
+        if(accountPending){
+            if(action=="logout"){logoutPending=true;return;}
+            Send("accountResult",new{action,status=429});return;
+        }
         accountPending=true;
         try{
             string origin=null;
@@ -101,6 +104,13 @@ sealed partial class Glass{
                 }
             }
         }catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);if(!IsDisposed)Send("accountResult",new{action,status=503});}
-        finally{accountPending=false;if(action=="logout")ForgetAccount();}
+        finally{
+            accountPending=false;
+            if(action=="logout")ForgetAccount();
+            if(logoutPending&&!IsDisposed&&!resetting){
+                logoutPending=false;
+                AccountRequest(new Args{{"action","logout"}});
+            }
+        }
     }
 }

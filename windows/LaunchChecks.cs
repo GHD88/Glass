@@ -10,8 +10,12 @@ sealed partial class Glass {
         await AssertUI("Empty profile","!space().quick.length&&!space().groups.length");
         await AssertUI("Short URL","compactUrl('https://www.example.org/page')==='www.example.org/page'");
         if(Environment.GetEnvironmentVariable("GLASS_ACCOUNT_ORIGIN")=="http://127.0.0.1:8461"){
-            await Eval("$('createAccount').click();window.sampleName='qa'+Date.now();var [u,p]=$('accountForm').querySelectorAll('input');u.value=window.sampleName;p.value=crypto.randomUUID();$('accountForm').requestSubmit()");
-            for(int i=0;i<80&&await Eval("glassLogin==window.sampleName")!="true";i++)await Task.Delay(200);
+            await Eval("$('createAccount').click();window.sampleName='qa'+Date.now();var [u,p]=$('accountForm').querySelectorAll('input');u.value=window.sampleName;p.value=crypto.randomUUID();$('accountForm').requestSubmit();dismiss()");
+            for(int i=0;i<120&&await Eval("glassLogin==window.sampleName")!="true";i++)await Task.Delay(200);
+            await AssertUI("Account login after closing dialog","glassLogin===window.sampleName");
+            await Eval("profileMenu()");
+            await AssertUI("Profile menu account","$('profileButton').title.includes(window.sampleName)&&modal==='profileMenu'");
+            await Eval("accountPanel()");
             Log("Account "+await Eval("[glassLogin==window.sampleName,$('accountStatus')?.innerText]"));
             if(await Eval("!!$('vault')")=="true"){
                 for(int i=0;i<90&&await Eval("$('cloudState')?.textContent.startsWith('Синхронизировано')")!="true";i++)await Task.Delay(200);

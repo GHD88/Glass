@@ -118,9 +118,9 @@ const glassCloud=(()=>{
  const privateSync=createGlassVault({read,seal,request,say,current:c=>ctx===c&&!incognito&&glassLogin===c.login,refresh:()=>tick(ctx)});
  async function finish(c){
     if(ctx!==c)return;
+    if(c.remember){host('rememberAccount',{key:c.remember});c.remember=null}
     await privateSync.exchange(c);
     if(ctx!==c)return;
-    if(c.remember){host('rememberAccount',{key:c.remember});c.remember=null}
     say('Синхронизировано в '+new Date().toLocaleTimeString('ru-RU'));
     if(!$('credentialForm'))render()
  }

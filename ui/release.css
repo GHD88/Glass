@@ -1,0 +1,96 @@
+#retryPane{display:grid;place-items:center;flex:1;overflow:auto;background:var(--surface);text-align:center;padding:24px}
+#retryPane>div{max-width:min(480px,75vw);overflow-wrap:anywhere}
+#retryPane p{color:var(--muted);user-select:text}
+#retryPane button{margin:16px auto;width:auto;padding:12px 32px}
+#peerBtn{gap:4px;flex:none}
+#dialog .dialogHead .readerBack{font-size:14px;width:auto;padding:0 12px;color:var(--tint);background:var(--haze)}
+#dragGhost{position:fixed;pointer-events:none;z-index:5000;display:flex;align-items:center;gap:8px;overflow:hidden;border-radius:12px;box-shadow:0 10px 24px #0006;outline:1px solid var(--tint);background:var(--surface);animation:none;transition:none;opacity:.97}
+#dragGhost button:first-child{min-width:0;flex:1;justify-content:start;padding-left:9px;gap:8px}
+#dragGhost button span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dragGhost img{width:16px}
+.pc04 .tab.carried{opacity:.08}
+#edgePreview{padding:18px;text-align:center;overflow-wrap:anywhere}
+#side #desk:has(.draftBar){padding-bottom:0}
+#desk .draftBar{display:flex;position:sticky;bottom:0;gap:5px;padding:10px 0 2px;background:var(--surface);border-top:1px solid var(--line);z-index:4}
+#desk .draftBar button{width:auto;flex:1 1 50%;min-height:44px;font-size:13px;border-radius:14px;padding:4px;background:var(--haze)}
+#desk .draftBar #copyDraft{background:color-mix(in srgb,var(--accent) 54%,#191425);color:white;margin:0}
+#desk:has(.draftBar){scroll-padding-bottom:62px}
+#desk #question{height:clamp(150px,27vh,360px)}
+#desk #sources{max-height:135px;overflow:auto;margin-bottom:8px}
+#desk .otherTools{padding:6px;margin-bottom:10px}
+.otherTools summary{cursor:pointer;color:var(--tint)}
+#side [aria-pressed=true]:before{content:'✓';margin-right:3px}
+#gemText{width:100%;height:130px;padding:12px;border:1px solid var(--line);border-radius:16px;resize:vertical;color:inherit;background:var(--surface)}
+#gemTurns{max-height:36vh;overflow:auto;margin:8px 0}
+#desk #gemModel{margin-top:9px}
+#desk [data-act=gemSubmit]{flex:1;width:auto}
+#desk [data-act=gemInsert]{padding:6px}
+#dialog.splitPicker .row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dialog.splitPicker .row small{max-width:35%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc04 #quick .quick>span:last-child{text-shadow:0 1px 5px #000,0 1px 9px #000}
+.daylight .pc04 #quick .quick>span:last-child{text-shadow:0 1px 5px white}
+.pc04 #home{padding-bottom:max(clamp(20px,3.15vh,36px),calc(var(--dockInset,0px) + 10px))}
+@media(max-height:820px){.pc04 #home>main{padding-block:16px;gap:min(3vh,24px)}}
+.pc04 #strip #tabs{overflow:clip;gap:clamp(1px,.2vw,4px);max-width:none;min-width:0}
+.pc04 #strip #tabs>.tab{container:tabSlot / inline-size;min-width:0;flex:0 1 var(--tabWidth,198px);overflow:hidden;height:34px}
+.pc04 #strip #tabs>.tab.current:not(.pinned){flex-basis:var(--tabWidth,198px);min-width:0}
+.pc04 #strip #tabs>.tab.pinned{flex-basis:58px;min-width:0;flex-shrink:.4}
+.pc04 #strip #tabs>.groupChip{min-width:0;flex:0 .5 122px;overflow:hidden;gap:5px;padding-inline:7px}
+@media(max-width:850px){
+    .pc04 #strip #tabs>.groupChip{max-width:83px;padding-inline:4px;gap:3px}
+    #tabs .groupChip .ic{display:none}
+}
+@media(max-height:820px) and (max-width:680px){
+    .pc04 #home>main{gap:14px;padding-block:9px 13px}
+    .pc04 #home .cardHead{margin-bottom:2px;min-height:23px}
+    .pc04 #home .previews>button{height:33px}
+    .pc04 #home .card{padding-block:3px 6px}
+    .pc04 #home #cards{gap:6px}
+}
+@container tabSlot (max-width:145px){
+    #tabs .tab>button:first-child{padding:0 4px 0 7px;gap:5px}
+    #tabs .tab>button:last-child{margin-right:2px;min-width:19px}
+}
+@container tabSlot (max-width:105px){
+    #tabs .tab:not(.current):not(:hover):not(:focus-within)>button:last-child,#tabs .tab>.sound{display:none}
+}
+@container tabSlot (max-width:62px){
+    #tabs .tab>button:first-child{justify-content:center;gap:0;padding:0;overflow:hidden}
+    #tabs .tab>button:first-child>span:last-child:not(.ic){display:none}
+}
+@container tabSlot (max-width:41px){
+    #tabs .tab>button:last-child{display:none}
+}
+.pc04 .groupChip,.clusterColors button{background:color-mix(in srgb,var(--gc) 18%,var(--surface));border:1px solid color-mix(in srgb,var(--gc) 55%,transparent)}
+.pc04 .groupChip{display:flex;align-items:center;gap:7px;flex:none;max-width:172px;padding:0 10px;height:31px;border-radius:11px;font-size:13px;font-weight:600;--sz:13px}
+.pc04 #railTabs .groupChip{max-width:none;justify-content:start;height:36px}
+.groupChip::before,.groupMember::before{content:'';flex:none;width:8px;height:8px;background:var(--gc);border-radius:50%}
+.groupChip span:first-child,.clusterList span,.clusterList small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.groupChip b{font-size:11px;opacity:.85;margin-left:auto}
+.groupChip[aria-expanded=false] .ic{transform:rotate(-90deg)}
+.pc04 .groupChip:is(.hasCurrent,:hover){background:color-mix(in srgb,var(--gc) 34%,var(--surface))}
+.pc04 .groupMember::before{position:absolute;top:5px;left:5px;width:6px;height:6px;pointer-events:none}
+.pc04 .tab.groupMember:not(.current){background:color-mix(in srgb,var(--gc) 12%,transparent)}
+.pc04 .tab[hidden]{display:none!important}
+#clusterForm{display:grid;gap:15px;margin-block:12px}
+#clusterTitle{display:block;width:100%;margin-top:8px}
+.clusterColors{display:flex;gap:10px}
+.clusterColors button{border-radius:50%;width:32px;height:32px;--sz:16px;background:var(--gc);color:#110f23}
+.clusterColors button[aria-pressed=false] .ic{visibility:hidden}
+.clusterColors button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:3px}
+.clusterList{overflow:auto;max-height:34vh;border:1px solid var(--line);border-radius:14px}
+#clusterForm .clusterList label{display:flex;align-items:center;gap:12px;margin:0;padding:11px;cursor:pointer}
+.clusterList label:has(:checked){background:var(--haze)}
+.clusterList small{max-width:30%;margin-left:auto;color:var(--muted)}
+.clusterList input{accent-color:var(--accent);width:17px;height:17px;flex:none}
+.pc04:not(.plainSearch) :is(#address,#search,#addressMatches){--query:color-mix(in srgb,var(--accent) 29%,var(--ink,#faf8ff));background-image:linear-gradient(112deg,color-mix(in srgb,var(--accent) 17%,transparent),transparent 60%,color-mix(in srgb,var(--accent) 8%,transparent));border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.pc04:not(.plainSearch) :is(#address,#search) input{caret-color:var(--accent);color:var(--query)}
+.pc04:not(.plainSearch) :is(#address,#search) input::placeholder{color:color-mix(in srgb,var(--query) 76%,var(--muted))}
+.pc04:not(.plainSearch) :is(#address,#search):focus-within{border-color:var(--tint);box-shadow:0 0 0 2px var(--haze),0 0 22px color-mix(in srgb,var(--accent) 23%,transparent)}
+.pc04:not(.plainSearch) #addressMatches button:is(:hover,[aria-selected=true]){background:linear-gradient(100deg,var(--haze),transparent);color:var(--query)}
+.pc04:not(.still,.plainSearch) :is(#address,#search,#addressMatches button){transition:border-color .22s ease,box-shadow .22s ease,color .18s ease}
+.pc04.living:has(#home[hidden])::before,.pc04.living #home[hidden],.pc04.living:has(#left[hidden])::before,.pc04.living #left[hidden] #home{animation:none!important}
+@keyframes liftGlass{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.pc04:not(.still) :is(#side,#library,#desk,#addressMatches,#config article){animation:liftGlass .14s ease-out}
+@media(prefers-reduced-motion:reduce){.pc04 *,.pc04 *::before,.pc04 *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){.pc04 [aria-pressed=true],.pc04 .tab.current,.pc04 :focus-visible{outline:2px solid Highlight!important;outline-offset:-2px}}

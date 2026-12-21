@@ -1,0 +1,17 @@
+/work/
+/dist/
+/checks/
+/outputs/
+/android/build/
+*.jks
+*.user
+.DS_Store
+/packages/
+/service/node_modules/
+/service/*.sqlite*
+/service/release-download.json
+/site/release/.openai/
+/site/release/dist/*.exe
+/site/release/dist/SHA256.txt
+/.env
+**/.env.*

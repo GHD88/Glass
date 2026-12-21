@@ -1,0 +1,79 @@
+/* Side sheets float below the browsing controls. Keep the WebView at its page size. */
+.pc04 #main :is(#side,#library){
+ position:fixed;inset:var(--paneTop,130px) 7px max(7px,var(--dockInset,0px)) auto;
+ z-index:40;max-width:calc(100vw - 14px);height:auto;min-height:0;
+ background:linear-gradient(150deg,var(--soft),transparent 200px),var(--surface);
+ color:var(--ink);border:1px solid var(--keyline);border-radius:18px;
+ box-shadow:inset 0 1px #ffffff18,0 12px 40px #08041552;
+ animation:none;
+}
+.pc04 #main #library{width:min(386px,calc(100vw - 14px))}
+.pc04 #main #side{padding:14px;gap:10px}
+.pc04 #main :is(#side,#library).leaving[hidden]{display:flex!important;pointer-events:none}
+.pc04 #main:has(#library:not([hidden])) #left{visibility:visible}
+.pc04 #library .dockHead{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.pc04 #library .entry{border:0;border-radius:12px;padding:2px 6px}
+.pc04 #library .entry:hover,.pc04 #library .transfer:hover{background:var(--soft)}
+.pc04 #library .transfer{border-radius:12px;padding-inline:8px}
+.pc04 #library #filter,.pc04 #side #question{background:color-mix(in srgb,var(--surface) 93%,var(--ink));color:inherit;border:1px solid var(--keyline);border-radius:12px}
+.pc04 #library h3{color:var(--tint);font-size:13px;font-weight:600}
+.pc04 #divider{top:12%;height:76%}
+.pc04 #bar #installFromStore{width:auto;padding-inline:12px;gap:7px;background:var(--haze);color:var(--ink);border:1px solid var(--keyline);font-size:13px;--sz:15px;white-space:nowrap}
+.pc04 #bar #installFromStore:hover{background:var(--lit)}
+.pc04 #bar #translateButton{display:inline-flex}
+.pc04 #dialog.translateNow{width:min(395px,96vw)}
+.translateNow .content{display:grid;gap:12px}
+.languageLine{display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:6px;color:var(--muted)}
+.languageLine select{min-width:0;max-width:48%;color:var(--ink);background:var(--surface);padding:7px;border-radius:10px;border:1px solid var(--keyline)}
+.translateNow .line button{flex:1}
+#googleVerify{position:fixed;inset:var(--paneTop) 6px max(6px,var(--dockInset)) 6px;background:var(--surface);display:flex;flex-direction:column;z-index:51}
+#googleVerify .line{padding:10px 16px;flex-wrap:wrap}
+#googleVerify button{margin-left:auto;background:var(--haze);padding:8px 14px}
+#googleCheckBody{flex:1}
+.pc04 #bar #translateButton[data-phase=verify]{background:var(--haze);color:#ffc580;box-shadow:inset 0 -2px #ffc580}
+.pc04 #bar #translateButton[data-phase=active]{background:var(--haze);color:var(--tint);box-shadow:inset 0 -2px var(--accent)}
+.pc04 #bar #translateButton[data-phase=error]{color:#ff994b}
+.pc04 #bar #translateButton[data-phase=loading]{background:var(--haze)}
+@media(prefers-reduced-motion:no-preference){.pc04:not(.still) #translateButton[data-phase=loading] .ic{animation:waitingTranslation .8s alternate infinite}}
+@keyframes waitingTranslation{to{opacity:.42;translate:0 -2px}}
+.pc04 #overlay.floating #dialog{animation:none}
+.pc04 #bar #translateButton:hover,.pc04:has(#dialog.translateNow:not(:empty)) #translateButton{background:var(--haze);color:var(--tint)}
+.pc04 #bar,.pc04 #bookShelf{background:color-mix(in srgb,var(--surface) 96%,var(--accent))}
+.pc04 #bookShelf{padding-inline:10px}
+.pc04 #bookLinks button{flex:0 0 auto;min-width:34px}
+.pc04 #bookLinks{scrollbar-width:thin;scrollbar-color:var(--keyline) transparent}
+.pc04 #bookLinks::-webkit-scrollbar{height:3px}
+.pc04 #bookLinks::-webkit-scrollbar-thumb{background:var(--keyline);border-radius:3px}
+.pc04 #bar #address{box-shadow:inset 0 1px 5px #09041422}
+.pc04 #home .card{box-shadow:inset 0 1px #ffffff19,0 8px 26px #05021420}
+@container(max-width:850px){
+ .pc04 #bar:has(#installFromStore:not([hidden])) #profileButton{display:none}
+}
+@container(max-width:680px){
+ .pc04 #bar #installFromStore{padding:0 6px;font-size:11px}
+ .pc04 #bar #installFromStore .ic{display:none}
+ .pc04 #bar:has(#installFromStore:not([hidden])) #translateButton{display:none}
+}
+@container(max-width:480px){
+ .pc04 #bar #translateButton{display:none}
+ .pc04 #bar #installFromStore span:not(.ic){display:none}
+ .pc04 #bar #installFromStore .ic{display:inline-flex}
+}
+@media(prefers-reduced-motion:no-preference){
+ .pc04:not(.still,.eco) :is(#bar,#bookShelf,#strip,#dialog,#library,#side,#sideMenu) button:not([data-act=switch]){
+   transition:background-color .15s ease,color .15s ease,box-shadow .16s ease,scale .19s cubic-bezier(.18,.84,.22,1)
+ }
+ .pc04:not(.still,.eco) button:not(:disabled,:has(input)):active{scale:.95;transition-duration:65ms}
+ .pc04:not(.still,.eco) .row:active{scale:.986}
+ .pc04:not(.still,.eco) .tab.tabArrive{animation:tabBloom .25s cubic-bezier(.15,.83,.26,1);transform-origin:left center}
+ .pc04:not(.still,.eco) #railTabs .tab.tabArrive{animation-name:railBloom}
+ .pc04:not(.still,.eco) .addonQuick [role=switch]:before{transition:left .2s cubic-bezier(.2,.8,.2,1)}
+ .pc04:not(.still,.eco) #sideMenu{animation:menuIn .16s ease-out}
+ .pc04:not(.still,.eco) #dragGhost{scale:1.025;box-shadow:0 8px 24px #08031965;transition:scale .16s ease}
+ .pc04:not(.still,.eco) #home .quick .tile{transition:translate .2s ease,box-shadow .2s ease,border-color .2s ease}
+ .pc04:not(.still,.eco) #home .quick:hover .tile{translate:0 -3px;box-shadow:0 6px 18px var(--soft),inset 0 1px #ffffff25}
+}
+@keyframes tabBloom{from{opacity:0;clip-path:inset(0 75% 0 0 round 11px);translate:-5px 3px}to{opacity:1;clip-path:inset(0 0 0 0 round 11px);translate:0 0}}
+@keyframes railBloom{from{opacity:0;translate:-10px 0}}
+@keyframes menuIn{from{opacity:.25;clip-path:inset(0 0 12% round 14px)}to{opacity:1;clip-path:inset(0 round 14px)}}
+@media(prefers-reduced-motion:reduce){.pc04 *{transition:none!important;animation:none!important}}

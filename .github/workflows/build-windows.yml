@@ -1,0 +1,21 @@
+name: Windows release build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify Windows installer
+        shell: pwsh
+        run: ./setup/release.ps1 -Destination "$env:RUNNER_TEMP/GlassRelease"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Glass-Windows-unsigned
+          path: |
+            ${{ runner.temp }}/GlassRelease/Glass-1.0-Setup-x64.exe
+            ${{ runner.temp }}/GlassRelease/website/SHA256.txt

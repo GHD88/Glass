@@ -1,0 +1,29 @@
+.moreTools,.pick{display:flex;align-items:center;gap:12px}
+.moreTools{margin:14px 0 0}
+.moreTools button{padding:5px 12px;color:var(--tint);border:1px solid var(--line);font-size:14px;--sz:16px}
+#dialog.localDialog,#dialog.pickTabs{width:min(650px,100%)}
+.pick{cursor:pointer;padding:12px;border-radius:12px;background:#ffffff06;margin:6px 0}
+.pick:has(:checked){background:var(--haze);box-shadow:inset 0 0 0 1px var(--lit)}
+.pick input{accent-color:var(--accent);width:17px;height:17px}
+.pick span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick small,#thread b{display:block;color:var(--tint);font-size:13px;margin:3px 0}
+#collect{margin-top:12px;width:100%}
+#models,#localQuestion{padding:12px;border:1px solid var(--line);border-radius:14px;flex:1}
+#thread{max-height:34vh;overflow:auto;user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+#thread>div{padding:12px;background:#ffffff07;margin-top:12px;border-radius:14px}
+#thread .user{background:var(--haze)}
+#localQuestion{width:100%;height:130px;resize:vertical;color:white;background:#06041588;font:inherit;margin-bottom:12px}
+#localSend{min-width:145px}
+#draftUndo{font-size:13px;color:var(--tint);padding:4px 8px;--sz:15px}
+#desk .toolHeading{font-size:14px;margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+#desk #pageTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0 14px}
+#desk #pageTools>*{background:var(--haze);color:var(--tint);border:1px solid var(--line);padding:7px;font-size:13px;--sz:16px}
+#desk #pageTools details{grid-column:span 2;padding:3px}
+#desk #pageTools summary{list-style-position:inside}
+#desk #sources{margin:6px 0 14px}
+#desk #sources .line{padding:7px 10px}
+#desk #question{height:clamp(128px,calc(100vh - 640px),310px)}
+#desk #copyDraft{width:100%;margin:0 0 6px}
+#desk .compareStyle{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;margin:8px 0 16px}
+#desk .compareStyle select{border:1px solid var(--line);background:var(--panel);padding:8px;border-radius:12px}
+#desk .compareStyle option{background:var(--panel)}

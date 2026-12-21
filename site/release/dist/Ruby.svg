@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+<defs>
+<radialGradient id="depth"><stop stop-color="#160312"/><stop offset=".64" stop-color="#160312"/><stop offset="1" stop-color="#68092c"/></radialGradient>
+<linearGradient id="fold" x1=".2" y1="0" x2=".6" y2=".88">
+<stop stop-color="#160312"/><stop offset=".28" stop-color="#68092c"/><stop offset=".53" stop-color="#ff234c"/><stop offset=".6" stop-color="#ffb984"/><stop offset=".63" stop-color="#ff234c"/><stop offset=".87" stop-color="#68092c"/><stop offset="1" stop-color="#160312"/>
+</linearGradient>
+<linearGradient id="edge"><stop stop-color="#ff234c" stop-opacity="0"/><stop offset=".44" stop-color="#ffb984"/><stop offset="1" stop-color="#ff234c" stop-opacity=".08"/></linearGradient>
+<path id="arc" d="M-120 610 C150 8 570 459 1010 -220 Q600 50 404 28 C210 13 -8 75 -120 610Z" fill="url(#fold)" stroke="url(#edge)" stroke-width="2"/>
+<g id="wave"><use href="#arc" opacity=".26" transform="translate(-84 113)"/><use href="#arc"/><use href="#arc" opacity=".74" transform="translate(-85 -50)"/><use href="#arc" opacity=".85" transform="translate(-160 -135)"/></g>
+</defs>
+<rect width="1600" height="1000" fill="url(#depth)"/>
+<g transform="translate(1600 0) scale(-1 1)"><use href="#wave"/><use href="#wave" transform="rotate(180 800 500)"/></g>
+</svg>

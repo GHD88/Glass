@@ -1,0 +1,120 @@
+'use strict';
+const puzzle='<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h5a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v5h-6a3 3 0 1 0-6 0H4v-5a3 3 0 1 0 0-6z"/></svg></span>';
+function initToolbar(){
+    $('bar').querySelector('[data-act=home]').remove();
+    $('url').placeholder='Поиск или адрес сайта';
+    $('address').insertAdjacentHTML('afterend',
+        '<div id="extensionPins"></div><button id="addonButton" data-act="addons" title="Расширения">'+puzzle+'</button>'+
+        '<button id="translateButton" data-act="translateNow" title="Перевести страницу">'+ico('languages')+'</button>');
+    const ai=$('bar').querySelector('[data-act=ai]');
+    ai.before($('transfers'));
+    ai.insertAdjacentHTML('beforebegin','<button id="profileButton" data-act="profileMenu" title="Аккаунт Glass">'+ico('user-round')+'</button>');
+    updateProfileButton();
+    $('bar').insertAdjacentHTML('afterend','<nav id="bookShelf" aria-label="Панель закладок"><div id="bookLinks"></div><button data-act="favorites">'+ico('folder')+'Все закладки</button></nav>');
+    $('tabs').insertAdjacentHTML('afterend','<button hidden id="tabMore" data-act="tablist"></button>');
+    window.addEventListener('resize',fitStrip);
+    document.addEventListener('animationend',e=>{
+        if(e.target===$('dialog')||e.target===$('library'))position();
+    });
+    refreshBookmarks();
+    if(!incognito&&pref.pc?.extensionPins?.length)host('extList');
+}
+function updateToolbar(t){
+    updateStoreButton(t);displaySite(t);
+    $('translateButton').disabled=t.home||t.config;
+    $('bar').querySelector('[data-act=reload]').disabled=t.home;
+    $('addonButton').hidden=incognito;
+    updateProfileButton();
+}
+let bookmarkLinks=[],bookmarkRequest=0;
+function refreshBookmarks(){
+    const links=$('bookLinks');
+    if(!links||incognito)return;
+    const ticket=++bookmarkRequest;
+    getFavoritesAsJson(list=>{
+        if(ticket!==bookmarkRequest)return;
+        loadArrangement();
+        bookmarkLinks=list.filter(item=>web(item.uri)).map(({uri,title,favicon,savedAt})=>({uri,title,favicon,savedAt})).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
+        renderMarks();
+    });
+}
+function toggleTarget(target){
+    if(target.closest('#overlay'))return null;
+    const action=target.closest('[data-act]')?.dataset.act;
+    return ({split:'splitPicker',themeDrawer:'themes'})[action]||action;
+}
+function toolbarAction(action,arg){
+    if(modal&&(action===modal||action==='split'&&modal==='splitPicker'||action==='themeDrawer'&&modal==='themes')&&
+       ['translateNow','guard','menu','spaces','profileMenu','tablist','recentFiles','addons','overview','splitPicker','themes','groups','quickList'].includes(modal)){
+        if(isFlyout())closeFlyout();else dismiss();
+        return true;
+    }
+    switch(action){
+    case 'profileMenu':profileMenu();break;
+    case 'translateNow':openTranslate();break;
+    case 'launchAddon':{
+        const x=extensions[arg];if(!x)break;
+        if(!x.enabled){toast('Сначала включите расширение');break}
+        if(modal)dismiss();
+        host('launchAddon',{id:x.id,tabId:activeTabId});break;
+    }
+    case 'storeInstall':host('storeInstall',{tabId:activeTabId});break;
+    case 'locateSetting':{
+        const [name,,selector]=settingTargets[arg];openConfig(name);
+        $('sectionBody').querySelector(selector)?.focus();break;
+    }
+    case 'toggleMarks':toggleMarkBar();break;
+    case 'markFolder':showMarkFolder(arg);break;
+    case 'bookLink':if(bookmarkLinks[arg]){dismiss();closeLibrary(false);navigate(bookmarkLinks[arg].uri)}break;
+    case 'recentFiles':
+        if(libraryType==='downloads'){closeLibrary();break}
+        dialog('recentFiles','Последние загрузки','download','<div id="recentList"></div>'+row('downloads','folder-down','Все загрузки','','Ctrl+J'));
+        transferList();host('downloads');break;
+    case 'addons':
+        if(incognito)break;
+        dialog('addons','Расширения','layers','<div id="addonShort"></div>'+row('extensionsPage','settings','Управление расширениями')+row('store','globe','Интернет-магазин Chrome'));
+        drawAddons();host('extList');break;
+    case 'pinAddon':{
+        const id=extensions[arg]?.id;if(!id)break;
+        const pins=pref.pc.extensionPins||[];
+        pref.pc.extensionPins=pins.includes(id)?pins.filter(k=>k!==id):pins.concat(id);
+        save();drawAddons();$('extensionSearch')?.oninput?.();break;
+    }
+    default:return false;
+    }
+    return true;
+}
+function drawAddons(error){
+    if(!$('extensionPins')||incognito)return;
+    const pins=pref.pc.extensionPins||[];
+    $('extensionPins').innerHTML=extensions.map((x,i)=>x.enabled&&pins.includes(x.id)?
+        '<button data-act="launchAddon" data-arg="'+i+'" title="'+h(x.name)+' · Открыть">'+h(Array.from(x.name)[0])+'</button>':'').join('');
+    if(!$('addonShort'))return;
+    const focused=document.activeElement;
+    const key=focused.closest('#addonShort')?[focused.dataset.act,focused.dataset.arg]:null;
+    $('addonShort').innerHTML=extensions.map((x,i)=>'<div class="addonQuick">'+puzzle+'<button class="launchAddon" data-act="launchAddon" data-arg="'+i+'">'+h(x.name)+'</button>'+
+        '<button data-act="pinAddon" data-arg="'+i+'" title="Закрепить на панели" aria-pressed="'+pins.includes(x.id)+'">'+ico(pins.includes(x.id)?'pin-off':'pin')+'</button>'+
+        '<button role="switch" aria-label="'+h(x.name)+'" aria-checked="'+x.enabled+'" data-act="extToggle" data-arg="'+i+'"></button></div>').join('')||
+        '<p>'+h(error||'Здесь появятся установленные расширения.')+'</p>';
+    if(key)$$('#addonShort button').find(b=>b.dataset.act===key[0]&&b.dataset.arg===key[1])?.focus();
+}
+function fitStrip(){
+    const strip=$('tabs'),more=$('tabMore');
+    if(!more||!isDesktop||dragTab)return;
+    const nodes=[...strip.children].filter(n=>!n.hidden);
+    more.hidden=true;
+    if(!nodes.length)return;
+    const room=strip.clientWidth+Math.max(0,$('drag').offsetWidth-24);
+    const current=nodes.find(n=>n.classList.contains('current'));
+    const cost=n=>n===current?112:n.classList.contains('groupChip')?68:38;
+    let available=room-(nodes.reduce((sum,n)=>sum+cost(n),0)>room?64:0);
+    const show=new Set();
+    if(current){show.add(current);available-=cost(current)}
+    for(const n of nodes){
+        if(n===current)continue;
+        if(cost(n)<=available){available-=cost(n);show.add(n)}
+    }
+    for(const n of nodes)n.classList.toggle('overflowed',!show.has(n));
+    const count=nodes.filter(n=>!show.has(n)&&n.classList.contains('tab')).length;
+    more.hidden=!count;more.textContent='+'+count;more.title='Ещё вкладок · '+count;
+}

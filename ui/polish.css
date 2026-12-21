@@ -1,0 +1,53 @@
+.pc04 #schedule{justify-content:space-between;flex-wrap:wrap}
+#schedule input{background:#80808022;padding:4px 6px;border-radius:8px}
+.pc04 #config .presets{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pc04 #config .presets button:last-child{grid-column:span 2}
+@container(max-width:680px){.pc04 #config .presets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#widgets .grip{float:right;cursor:grab;padding:0;min-height:24px;height:24px;color:var(--tint)}
+#widgets.sorting section:hover{outline:2px solid var(--tint)}
+#addressMatches{position:fixed;overflow:auto;z-index:88;border-radius:18px;border:1px solid var(--line);background:var(--surface);padding:6px;box-shadow:0 12px 32px #0005}
+#addressMatches button{display:flex;align-items:center;width:100%;text-align:left;padding:9px 12px;gap:12px}
+#addressMatches button>span:not(.ic){min-width:0;flex:1}
+#addressMatches button>span:not(.ic),#addressMatches small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#addressMatches small,#addressMatches em{color:var(--muted);font:12px 'Segoe UI';margin-top:3px}
+#addressMatches .ic{color:var(--tint)}
+#addressMatches button[aria-selected=true]{background:var(--haze);box-shadow:inset 3px 0 var(--accent)}
+.pc04.liquid :is(.tile,.card,.circle,.pill,.tool,#widgets section,#search){backdrop-filter:blur(var(--blur)) saturate(170%);background-image:linear-gradient(148deg,#ffffff18,transparent 36%,transparent 68%,var(--haze));border-top-color:color-mix(in srgb,var(--tint) 48%,transparent)}
+.pc04.liquid :is(.tile,.card,.circle,.tool,#widgets section){box-shadow:inset 0 1px 3px #ffffff20,inset 0 -4px 16px #18122625,0 6px 20px #0002}
+@keyframes glassDrift{0%{transform:scale(1.09) translate(-3%,1%)}50%{transform:scale(1.17) translate(2%,-3%)}100%{transform:scale(1.1) translate(4%,2%)}}
+@keyframes glassRise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes glassGleam{0%{background-position:0 0,100% 100%}100%{background-position:95% 60%,0 10%}}
+@media(prefers-reduced-motion:no-preference){
+.pc04.living:not(.eco):has(#home:not([hidden]))::before{animation:glassDrift 24s ease-in-out infinite alternate}
+.pc04.living:not(.eco) #home{background-image:radial-gradient(ellipse at 18% 24%,var(--haze),transparent 40%),radial-gradient(ellipse at 78% 66%,var(--haze),transparent 42%);background-size:150% 150%;animation:glassGleam 14s ease-in-out infinite alternate}
+.pc04:not(.still,.eco) :is(.tabArrive,#sectionBody,#addressMatches,#dialog.themes,#library,#desk){animation:glassRise .19s ease-out}
+}
+html.daylight{color-scheme:light;--tint:color-mix(in srgb,var(--accent) 45%,#151121);--line:color-mix(in srgb,var(--accent) 20%,#2d204526);--panel:color-mix(in srgb,var(--accent) 6%,white);--base:#f3f2fa}
+.daylight .pc04{--muted:#524f66;--surface:color-mix(in srgb,var(--accent) 4%,white);--ink:#221e32;color:var(--ink)}
+.daylight .pc04:before{background:linear-gradient(#fffeff88,#f8f6ffba),var(--wall) center/cover no-repeat}
+.daylight .pc04 :is(#strip,#bar,#side,#rail,#library,#dialog,#dialog.themes,#config article,#addressMatches,#peek){background:var(--surface);color:var(--ink)}
+.daylight .pc04 :is(#home,#config){background-color:#ffffff30}
+.daylight .pc04 :is(.quick,.word,.groupTitle,#today){text-shadow:none;color:var(--ink)}
+.daylight .pc04 :is(.tab,#url,#query,#taskText,#question,#localQuestion,.setting,button,select,input,textarea,.row,.entry,#config h2,#desk h2,#dialog h3,.presets b,.cardHead){color:var(--ink)}
+.daylight .pc04 :is(.tab,.glass,.settings,.setting,.presets button,.entry,.addon,.extraPage .row){border-color:var(--line)}
+.daylight .pc04 :is(#address,#services,#modes,#sections,#taskForm,.entry,.setting select,#config .extraPage select,input[type=text],textarea,.presets button,.mini,.source,.transfer,#filter,#question,#localQuestion,#desk select){background:#fff;color:var(--ink)}
+.daylight .pc04 :is(#railTabs,#tabs) .current{background:color-mix(in srgb,var(--accent) 23%,white);box-shadow:inset 0 -3px var(--tint)}
+.daylight .pc04 :is(.tile,.card,.tool,.pill,.circle,#search,#widgets section){background-color:#ffffffcb;color:var(--ink)}
+.daylight .pc04 :is(#today span,small,p,.setting small,#protocol,#hostName,#tabCount,.presets small){color:var(--muted)}
+.daylight .pc04 :is(input,textarea)::placeholder{color:#5d556d}
+.daylight .pc04 :is(.setting input[type=checkbox]:not(:checked),.sep){background:#c9c6d6}
+.daylight .pc04 :is(#search,#bar) :is([data-act=ai],[data-act=ask]){background:var(--haze);color:var(--tint)}
+.daylight .pc04 button:hover:not(:disabled){background-color:var(--haze);color:var(--ink)}
+.daylight .pc04 :is(.primary,#tickToggle,#transferPreview .primary,[aria-pressed=true],#sections button[aria-pressed=true],#modes button[aria-pressed=true],#services button[aria-pressed=true]){color:white;background:var(--tint)}
+.daylight .pc04 :focus-visible{outline-color:var(--tint)!important}
+.daylight .pc04 #privateFlag{color:var(--ink)}
+.daylight .pc04 #t stop:first-child{stop-color:#625976}
+.daylight .pc04 #t stop:nth-child(2){stop-color:#51485e}
+.daylight .pc04 .word svg{filter:drop-shadow(0 1px 1px #fff)}
+.daylight .pc04 .tile .logo.b-github,.daylight .pc04 .tile .generic{color:#181728}
+.daylight .pc04 :is(#url,#query,#taskText){background:transparent}
+.daylight .pc04 .quick>span:last-child{text-shadow:none}
+.daylight .pc04 :is(.preview,.more){color:white}
+.daylight .pc04 :is(.groupTitle,.cardHead,#search [data-act=ask]) .ic{color:var(--tint)}
+.daylight .pc04 :is(#desk,#library) :is(input,textarea,.row,.pick,.entryActions,.localTurn,.sourceItem){background:#ffffffb8;color:var(--ink)}
+.daylight .pc04 #addressMatches button[aria-selected=true]{background:var(--haze)}

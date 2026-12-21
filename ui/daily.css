@@ -1,0 +1,31 @@
+#addressMatches button>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#addressMatches button[role=option]{min-height:36px;padding-block:7px}
+.pc04{font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.pc04 :is(input,textarea,button,select){font-family:inherit}
+.pc04 :is(#bar,#bookShelf,.dialogHead,.dockHead,.setting){align-items:center}
+.pc04 #dialog .row,.pc04 #config .row{border:1px solid transparent;border-radius:12px;min-height:38px;gap:11px;--sz:17px}
+.pc04 :is(#config,#dialog) .row:hover{border-color:var(--keyline);background-color:var(--soft)}
+.pc04 :is(#bar,#bookShelf,#sections) button:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+.pc04 #address #scaleBadge{font-size:12px;font-weight:600;min-width:48px;color:var(--tint);background:var(--soft);border-radius:8px;height:24px}
+.pc04 #bar #translateButton.languageOffer{background:var(--haze);color:var(--tint);box-shadow:inset 0 -2px var(--accent)}
+.pc04 #bar #translateButton.languageOffer:after{content:"RU";font-size:10px;font-weight:700}
+.pc04 #bar #translateButton.languageOffer{width:48px;gap:3px}
+#editMarkForm,.dailyZoom{display:flex;align-items:center;gap:8px}
+#editMarkForm input{min-width:0;flex:1}
+.dailyZoom button{flex:1;height:34px;background:var(--soft);border-radius:10px}
+.dailyZoom button:hover{background:var(--haze)}
+.pc04.private{--surface:#14161b;--tint:#d9e2f0;--accent:#afbdce;--soft:#aabed91a;--keyline:#c3d6ec33}
+.pc04.private:before{background:radial-gradient(ellipse at 68% 0,#303947,transparent 58%),linear-gradient(134deg,#08090c 28%,#181b23 65%,#08090c)!important}
+.pc04.private #privateFlag{border:1px solid #bdcfe438;background:#202733;color:#e3edf8}
+.pc04.private #address,.pc04.private #search{box-shadow:inset 0 0 0 1px #cfddf234,0 6px 26px #0003}
+.pc04.living.quietWall:before,.pc04.living.quietWall #home,.pc04.living.quietWall #home:before{animation-play-state:paused!important}
+@media(prefers-reduced-motion:no-preference){
+ .pc04:not(.eco,.still) :is(.row,.setting,.leafHead,#sections button){transition:background-color .16s ease,box-shadow .16s ease,border-color .16s ease}
+ .pc04:not(.eco,.still) #sectionBody{animation:dailyEntry .18s ease-out}
+ .pc04:not(.eco,.still) #strip .tab:not(.carried){transition:background-color .17s ease,box-shadow .17s ease,border-color .17s ease}
+}
+@keyframes dailyEntry{from{opacity:.6;translate:0 4px}}
+
+#pageSearch{display:flex;justify-content:flex-end;align-items:center;gap:4px;padding:4px 12px;background:var(--surface);border-bottom:1px solid var(--keyline);flex:none}
+#pageSearch input{width:min(310px,60%);padding:6px 12px;border:1px solid var(--keyline);border-radius:16px;background:var(--soft);color:var(--ink)}
+#pageSearch button{width:30px;height:30px;border-radius:10px;--sz:16px}
+#pageSearch button:hover{background:var(--haze)}

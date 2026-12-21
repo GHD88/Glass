@@ -1,0 +1,55 @@
+.pc04 #library .dockHead button[aria-pressed]{flex-direction:column;gap:4px;padding:8px 3px;font-size:12px;border-radius:12px;--sz:18px}
+#library .dockHead{flex:none}
+#files{min-height:0;overflow:auto;flex:1}
+#library .transfer{padding:10px 4px}
+#library .fileOps{flex-wrap:wrap}
+#library .fileOps button{padding:6px 7px;font-size:12px}
+#library>.row{flex:none}
+#protocol{cursor:pointer;padding:5px;margin:-5px;border-radius:50%}
+#protocol:hover{background:var(--haze)}
+#protocol:focus-visible{outline:2px solid var(--tint)}
+#space{box-shadow:inset 4px 0 var(--room)}
+.pc04 #tabs .tab,.pc04 #rail .tab{transition:background .16s ease}
+#edgePreview{position:fixed;display:grid;place-items:center;pointer-events:none;color:var(--ink);font-weight:600;background:linear-gradient(130deg,var(--haze),transparent),var(--surface);border:2px dashed var(--tint);border-radius:18px;z-index:60}
+#videoOffer{position:fixed;bottom:15px;right:16px;z-index:20;max-width:min(360px,92vw);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:9px}
+#videoOffer>[data-act=offerClose]{position:absolute;right:0;top:0}
+#videoOffer .row{padding-right:34px}
+#dialog.recent{width:min(740px,96vw);animation:none}
+#recentGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#recentGrid button{min-width:0;display:block;padding:7px;border-radius:14px}
+#recentGrid b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:8px}
+#recentGrid [aria-pressed=true]{background:var(--haze);box-shadow:inset 0 0 0 2px var(--tint)}
+.stash label{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:10px}
+.stash span,.noteCard p,.noteCard .row span,#dialog.access h3{overflow-wrap:anywhere;min-width:0}
+.stash small{display:block}
+.noteCard{background:var(--haze);padding:10px;border-radius:14px;margin-bottom:12px}
+.noteCard p{white-space:pre-wrap;user-select:text;max-height:28vh;overflow:auto}
+.noteCard .row{min-width:0;flex:1;flex-wrap:wrap}
+#dialog.notes{width:min(660px,96vw)}
+#dialog #setName{display:grid;gap:14px}
+#dialog #pushLink{gap:8px}
+#pushLink input{min-width:0;flex:1}
+#dialog.shelf .line button:not([data-act=unshelve]){flex:none;width:auto;padding:0 12px;min-height:40px}
+#dialog.shelf .line:last-child{gap:10px;flex-wrap:wrap}
+#dialog.shelf .line:last-child [data-act=storeShelf]{background:var(--haze);border-radius:16px}
+#space i{background:var(--room)!important}
+.pc04.private #privateFlag:after{content:"Обсидиан";opacity:.75;font-size:11px}
+@media(max-width:980px){.pc04.private #privateFlag:after{display:none}}
+#dialog #destinations .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc04[data-surface=clear] :is(#rail,#strip,#library,#side,#config article,#dialog){background-color:color-mix(in srgb,var(--surface) 72%,transparent);backdrop-filter:blur(10px)}
+.pc04[data-surface=frost] :is(#rail,#library,#side,#config article){background:linear-gradient(145deg,var(--haze),transparent 300px),color-mix(in srgb,var(--surface) 91%,transparent);backdrop-filter:blur(var(--blur))}
+.pc04[data-surface=solid] :is(#rail,#strip,#library,#side,#config article,#dialog,#bar,.glass){background:var(--surface)!important;backdrop-filter:none!important}
+.pc04.frozen::before,.pc04.frozen #home{animation-play-state:paused!important}
+.pc04.private{--surface:#191b20;--wall:radial-gradient(ellipse at 68% 28%,#33373e,#090a0d 62%)!important;--base:#0a0b0e;--accent:#aeb4c2;--haze:#cbd2e51a;--tint:#e1e4eb;--panel:#202227}
+.pc04.private :is(#strip,#bar,#side,#rail,#library){background:#111216!important}
+.pc04.private :is(.brand,#home,#privateFlag,#tabs,.miniAI,#bar){filter:grayscale(1)}
+.pc04.private #privateFlag{font-size:12px;color:#fff;background:#303238;border:1px solid #676b73;padding:5px 8px;gap:5px;flex:none}
+@media(max-width:680px){
+.pc04 #main:has(#library:not([hidden])) #left{visibility:visible}
+.pc04 #main:has(#library:not([hidden])) #page:not([hidden]){display:block}
+.pc04 #main #library{position:absolute;z-index:15;top:var(--chrome);bottom:0;left:0;width:min(352px,98vw);background:var(--surface)}
+#recentGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pc04.private #strip #orientation,.pc04.private #strip #shield{display:none}
+}
+.pc04.still .tab{translate:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){.pc04 .tab{translate:none!important;transition:none!important}.pc04::before,.pc04 #home{animation:none!important}}

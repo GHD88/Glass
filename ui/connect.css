@@ -1,0 +1,19 @@
+#qrCard{text-align:center;padding:0 12px 10px}
+#qrCard svg{display:block;width:min(100%,304px,50vh);height:auto;aspect-ratio:1;margin:16px auto;border-radius:16px;background:white;shape-rendering:crispEdges}
+#qrCard details{overflow-wrap:anywhere;user-select:text;font-size:13px}
+#qrCard summary{cursor:pointer;color:var(--tint)}
+#devicePage header{display:flex;align-items:center;gap:14px;padding:20px 0}
+#devicePage header>.ic{--sz:27px;width:54px;height:54px;border-radius:18px;color:var(--tint);background:var(--haze);border:1px solid var(--line)}
+#devicePage header h2{margin:0 0 3px}
+#devicePage p,#devicePage small,#releaseWatch p{line-height:1.55;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+#devicePage .deviceLabel{display:grid;gap:8px;font-size:14px;font-weight:600}
+#devicePage input:not([type=checkbox]){background:var(--panel);border-radius:14px;padding:12px;border:1px solid var(--line);font-size:15px;font-weight:400}
+#devicePage h3{margin:20px 0 8px;font-size:17px}
+#devicePage .choices{gap:16px;flex-wrap:wrap;margin:15px 0}
+#devicePage .choices label{display:flex;gap:8px;align-items:center;font-size:14px}
+#devicePage input[type=checkbox]{accent-color:var(--accent);height:17px;width:17px}
+#devicePage .choices button{padding:10px 16px;flex:auto;width:auto;border:1px solid var(--line)}
+#devicePage .settings .row,#peers section{padding:10px 14px}
+#devicePage #syncNote{color:var(--tint)}
+#peers section>b,#peers section>small{display:block;overflow-wrap:anywhere;margin:4px 0}
+#devicePage .row small{max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

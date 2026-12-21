@@ -1,0 +1,314 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Windows.Forms;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Linq;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Args = System.Collections.Generic.Dictionary<string,object>;
+
+sealed partial class Glass {
+    readonly Timer timer=new Timer { Interval=900 };
+    readonly Dictionary<int,Transfer> downloads=new Dictionary<int,Transfer>();
+    HashSet<string> rules;
+    bool filter=true,dirty,statDirty;
+    int minutes=15,blocked=0,sequence=0;
+    sealed class Transfer {
+        public int tab;
+        public CoreWebView2DownloadOperation op;
+        public bool paused;
+    }
+    async Task InitializeView(WebView2 v,CoreWebView2Environment env) {
+        if(!incognito){await v.EnsureCoreWebView2Async(env);return;}
+        var options=env.CreateCoreWebView2ControllerOptions();
+        options.ProfileName="GlassPrivate";
+        options.IsInPrivateModeEnabled=true;
+        await v.EnsureCoreWebView2Async(env,options);
+    }
+    static readonly Lazy<Task<HashSet<string>>> SharedRules=new Lazy<Task<HashSet<string>>>(()=>Task.Run(()=>ReadRules()));
+    static HashSet<string> ReadRules() {
+        var rules=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list=Path.Combine(Root,"filters","light.txt");
+        if(File.Exists(list))foreach(var line in File.ReadLines(list))
+            if(line.Length!=0 && line[0]!='#')rules.Add(line.Trim());
+        foreach(var name in new[]{"ad.doubleclick.net","googleads.g.doubleclick.net","pagead2.googlesyndication.com","bat.bing.com","analytics.tiktok.com","mc.yandex.ru","www.google-analytics.com","connect.facebook.net","pixel.wp.com","static.hotjar.com","clarity.ms","api.segment.io"})rules.Add(name);
+        return rules;
+    }
+    void StartFeatures() {
+        timer.Tick+=delegate {
+            if(statDirty)Stats();
+            if(dirty)Transfers();
+            Sweep(false);
+        };
+        timer.Start();
+    }
+    bool Block(string value){
+        if(!filter || (rules.Count==0&&denied.Count==0))return false;
+        Uri uri;
+        if(!Uri.TryCreate(value,UriKind.Absolute,out uri) || (uri.Scheme!="https"&&uri.Scheme!="http"))return false;
+        string host=uri.IdnHost.TrimEnd('.');
+        bool result;
+        if(decisions.TryGetValue(host,out result))return result;
+        if(decisions.Count>=4096)decisions.Clear();
+        for(int pos=0;pos<host.Length;){
+            if(denied.Contains(host.Substring(pos))||rules.Contains(host.Substring(pos)))return decisions[host]=true;
+            int dot=host.IndexOf('.',pos);
+            if(dot<0)break;
+            pos=dot+1;
+        }
+        return decisions[host]=false;
+    }
+    void Stats(){
+        statDirty=false;Send("protection",new{size=rules.Count,count=blocked});
+    }
+    void AttachFeatures(Page p,CoreWebView2 c,CoreWebView2Environment env){
+#if TEST
+        c.SetVirtualHostNameToFolderMapping("sample.invalid", Path.Combine(Root,"testing"),CoreWebView2HostResourceAccessKind.Deny);
+#endif
+        c.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
+        c.WebResourceRequested+=(s,e)=>{
+            if(!filter||e.ResourceContext==CoreWebView2WebResourceContext.Document)return;
+            if(exceptions.Count>0&&exceptions.Contains(SiteHost(c.Source)))return;
+            if(Block(e.Request.Uri)){
+                e.Response=env.CreateWebResourceResponse(null,403,"Blocked","Content-Length: 0\r\nCache-Control: no-store\r\n");
+                p.hits++;blocked++;statDirty=true;
+            }
+        };
+        c.IsDocumentPlayingAudioChanged+=(s,e)=>Media(p);
+        c.IsMutedChanged+=(s,e)=>Media(p);
+        c.DownloadStarting+=(s,e)=>{
+#if TEST
+            e.ResultFilePath=Path.Combine(Root,"testing","sample.txt");
+            e.Handled=true;
+#endif
+            var op=e.DownloadOperation;
+            if((Risky(e.ResultFilePath)||Risky(op.ResultFilePath))&&MessageBox.Show(Frame,"Файл может запускать код или изменять компьютер. Скачивайте только из доверенного источника.\n\n"+Path.GetFileName(e.ResultFilePath)+"\n"+SiteHost(op.Uri)+"\n\nПродолжить загрузку?","Проверка загрузки",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){e.Cancel=true;return;}
+            int id=++sequence;
+            downloads.Add(id,new Transfer{op=op,tab=p.id});
+            op.BytesReceivedChanged+=(x,y)=>dirty=true;
+            op.StateChanged+=(x,y)=>dirty=true;
+            dirty=true;
+            // Keep WebView2's own file prompts and safety dialogs enabled.
+            Note("Загрузка началась. Все загрузки — Ctrl+J");
+        };
+    }
+    void Media(Page p){
+        if(!p.view.IsDisposed && p.loaded){
+            var c=p.view.CoreWebView2;
+            Send("media",new {tabId=p.id,audio=c.IsDocumentPlayingAudio,muted=c.IsMuted});
+        }
+    }
+    void Note(string text){Send("notice",new{text});}
+    void Resume(Page p){
+        if(!p.loaded||p.view.IsDisposed)return;
+        var c=p.view.CoreWebView2;
+        if(c.IsSuspended){
+            Lean(p,false);c.Resume();
+            Send("sleeping",new{tabId=p.id,asleep=false});
+        }
+    }
+    async void Suspend(Page p,bool manual){
+        if(p==null||!p.loaded||p.view.IsDisposed||p.suspending||Protected(p))return;
+        try{
+            var c=p.view.CoreWebView2;
+            if(c.IsSuspended)return;
+            if(Busy(p)){
+                if(manual)Note("Вкладка активна · "+SleepReason(p));
+                return;
+            }
+            p.suspending=true;
+            if(p.checkVideo){
+                var pip=await c.ExecuteScriptAsync("!!document.pictureInPictureElement");
+                if(p.view.IsDisposed||Protected(p)||pip=="true"||Busy(p))return;
+                p.checkVideo=false;
+            }
+            bool asleep=await c.TrySuspendAsync();
+            if(p.view.IsDisposed)return;
+            if(Protected(p)||Busy(p)){Resume(p);return;}
+            if(asleep)Lean(p,true);
+            Send("sleeping",new{tabId=p.id,asleep});
+            if(!asleep&&manual)Note("Эту вкладку пока нельзя приостановить");
+        }catch(Exception){if(manual)Note("Не удалось приостановить вкладку");}
+        finally{p.suspending=false;}
+    }
+    static string BuildThumbnail(MemoryStream data){
+        data.Position=0;
+        using(var src=Image.FromStream(data))
+        using(var bmp=new Bitmap(384,216))
+        using(var g=Graphics.FromImage(bmp))
+        using(var jpeg=new MemoryStream()){
+            int h=Math.Max(216,(int)(src.Height*384.0/src.Width));
+            g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(src,new Rectangle(0,0,Math.Max(384,(int)(src.Width*216.0/src.Height)),h));
+            bmp.Save(jpeg,ImageFormat.Jpeg);
+            return "data:image/jpeg;base64,"+Convert.ToBase64String(jpeg.ToArray());
+        }
+    }
+    async void ScheduleImage(Page p){
+        if(incognito||p.id<1||saving)return;
+        try{
+            var version=p.navigation;
+            var ticket=++p.previewTicket;
+            if(p.previewNavigation==version&&(DateTime.UtcNow-p.previewAt).TotalSeconds<10)return;
+            await Task.Delay(750);
+            if(ticket!=p.previewTicket)return;
+            if(saving||!ready||p.view.IsDisposed||p.capturing||p.navigation!=version||!p.view.Visible||p.view.Width<10)return;
+            p.capturing=true;
+            try {
+                var c=p.view.CoreWebView2;
+                string uri=c.Source;
+                using(var data=new MemoryStream()){
+                    await c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg,data);
+                    if(p.view.IsDisposed||p.navigation!=version||c.Source!=uri)return;
+                    var image=await Task.Run(()=>BuildThumbnail(data));
+                    if(!ready||saving||p.view.IsDisposed||p.navigation!=version||p.previewTicket!=ticket||!p.view.Visible||c.Source!=uri)return;
+                    p.previewAt=DateTime.UtcNow;p.previewNavigation=version;
+                    Send("thumb",new{tabId=p.id,uri,image});
+                }
+            }finally{p.capturing=false;}
+        }catch(Exception){ /* A hidden or closed view has no live preview. */ }
+    }
+    async void ReadText(Page p,string mode){
+        if(p==null||p.id<1||p.view.IsDisposed||!p.loaded)return;
+        try{
+            var c=p.view.CoreWebView2;
+            var url=c.Source;
+            if(!IsWeb(url))return;
+            const string page="(()=>{const root=document.querySelector('article,main,[role=main]')||document.body;return (root?.innerText||'').trim().slice(0,12001)})()";
+            const string selection="(()=>{if(document.activeElement?.matches('input,textarea,[contenteditable=true]'))return '';return String(window.getSelection()||'').trim().slice(0,12001)})()";
+            var result=await c.ExecuteScriptAsync((mode=="summary"||mode=="discuss")?page:selection);
+            if(p.view.IsDisposed||url!=c.Source)return;
+            string text=json.Deserialize<string>(result)??"";
+            bool cut=text.Length>12000;
+            if(cut)text=text.Substring(0,Char.IsHighSurrogate(text[11999])?11999:12000);
+            Send("source",new {tabId=p.id,mode,text,cut,uri=url});
+        }catch(Exception){Note("Не удалось прочитать фрагмент страницы");}
+    }
+    void Transfers(){
+        dirty=false;
+        var items=new List<object>();
+        foreach(var pair in downloads.OrderByDescending(x=>x.Key)){
+            try{
+                var d=pair.Value;var op=d.op;
+                bool active=op.State==CoreWebView2DownloadState.InProgress;
+                items.Add(new{id=pair.Key,name=Path.GetFileName(op.ResultFilePath),received=op.BytesReceived,total=op.TotalBytesToReceive,
+                    risky=Risky(op.ResultFilePath),active,complete=op.State==CoreWebView2DownloadState.Completed,paused=active&&d.paused,resume=op.CanResume&&(!active||d.paused)});
+            }catch(Exception){ /* The underlying runtime may have released the operation. */ }
+        }
+        Send("transfers",new{items});
+    }
+    void ControlTransfer(string name,int id){
+        Transfer d;
+        if(!downloads.TryGetValue(id,out d))return;
+        var op=d.op;
+        if(name=="pauseFile"){op.Pause();d.paused=true;}
+        if(name=="resumeFile"&&op.CanResume){op.Resume();d.paused=false;}
+        if(name=="cancelFile"){op.Cancel();d.paused=false;}
+        if((name=="showFile"||name=="openFile")&&op.State==CoreWebView2DownloadState.Completed){
+            string path=op.ResultFilePath;
+            if(File.Exists(path)){
+                if(name=="openFile"&&Risky(path)&&MessageBox.Show(Frame,"Запустить потенциально опасный файл?\n"+Path.GetFileName(path),"Glass",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                if(name=="openFile")Process.Start(new ProcessStartInfo(path){UseShellExecute=true,Verb="open"});
+                else Process.Start("explorer.exe","/select,\""+path+"\"");
+            }
+            else Note("Файл перемещён или удалён");
+        }
+        dirty=true;
+    }
+    void FeatureCommand(string command,Args a,Page p){
+        switch(command){
+            case "resetGlass":ResetGlass();break;
+            case "findStop":case "findNext":case "findPrev":case "scale":case "pageFind":case "clearOrigin":case "clearGrants":DailyCommand(command,p,a);break;
+            case "deviceInfo":case "chooseSync":case "chooseReleases":case "stopReleases":case "forgetSync":case "syncRead":case "syncWrite":case "checkReleases":DeviceCommand(command,a);break;
+            case "accessList":case "resetAccess":AccessCard(p,a);break;
+            case "pinRule":if(p!=null)p.keepAwake=(bool)a["value"];break;
+            case "checkPlaying":CheckPlaying(p);break;
+            case "extraWindow":{
+                Guid ticket;
+                if(Guid.TryParse(Convert.ToString(a["token"]),out ticket))
+                    Process.Start(new ProcessStartInfo(Application.ExecutablePath,(incognito?"--private ":"")+"--move "+ticket){UseShellExecute=false});
+                break;
+            }
+            case "floatVideo":FloatVideo(p);break;
+            case "clearForms":if(!incognito)ClearForms((bool)a["passwords"]);break;
+            case "searchTint":SetSearchTint(a);break;
+            case "profiles":case "profileData":case "chromeList":case "chromeCopy":case "store":Migrate(command,a);break;
+            case "inspectUpdate":InspectUpdate();break;
+            case "translatePage":TranslatePage(p,a);break;
+            case "storeInstall":StoreInstall(p);break;
+            case "extUpdate":case "extList":case "extAdd":case "extEnable":case "extRemove":Extensions(command,a);break;
+            case "readArticle":case "findWords":case "readPage":case "stopReading":ReadForTools(command,a,p);break;
+            case "models":case "localChat":case "cancelLocal":Local(command,a);break;
+            case "extractTabs":ExtractTabs(a);break;
+            case "peek":ShowPeek(a);break;
+            case "hidePeek":HidePeek();break;
+            case "uiReady":Frame.SyncFrame();if(!incognito)RestoreAccount();if(initialUrl==null&&moveTicket==null&&!incognito)Send("welcomeReady",new{});inputAt=startup.ElapsedMilliseconds;frozen=null;RefreshPower();if(moveTicket!=null){Send("moveReady",new{token=moveTicket});moveTicket=null;}
+                if(!incognito)DeviceCommand("deviceInfo",a);
+                Stats();
+                if(initialUrl!=null){Send("popup",new{uri=initialUrl});initialUrl=null;}
+                break;
+            case "measure":Measure();break;
+            case "sleepAll":Sweep(true);break;
+            case "preferences":
+                Options(a);
+                minutes=Math.Max(0,Math.Min(120,Number(a,"rest")));filter=Convert.ToBoolean(a["filter"]);
+                Stats();
+                break;
+            case "source":ReadText(p,Convert.ToString(a["mode"]));break;
+            case "incognito":
+                Frame.BeginInvoke(new Action(SwitchMode));
+                break;
+            case "endPrivate":
+                if(incognito)Frame.BeginInvoke(new Action(EndPrivate));
+                break;
+            case "sleep":Suspend(p,true);break;
+            case "mute":
+                if(p!=null&&p.loaded)p.view.CoreWebView2.IsMuted=!p.view.CoreWebView2.IsMuted;
+                break;
+            case "forgetDownloads":
+                foreach(var key in downloads.Where(x=>x.Value.op.State==CoreWebView2DownloadState.Completed).Select(x=>x.Key).ToList())downloads.Remove(key);
+                Transfers();break;
+            case "downloads":Transfers();break;
+            case "folder":Process.Start("explorer.exe","shell:Downloads");break;
+            case "pauseFile":case "resumeFile":case "cancelFile":case "showFile":case "openFile":
+                ControlTransfer(command,Number(a,"id"));break;
+            case "defaultBrowser":
+                if(!incognito)BeginInvoke(new Action(RegisterBrowser));
+                break;
+            case "exportBookmarks":
+                if(!incognito)BeginInvoke(new Action(()=>Export(Convert.ToString(a["html"]))));
+                break;
+        }
+    }
+    void Export(string html){
+        using(var dlg=new SaveFileDialog {FileName="Glass-Bookmarks.html",Filter="Закладки HTML|*.html",DefaultExt="html",AddExtension=true}){
+            if(dlg.ShowDialog(this)!=DialogResult.OK)return;
+            try{
+                if(!dlg.FileName.EndsWith(".html",StringComparison.OrdinalIgnoreCase)){Note("Выберите расширение .html");return;}
+                File.WriteAllText(dlg.FileName,html,System.Text.Encoding.UTF8);
+                Note("Закладки сохранены");
+            }catch(Exception ex){Note(ex.Message);}
+        }
+    }
+    void RegisterBrowser(){
+        if(MessageBox.Show(this,"Добавить GLASS в список браузеров текущего пользователя Windows? Затем вы сможете сами выбрать его для ссылок HTTP и HTTPS. Файлы приложения должны оставаться по текущему пути.","Браузер по умолчанию",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+        try{
+            string exe="\""+Application.ExecutablePath+"\"";
+            const string prog="GlassBrowser.Url";
+            const string cls=@"Software\Classes\GlassBrowser.Url";
+            const string caps=@"Software\Clients\StartMenuInternet\GlassBrowser\Capabilities";
+            var root=Microsoft.Win32.Registry.CurrentUser;
+            using(var key=root.CreateSubKey(cls)){key.SetValue("","GLASS URL");key.SetValue("URL Protocol","");}
+            using(var key=root.CreateSubKey(cls+@"\DefaultIcon"))key.SetValue("",exe+",0");
+            using(var key=root.CreateSubKey(cls+@"\shell\open\command"))key.SetValue("",exe+" --link \"%1\"");
+            using(var key=root.CreateSubKey(caps)){key.SetValue("ApplicationName","GLASS");key.SetValue("ApplicationIcon",exe+",0");key.SetValue("ApplicationDescription","Браузер GLASS");}
+            using(var key=root.CreateSubKey(caps+@"\URLAssociations")){key.SetValue("https",prog);key.SetValue("http",prog);}
+            using(var key=root.CreateSubKey(@"Software\RegisteredApplications"))key.SetValue("GLASS",caps);
+            Process.Start(new ProcessStartInfo("ms-settings:defaultapps"){UseShellExecute=true});
+        }catch(Exception ex){Note(ex.Message);}
+    }
+}

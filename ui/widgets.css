@@ -1,0 +1,26 @@
+#today{display:flex;align-items:center;gap:12px;font-size:14px;color:#e3def5;text-shadow:0 1px 5px #090317;white-space:nowrap}
+#today b,#countdown{font-variant-numeric:tabular-nums;font-weight:500;letter-spacing:.02em}
+#today b{font-size:21px}
+#today span{padding-left:12px;border-left:1px solid var(--line)}
+#home :is(#today,#quick,#widgets,#groups)[hidden]{display:none}
+#widgets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,324px),1fr));gap:16px;width:min(100%,820px)}
+#widgets section{border-radius:var(--radius);padding:16px 20px;min-width:0;background-color:color-mix(in srgb,var(--panel) 76%,transparent)}
+#widgets small{color:var(--tint);margin-left:10px;font-size:13px}
+#widgets button{height:34px;padding:0 9px;border-radius:12px;flex-shrink:0}
+#taskForm,#taskList>div,#taskList label{display:flex;align-items:center;gap:10px}
+#taskForm{background:#09061599;border:1px solid var(--line);border-radius:13px;margin-top:12px;padding:3px 4px 3px 14px}
+#taskText,#taskList label{flex:1;min-width:0;font-size:14px}
+#taskText{background:none;color:white;border:0}
+#taskList{max-height:125px;overflow:auto;accent-color:var(--accent)}
+#taskList label{overflow-wrap:anywhere;cursor:pointer}
+#taskList input:checked+span{text-decoration:line-through;opacity:.63}
+#widgets .line{margin:8px 0 0;gap:6px;flex-wrap:wrap}
+#countdown{font-size:32px;margin-right:auto}
+#tickToggle{background:color-mix(in srgb,var(--accent) 45%,#120c22);padding:0 16px}
+#focusProgress{accent-color:var(--accent);height:5px;width:100%}
+@media(prefers-reduced-motion:no-preference){
+body:not(.still) .shine :is(.tile,.card,#widgets section,#search):hover::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(145px circle at var(--gx) var(--gy),color-mix(in srgb,var(--accent) 20%,transparent),transparent)}
+}
+@container(max-width:720px){#today span{display:none}#today b{font-size:16px}.top #space{max-width:40%;overflow:hidden}}
+@container(max-width:410px){#today{order:6;width:100%;justify-content:center}.top:has(#today:not([hidden])){flex-wrap:wrap}#today span{display:inline}}
+.pc04 #home:has(#widgets:not([hidden])) footer{position:static}

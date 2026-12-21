@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>GLASS</title>
+<script defer src="tabGroups.js"></script>
+<script defer src="surface.js"></script>
+<script defer src="marks.js"></script>
+<script defer src="toolbar.js"></script>
+<script defer src="branches.js"></script>
+<script defer src="navigation.js"></script>
+<link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="desktop.css">
+<link rel="stylesheet" href="assistant.css">
+<script defer src="assistant.js"></script>
+<script defer src="icons.js"></script><script defer src="commands.js"></script>
+<script defer src="storage.js"></script><script defer src="favorites.js"></script><script defer src="history.js"></script>
+<script defer src="tabs.js"></script><script defer src="desktop.js"></script><link rel="stylesheet" href="performance.css"><script defer src="performance.js"></script><script defer src="duo.js"></script><script defer src="workspace.js"></script><script defer src="reading.js"></script><link rel="stylesheet" href="widgets.css"><script defer src="widgets.js"></script><script defer src="extras.js"></script><script defer src="polish.js"></script><script defer src="comfort.js"></script><link rel="stylesheet" href="connect.css"><script defer src="qrcode.js"></script><script defer src="connect.js"></script><link rel="stylesheet" href="finish.css"><script defer src="finish.js"></script><link rel="stylesheet" href="ideas.css"><script defer src="ideas.js"></script><link rel="stylesheet" href="release.css"><script defer src="release.js"></script><link rel="stylesheet" href="welcome.css"><script defer src="welcome.js"></script><script defer src="daily.js"></script><script defer src="app.js"></script>
+<link rel="stylesheet" href="workspace.css">
+
+<link rel="stylesheet" href="duo.css">
+
+<link rel="stylesheet" href="reading.css">
+<link rel="stylesheet" href="polish.css">
+<link rel="stylesheet" href="comfort.css">
+
+<link rel="stylesheet" href="navigation.css">
+<link rel="stylesheet" href="toolbar.css">
+<link rel="stylesheet" href="surface.css">
+<link rel="stylesheet" href="daily.css">
+
+</head>
+<body>
+<header id="strip">
+<button data-act="home" class="brand" title="Главная"><img src="glass.svg" alt="GLASS"></button>
+<button id="orientation" class="pc" data-act="orientation" data-i="panel-left" title="Вертикальные вкладки · Ctrl+Shift+U"></button>
+<div id="tabs"></div><button data-act="new" data-i="plus" title="Новая вкладка · Ctrl+T"></button>
+<div id="drag"></div>
+<button id="privateFlag" hidden data-act="incognito" title="Вернуться в обычный режим · Ctrl+Shift+N" aria-label="Инкогнито. Вернуться в обычный режим"><span data-i="hat-glasses"></span><span>Инкогнито</span><span data-i="arrow-left"></span></button>
+<button class="pc" id="shield" data-act="guard" data-i="shield-check" title="Защита от рекламы и трекеров"></button>
+<button class="pc" id="transfers" data-act="recentFiles" data-i="download" title="Последние загрузки · Все загрузки Ctrl+J"></button>
+<button class="pc" id="overview" data-act="overview" data-i="layout-grid" title="Обзор вкладок · Ctrl+Shift+E"></button>
+<button data-act="tablist" data-i="chevron-down" title="Все вкладки"></button>
+<div id="win"><button data-act="minimize" data-i="minus" title="Свернуть"></button><button data-act="maximize" data-i="square" title="Развернуть"></button><button data-act="exit" data-i="x" title="Закрыть окно"></button></div>
+</header>
+<div id="main">
+<section id="rail" hidden>
+  <div class="railHead"><b>Вкладки</b><span id="tabCount"></span><button data-act="new" data-i="plus" title="Новая вкладка"></button></div>
+  <div id="railTabs"></div>
+  <div class="railFoot"><button data-act="favorites"><span data-i="bookmark"></span>Закладки</button><button data-act="history"><span data-i="history"></span>История</button><button data-act="settings"><span data-i="settings"></span>Настройки</button></div>
+</section>
+<section id="left">
+<nav id="bar" hidden>
+<button data-act="back" data-i="arrow-left" title="Назад"></button><button data-act="forward" data-i="arrow-right" title="Вперёд"></button>
+<button data-act="reload" title="Обновить"></button><button class="extra" data-act="home" data-i="house" title="Главная"></button>
+<form id="address"><span id="protocol"></span><input id="url" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"><button type="button" data-act="bookmark" title="Закладка · Ctrl+D"></button></form>
+<button class="pc" data-act="prompt" data-i="file-text-sparkles" title="Обсудить страницу с ИИ · Ctrl+Shift+S"></button>
+<button data-act="ai" data-i="sparkles" title="Спросить ИИ"></button><button data-act="menu" data-i="ellipsis" title="Меню"></button>
+</nav>
+<div id="page" hidden></div>
+<div id="home">
+<div class="top"><time id="today" hidden></time>
+<button class="glass pill" id="space" data-act="spaces"></button><div class="grow"></div>
+<div class="glass miniAI"><button data-act="provider" data-arg="-1" title="Открыть ChatGPT"><span data-i="openai"></span>ChatGPT</button><div class="sep"></div><button data-act="provider" data-arg="-2" title="Открыть Gemini"><span data-i="gemini"></span>Gemini</button></div>
+<button class="glass circle" data-act="themes" data-i="palette" title="Темы"></button>
+<button class="glass circle" data-act="menu" data-i="ellipsis" title="Меню"></button>
+</div>
+<main>
+<div class="word">
+<svg viewBox="0 0 360 56" role="img" aria-label="GLASS"><defs><linearGradient id="t" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".18" stop-color="#d6d5dc"/><stop offset=".5" stop-color="#807e88"/><stop offset=".78" stop-color="#8a8795"/><stop offset="1" stop-color="#777482"/></linearGradient></defs>
+<g fill="none" stroke="url(#t)" stroke-width="3.1"><path d="M47 12 A25 25 0 1 0 52 28 H28 M96 3 V52 H129 M166 53 L190 3 L214 53 M285 11 C276 -2 251 1 252 16 C253 32 285 22 285 40 C285 55 261 58 250 44 M355 11 C346 -2 321 1 322 16 C323 32 355 22 355 40 C355 55 331 58 320 44"/></g></svg>
+
+</div>
+<form id="search" class="glass glow">
+<span data-i="search"></span><input id="query" aria-label="Поиск или адрес" placeholder="Поиск в интернете или вопрос ИИ" autocomplete="off">
+<div class="sep"></div>
+<button type="button" data-act="ask" data-i="sparkles" title="Спросить ИИ"></button>
+<button type="submit" data-i="arrow-right" title="Искать в интернете"></button>
+</form>
+<div id="quick"></div>
+<div id="widgets" hidden></div><section id="groups">
+<div class="groupTitle"><span data-i="folder-open"></span><strong>Группы вкладок</strong><div class="grow"></div><button data-act="addGroup" title="Добавить группу" aria-label="Добавить группу"><span data-i="plus"></span></button><button data-act="groups">Все группы <span data-i="arrow-right"></span></button></div>
+<div id="cards"></div>
+<script defer src="vault.js"></script>
+<script defer src="sync.js"></script>
+</section>
+</main>
+<footer>
+<div class="glass tool"><button data-act="favorites" data-i="bookmark" title="Закладки · Ctrl+B"></button><div class="sep"></div><button data-act="history" data-i="history" title="История · Ctrl+H"></button></div>
+<div class="glass tool glow" id="ask"><button data-act="ask"><span data-i="sparkles"></span>Спросить ИИ</button><button data-act="providers" data-i="chevron-down" title="Выбрать ИИ"></button></div>
+<div class="glass tool"><button data-act="back" data-i="chevron-left" title="Назад"></button><div class="sep"></div><button data-act="forward" data-i="chevron-right" title="Вперёд"></button></div>
+</footer>
+</div>
+</section>
+<aside id="side" hidden>
+<div id="providers"></div>
+<div id="assistantActions" class="pc"><button data-act="prompt"><span data-i="square-pen"></span>Черновик</button><button data-act="pair"><span data-i="columns-2"></span><span id="pairLabel">Оба чата</span></button></div>
+<div class="aiTools"><button data-act="aiHome" data-i="square-pen" title="Новый чат"></button>
+<span id="domain"></span><button data-act="aiReload" data-i="refresh-cw" title="Обновить"></button>
+<button data-act="external" data-i="external-link" title="Открыть в системном браузере"></button>
+<button data-act="expandAI" data-i="maximize-2" title="Изменить ширину"></button>
+<button data-act="hideAI" data-i="x" title="Закрыть панель"></button></div>
+<div id="draft" hidden><span></span><button data-act="copy" title="Скопировать вопрос для вставки в чат"><span data-i="copy"></span>Копировать</button><button data-act="clearDraft" data-i="x" title="Убрать вопрос"></button></div>
+<div id="chatArea"><div id="chat"></div><div id="chat2" hidden></div></div>
+</aside>
+</div>
+<div id="overlay" hidden><section id="dialog" class="glass" role="dialog" aria-modal="true" aria-labelledby="modalName"></section></div>
+<div id="toast" role="status" hidden></div>
+<div id="peek" hidden></div>
+<div id="edges"></div>
+</body></html>

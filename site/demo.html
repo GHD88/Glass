@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#090714">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;base-uri 'none';form-action 'none'">
+<title>GLASS — интерактивное демо</title>
+<link rel="icon" href="data:image/svg+xml;base64,@LOGO">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;color-scheme:dark;scroll-padding-top:30px}
+body{margin:0;background:#08070e;color:#fcfaff;font:16px/1.5 "Segoe UI",Arial,sans-serif;--a:#a66bff;--wall:var(--Violet);--t:color-mix(in srgb,var(--a),white 50%);--wash:color-mix(in srgb,var(--a) 18%,transparent);--line:#ffffff22}
+body:before{content:"";position:absolute;inset:0 0 auto;height:max(860px,100vh);background:linear-gradient(180deg,#07050f22 0%,#08070e77 64%,#08070e 100%),linear-gradient(90deg,#09061355,#09061300),var(--wall) center/cover;z-index:-1}
+button,a,input{font:inherit;color:inherit}button,a{cursor:pointer;transition:background .2s,transform .2s,border-color .2s;display:inline-flex;justify-content:center;align-items:center;gap:9px;text-decoration:none}
+button{border:none;background:none;padding:0}button:hover,a:hover{color:white}button:active{transform:scale(.97)}:focus-visible{outline:2px solid var(--t);outline-offset:3px}
+svg{width:1.2em;height:1.2em;flex:none;display:block}h1,h2,h3,p{margin:0}p{color:#c6c1d5}
+.wrap{width:min(1370px,89%);margin:auto}header,footer,.row{display:flex;align-items:center;justify-content:space-between}
+header{height:94px;border-bottom:1px solid #ffffff19}
+.brand{font-size:21px;font-weight:600;letter-spacing:5px;gap:12px}.brand img{width:35px}
+nav{display:flex;gap:38px;color:#dfdbeb;font-size:15px}
+.badge{font-size:13px;border:1px solid #ffffff25;background:#fff1;border-radius:30px;padding:8px 16px;display:flex;align-items:center;gap:9px;backdrop-filter:blur(15px)}
+.dot{height:8px;width:8px;background:var(--a);box-shadow:0 0 14px var(--a);border-radius:100%}
+.hero{min-height:clamp(625px,calc(95vh - 94px),880px);display:grid;grid-template-columns:41% 56%;gap:3%;align-items:center;padding:80px 0}
+.kicker{font-size:12px;letter-spacing:2.4px;color:var(--t);font-weight:600;text-transform:uppercase;display:flex;gap:12px;align-items:center}
+.kicker:before{content:"";background:var(--a);width:32px;height:2px}
+h1{font-size:clamp(44px,5.05vw,80px);line-height:1.045;letter-spacing:-.055em;font-weight:600;margin:24px 0}
+h1 span{color:var(--t)}.intro p{max-width:415px;font-size:clamp(17px,1.35vw,21px);line-height:1.55}
+.cta{margin-top:34px;background:linear-gradient(120deg,#fff,color-mix(in srgb,var(--a) 29%,white));color:#150e20;font-weight:600;border-radius:40px;padding:16px 25px;box-shadow:0 6px 40px var(--wash);gap:22px}
+.cta:hover{color:#000;transform:translateY(-3px)}.intro small{display:block;color:#b9b3ca;margin-top:16px;font-size:13px}
+.preview{min-width:0;position:relative}.frame{border-radius:24px;overflow:hidden;border:1px solid color-mix(in srgb,var(--a),white 25%);background:linear-gradient(125deg,#ffffff10,transparent 58%),#100e1aed;box-shadow:0 36px 80px #0008,0 0 70px var(--wash),inset 0 1px 2px #fff4;container-type:inline-size}
+.tabs,.bar,.tab,.tabset,.address,.switches,.tools{display:flex;align-items:center;gap:6px;min-width:0}
+.tabs,.bar{padding:9px 13px;font-size:12px}.tabs{background:var(--wash);border-bottom:1px solid var(--line)}.tabs img{width:20px;margin-right:6px}
+.tools{margin-left:auto}.tabset{overflow:auto;scrollbar-width:none}.tab{background:#ffffff08;flex:none;border-radius:8px;padding:3px 4px 3px 9px;width:clamp(118px,26cqw,208px)}
+.tab.active{background:color-mix(in srgb,var(--a) 30%,#20192d);box-shadow:inset 0 -2px var(--a)}
+.tab button:first-child{min-width:0;flex:1;justify-content:start}.tab span,.address{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{border-radius:8px;width:28px;height:28px;flex:none}.ib:hover:not(:disabled),.switches button:hover,.tab button:last-child:hover{background:#fff2}
+button:disabled{opacity:.42;cursor:default}.tab .ib{width:22px;height:22px}
+.address{flex:1;background:#ffffff0b;border:1px solid var(--line);border-radius:20px;padding:6px 12px;color:#ddd9eb}.address span{overflow:hidden;text-overflow:ellipsis}
+.ai{background:var(--wash);color:var(--t);border-radius:18px;padding:6px 12px;font-weight:600}
+.screen{background:linear-gradient(#08051013,#08051040),var(--wall) center/cover;display:flex;height:clamp(326px,53cqw,440px);overflow:hidden}
+#page{flex:1;min-width:0;overflow:auto;container-type:inline-size}
+.start{min-height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:clamp(20px,4cqw,40px);padding:30px 0}
+.word{--tint:var(--t);width:42%;max-width:340px;min-width:155px;height:auto;filter:drop-shadow(0 0 12px var(--wash))}
+form{width:79%;display:flex;align-items:center;gap:12px;padding:7px 10px 7px 20px;min-height:clamp(44px,8cqw,64px);border:1px solid var(--t);border-radius:42px;background:#1a1228bd;backdrop-filter:blur(18px);box-shadow:0 0 24px var(--wash),inset 0 0 18px var(--wash);color:var(--t)}
+input{min-width:0;flex:1;border:0;background:none;color:white;font-size:clamp(13px,2.1cqw,18px);outline:none!important}input::placeholder{color:#c9c3d6}form:focus-within{box-shadow:0 0 15px var(--a)}
+form button{padding:7px;border-radius:50%;background:#fff1}
+.quick{display:flex;gap:clamp(10px,4cqw,46px)}.quick button{flex-direction:column;gap:6px;font-size:clamp(10px,1.7cqw,15px)}
+.tile{width:clamp(38px,8cqw,68px);aspect-ratio:1;border-radius:28%;border:1px solid #ffffff38;background:linear-gradient(140deg,#ffffff24,#ffffff04),#110e1bbb;display:grid;place-items:center;transition:.2s}
+.tile svg{width:55%;height:55%}.quick button:hover .tile{transform:translateY(-4px);border-color:var(--t)}
+.youtube svg{color:#ff2029;background:radial-gradient(white 30%,transparent 31%)}.discord{background:#6265e8}.notion svg{color:white}
+.themebar{display:flex;justify-content:center;align-items:center;gap:15px;margin-top:24px;font-size:14px;color:#ddd9eb}
+.swatch{width:28px;height:28px;background:linear-gradient(140deg,#fff5,transparent 60%,#0004),var(--sw);border-radius:50%;border:1px solid #fff4}
+.swatch[aria-pressed=true]{outline:1px solid white;outline-offset:4px}.swatch:hover{transform:scale(1.13)}
+#themeName{min-width:65px;color:var(--t)}
+section.info{padding:80px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(34px,3.8vw,58px);letter-spacing:-.045em;line-height:1.15;font-weight:550;margin:16px 0 40px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.card{padding:30px;border-radius:24px;background:linear-gradient(135deg,var(--wash),transparent 90%),#100f17;border:1px solid var(--line);display:flex;align-items:start;flex-direction:column}
+.card>svg{width:32px;height:32px;color:var(--t)}h3{font-size:23px;font-weight:550;margin:28px 0 10px}
+.card p{margin-bottom:26px}.card button{margin-top:auto;color:var(--t);font-weight:500}
+details{border-bottom:1px solid var(--line);padding:20px 0}summary{cursor:pointer;font-size:19px;list-style:none}summary:after{content:"+";float:right;color:var(--t)}details[open] summary:after{content:"−"}details p{max-width:760px;margin-top:14px}
+footer{padding:30px 0 55px;color:#aaa5be;font-size:14px}
+.full{position:fixed;inset:0;background:#070610f5;z-index:5;padding:3vmin;display:flex;flex-direction:column;justify-content:center;backdrop-filter:blur(22px)}
+.full .frame{width:100%;display:flex;flex-direction:column}.full .screen{height:calc(100dvh - 6vmin - 162px);min-height:220px}.full .themebar{margin-top:16px}
+.article{padding:clamp(18px,6cqw,80px);min-height:100%;background:#0d0a15e8}.article p{max-width:600px;margin:12px 0;font-size:16px}.article button{color:var(--t);margin:10px 0}
+aside{background:#100f18fa;border-left:1px solid var(--line);width:clamp(290px,34%,470px);padding:18px;overflow:auto;font-size:14px}
+[hidden]{display:none!important}.switches{margin:14px 0}.switches button{flex:1;padding:9px 4px;border-radius:11px}.switches .active{background:var(--wash);color:var(--t)}
+textarea{display:block;width:100%;resize:vertical;min-height:112px;background:#07060b;border:1px solid var(--line);border-radius:12px;color:inherit;font:inherit;padding:12px;margin:10px 0}
+aside .ai{padding:10px 14px;margin:4px 0 14px}aside small{color:#c2bbd4}#answer{margin:12px 0}
+@container(max-width:680px){aside{width:100%}.screen:has(aside:not([hidden])) #page{display:none}.bar .forward{display:none}}
+@container(max-width:420px){.tab{width:115px}.quick button:last-child{display:flex}.tabs,.bar{padding:7px;gap:3px}.tools{flex:none;gap:2px}form{width:90%;padding-left:12px;gap:6px}.quick{gap:2.7cqw}}
+@media(max-width:960px){.hero{grid-template-columns:1fr;padding:55px 0 60px;gap:42px;text-align:center}.intro p{margin:auto;max-width:500px}.kicker{justify-content:center}.cards{grid-template-columns:1fr}.preview{width:100%;max-width:750px;margin:auto}.preview.full{max-width:none}.intro h1{font-size:clamp(44px,8vw,70px)}nav{display:none}.info h2{text-align:center}.themebar{gap:11px}header{height:76px}}
+@media(max-width:520px){.wrap{width:92%}.brand{font-size:16px;letter-spacing:3px;gap:8px}.brand img{width:28px}.badge{font-size:11px;padding:7px 10px}.hero{padding-top:38px;gap:35px}.intro h1{font-size:11vw}.intro p{font-size:16px}.cta{margin-top:22px;padding:13px 22px}.screen{height:285px}.themebar{font-size:12px;gap:9px}.swatch{width:23px;height:23px}#themeName{min-width:44px}.frame{border-radius:17px}section.info{padding:48px 0}footer{font-size:11px}summary{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style></head>
+<body id="top"><div class="wrap">
+<header><a class="brand" href="#top"><img src="data:image/svg+xml;base64,@LOGO" alt="">GLASS</a>
+<nav><a href="#demo">Демо</a><a href="#features">Возможности</a><a href="#faq">Вопросы</a></nav><span class="badge"><i class="dot"></i>Демо · 0.4.2</span></header>
+<main><section class="hero"><div class="intro"><div class="kicker">Браузер для Windows</div>
+<h1>Весь интернет.<br><span>В твоём стиле.</span></h1>
+<p>Выбирай оформление, собирай вкладки и работай с ИИ рядом со страницей.</p>
+<button class="cta" id="launch">Попробовать демо <i data-icon="arrow-up-right"></i></button>
+<small>Без установки · На примерах страниц</small></div>
+<div class="preview" id="demo"><div class="frame"><div class="tabs"><img src="data:image/svg+xml;base64,@LOGO" alt=""><div class="tabset" id="tabs"></div><button class="ib" data-go="new" title="Новая вкладка"><i data-icon="plus"></i></button>
+<div class="tools"><button class="ib" data-go="saved" title="Закладки"><i data-icon="book-marked"></i></button><button class="ib" id="expand" title="Развернуть демо"></button></div></div>
+<div class="bar"><button class="ib" id="back" title="Назад"><i data-icon="arrow-left"></i></button><button class="ib forward" id="next" title="Вперёд"><i data-icon="arrow-right"></i></button><button class="ib" data-go="home" title="Главная"><i data-icon="house"></i></button><div class="address"><i data-icon="lock-keyhole"></i><span id="url"></span></div><button class="ib" id="save" title="В закладки"></button><button class="ai" id="ai"><i data-icon="sparkles"></i>ИИ</button></div>
+<div class="screen"><div id="page"></div><aside hidden id="side"><div class="row"><b>Черновик ИИ</b><button class="ib" id="close" title="Вернуться к странице"><i data-icon="x"></i></button></div>
+<div class="switches"><button data-service="ChatGPT"><i data-icon="openai"></i>ChatGPT</button><button data-service="Gemini"><i data-icon="gemini"></i>Gemini</button></div>
+<p id="source"></p><textarea id="draft" aria-label="Ваш вопрос">Какие главные мысли на этой странице?</textarea><button class="ai" id="copy"><i data-icon="copy"></i>Копировать черновик</button><br><small>Демо работает локально. Сообщения не отправляются в чаты.</small><p id="answer" aria-live="polite"></p></aside></div></div>
+<div class="themebar" id="themes">Тема <span id="themeName" aria-live="polite"></span></div></div></section>
+<section class="info" id="features"><div class="kicker">Возможности GLASS</div><h2>Попробуй в действии</h2>
+<div class="cards">
+<article class="card"><i data-icon="palette"></i><h3>Пять тем</h3><p>От холодной Ocean до тёплой Orange. Фон, вкладки и подсветка меняются вместе.</p><button data-try="theme">Примерить Orange <i data-icon="arrow-right"></i></button></article>
+<article class="card"><i data-icon="panels-top-left"></i><h3>Вкладки и закладки</h3><p>Открой две заметки, переключись между ними и сохрани нужную по значку закладки.</p><button data-try="tabs">Открыть заметки <i data-icon="arrow-right"></i></button></article>
+<article class="card"><i data-icon="sparkles"></i><h3>ИИ под рукой</h3><p>Подготовь вопрос по странице. Переключайся между ChatGPT и Gemini без потери черновика.</p><button data-try="ai">Составить вопрос <i data-icon="arrow-right"></i></button></article>
+</div></section>
+<section class="info" id="faq"><div class="kicker">Вопросы и ответы</div><h2>Перед релизом</h2>
+<details><summary>Когда можно будет скачать GLASS?</summary><p>Скачивание откроется после официального релиза. Дата выхода пока не назначена.</p></details>
+<details><summary>Что можно делать в демо?</summary><p>Менять темы, открывать примеры страниц, искать по ним, создавать вкладки и закладки. Все данные остаются в этой вкладке до перезагрузки. Внешние сайты и модели ИИ не подключены.</p></details>
+<details><summary>На каких устройствах появится браузер?</summary><p>Первую версию готовим для Windows. Версии для iOS и Android запланированы позже.</p></details></section>
+</main><footer><span>GLASS &nbsp; / &nbsp; Предрелизное демо</span><a href="#top">Наверх <i data-icon="arrow-up"></i></a></footer>
+</div>
+<script>
+@ICONS
+const $=id=>document.getElementById(id),icon=k=>icons[k]||icons.globe;
+document.querySelectorAll('[data-icon]').forEach(n=>n.outerHTML=icon(n.dataset.icon));
+const palette={Violet:'#a365ff',Ocean:'#459fff',Emerald:'#32da98',Rose:'#ff59ad',Orange:'#ff852b'};
+for(const [name,color] of Object.entries(palette)){
+  const b=document.createElement('button');b.title=name;b.setAttribute('aria-label',name);b.className='swatch';b.style.setProperty('--sw',color);b.onclick=()=>theme(name);$('themes').append(b)
+}
+function theme(name){
+ document.body.style.setProperty('--a',palette[name]);document.body.style.setProperty('--wall','var(--'+name+')');
+ $('themeName').textContent=name;document.querySelectorAll('.swatch').forEach(b=>b.setAttribute('aria-pressed',String(b.title===name)))
+}
+const notes=[
+ ['YouTube','youtube','Как снять путешествие','Начни с общего плана места. Затем сними несколько деталей в движении и запиши минуту окружающего звука. Так при монтаже будет проще связать эпизоды.'],
+ ['Discord','discord','Встреча велоклуба','В субботу встречаемся в 10 утра у северной пристани. Берите воду и шлем. После дождя поедем вдоль реки, чтобы избежать скользкого гравия.'],
+ ['Google','google','Маршрут вдоль реки','От пристани до старого маяка — 18 км. Первые 14 км идут по асфальту, ещё 4 км по гравию. В середине пути можно пополнить запас воды.'],
+ ['Notion','notion','Лесная тропа','Кольцевой маршрут начинается у озера. Длина — 26 км. Примерно половина пути проходит по гравию. После дождя лучше выбрать дорогу вдоль реки.'],
+ ['GitHub','github','Как устроен GLASS','Версия для Windows использует WebView2. Вкладки и чаты работают в отдельных областях окна. Для браузера подготовлено пять цветовых тем.']
+];
+let list=[],index=0,service='ChatGPT',saved=new Set(),trigger;
+const cur=()=>list[index],here=()=>cur().stack[cur().at],title=id=>notes[id]?.[2]||({home:'Новая вкладка',saved:'Закладки',search:'Поиск'})[id];
+function add(id='home'){list.push({stack:[id],at:0,query:''});index=list.length-1;render()}
+function visit(id){const t=cur();if(here()!==id){t.stack.splice(++t.at,Infinity,id)}render()}
+function render(){
+ const id=here(),note=notes[id];
+ $('tabs').innerHTML=list.map((t,i)=>'<div class="tab '+(i===index?'active':'')+'"><button data-tab="'+i+'" title="'+title(t.stack[t.at])+'">'+icon(t.stack[t.at]==='home'?'house':'globe')+'<span>'+title(t.stack[t.at])+'</span></button><button class="ib" title="Закрыть вкладку" data-drop="'+i+'">'+icon('x')+'</button></div>').join('');
+ const a=$('tabs').querySelector('.active');$('tabs').scrollLeft=a.offsetLeft-$('tabs').offsetLeft;
+ $('url').textContent='glass://'+(note?'demo/'+note[1]:id);
+ $('back').disabled=cur().at===0;$('next').disabled=cur().at===cur().stack.length-1;
+ $('save').disabled=!note;$('save').innerHTML=icon(saved.has(id)?'book-marked':'bookmark');$('save').title=saved.has(id)?'Убрать из закладок':'В закладки';$('save').style.color=saved.has(id)?'var(--t)':'';
+ $('source').textContent=note?'Источник · '+note[2]:'Вопрос без источника';
+ const page=$('page');page.scrollTop=0;
+ if(id==='home'){
+ page.innerHTML='<div class="start">@WORD<form>'+icon('search')+'<input placeholder="Поиск по демо" aria-label="Поиск по демо" maxlength="80"><button title="Найти">'+icon('arrow-right')+'</button></form><div class="quick">'+notes.map(([name,key],i)=>'<button data-note="'+i+'" title="Демо · '+notes[i][2]+'"><span class="tile '+key+'">'+icon(key)+'</span>'+name+'</button>').join('')+'</div></div>';
+ page.querySelector('form').onsubmit=e=>{e.preventDefault();cur().query=page.querySelector('input').value.trim().toLowerCase();visit('search')};
+ }else{
+ const entries=notes.map((n,i)=>[n,i]).filter(([n,i])=>id==='saved'?saved.has(i):n.join(' ').toLowerCase().includes(cur().query));
+ page.innerHTML='<div class="article"><div class="kicker">Демо · '+(note?note[0]:'GLASS')+'</div><h3>'+title(id)+'</h3>'+(note?'<p>'+note[3]+'</p><button data-go="ask">'+icon('sparkles')+'Подготовить вопрос</button>':entries.map(([n,i])=>'<div><button data-note="'+i+'">'+icon('arrow-up-right')+n[2]+'</button></div>').join('')||'<p>'+(id==='saved'?'Сохрани заметку кнопкой закладки в адресной строке.':'Ничего не найдено. Попробуй «река» или «GLASS».')+'</p>')+'<div><button data-go="home">'+icon('house')+'На главную</button></div></div>';
+ }
+}
+function openAI(on){$('side').hidden=!on;$('ai').setAttribute('aria-expanded',String(on));if(on)$('draft').focus({preventScroll:true})}
+function select(name){service=name;document.querySelectorAll('[data-service]').forEach(b=>{b.classList.toggle('active',b.dataset.service===name);b.setAttribute('aria-pressed',String(b.dataset.service===name))});$('answer').textContent=''}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('draft').value);$('answer').textContent='Черновик скопирован для '+service}catch{$('draft').select();$('answer').textContent='Текст выделен. Скопируй его вручную.'}};
+$('back').onclick=()=>{cur().at--;render()};$('next').onclick=()=>{cur().at++;render()};
+$('save').onclick=()=>{const id=here();if(saved.has(id))saved.delete(id);else saved.add(id);render()};
+$('ai').onclick=()=>openAI($('side').hidden);$('close').onclick=()=>openAI(false);
+function full(on){
+ if(on)trigger=document.activeElement;
+ $('demo').classList.toggle('full',on);document.body.style.overflow=on?'hidden':'';
+ document.querySelectorAll('header,.intro,.info,footer').forEach(n=>n.inert=on);
+ $('expand').innerHTML=icon(on?'minimize-2':'maximize-2');$('expand').title=on?'Свернуть демо · Esc':'Развернуть демо';
+ if(on)$('expand').focus({preventScroll:true});else trigger?.focus({preventScroll:true})
+}
+$('expand').onclick=()=>full(!$('demo').classList.contains('full'));$('launch').onclick=()=>full(true);
+document.onkeydown=e=>{if(e.key==='Escape'){if(!$('side').hidden)openAI(false);else if($('demo').classList.contains('full'))full(false)}};
+document.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.service)select(d.service);
+ if(d.try){openAI(false);if(d.try==='theme'){theme('Orange');add()}else{add(2);if(d.try==='tabs')add(3);else openAI(true)}full(true)}
+ if(d.go==='ask')openAI(true);else if(d.go==='new')add();else if(d.go)visit(d.go);
+ if(d.note!==undefined)visit(+d.note);
+ if(d.tab!==undefined){index=+d.tab;render()}
+ if(d.drop!==undefined){const i=+d.drop;list.splice(i,1);if(!list.length)return add();if(i<index||index===list.length)index--;render()}
+};
+theme('Violet');select('ChatGPT');full(false);add()
+</script></body></html>
+

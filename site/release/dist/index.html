@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fcfbff">
+  <title>Glass — браузер для Windows</title>
+  <meta name="description" content="Скачайте Glass 1.0 для Windows. Попробуйте темы, откройте две страницы рядом и соберите черновик для ChatGPT или Gemini прямо во вкладке.">
+  <link rel="icon" href="glass.svg" type="image/svg+xml">
+  <link rel="preload" href="cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="aurora.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script><script defer src="app.js"></script>
+<link rel="stylesheet" href="update.css"></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" d="M1 1h10v10H1zm12 0h10v10H13zM1 13h10v10H1zm12 0h10v10H13z"/></symbol></svg>
+<header>
+  <div class="top">
+    <a class="brand" href="#overview"><img src="glass.svg" alt="" width="40" height="40">Glass</a>
+    <nav id="nav" aria-label="Разделы сайта">
+      <a href="#overview" aria-current="location">Обзор</a><a href="#features">Возможности</a><a href="#themes">Темы</a><a href="#privacy">Приватность</a><a href="#faq">Вопросы</a>
+    </nav>
+    <a class="cta small" href="Glass-1.0-Setup-x64.exe" download><i data-icon="download"></i>Скачать Glass</a>
+    <button id="menu" aria-label="Меню" aria-expanded="false" aria-controls="nav"><i data-icon="menu"></i></button>
+  </div>
+</header>
+<main>
+<section id="overview">
+  <div class="silk"></div>
+  <div class="intro">
+    <h1>Ваш браузер.<br><span class="changing">Ваши правила.</span></h1>
+    <a class="cta" href="Glass-1.0-Setup-x64.exe" download><svg aria-hidden="true"><use href="#windows"/></svg>Скачать Glass</a>
+    <p class="os">Для Windows 10 и 11 · 64 бит</p>
+  </div>
+  <div id="showcase" aria-label="Демонстрация Glass">
+    <div class="browser">
+      <div class="tabbar">
+        <img src="glass.svg" width="25" alt="">
+        <i data-icon="panel-left"></i>
+        <div class="tabset"></div>
+        <button id="addTab" aria-label="Новая вкладка" title="Новая вкладка"><i data-icon="plus"></i></button>
+        <b class="space"></b>
+        <button id="incog" title="Переключить инкогнито" aria-pressed="false"><i data-icon="hat-glasses"></i> Инкогнито</button>
+        <i data-icon="shield-check"></i><i data-icon="download"></i><i data-icon="layout-grid"></i>
+        <div class="window-buttons"><i data-icon="minus"></i><i data-icon="square"></i><i data-icon="x"></i></div>
+      </div>
+      <div class="home">
+        <div class="home-top">
+          <time></time><span id="today"></span><span class="person"><b></b> Личное <i data-icon="chevron-down"></i></span>
+          <div class="space"></div>
+          <button id="palette" title="Сменить тему" aria-label="Сменить тему"><i data-icon="palette"></i></button>
+          <button id="more" title="Меню демо" aria-label="Меню демо" aria-expanded="false"><i data-icon="ellipsis"></i></button>
+        </div>
+        <div class="mock-menu popup" hidden><button data-tour="0">Разделить экран</button><button data-tour="1">Открыть ИИ</button><button data-tour="2">Группы вкладок</button><a href="#themes">Оформление</a></div>
+        <img class="word" src="word.svg" alt="Glass">
+        <form class="search" role="search">
+          <i data-icon="search"></i><input aria-label="Поиск по демонстрации" placeholder="Поиск по демо Glass" maxlength="80" autocomplete="off">
+          <button type="button" class="ai" data-tour="1"><i data-icon="sparkles"></i>ИИ</button>
+          <button class="go" aria-label="Найти"><i data-icon="arrow-right"></i></button>
+          <div class="results popup" hidden></div>
+        </form>
+        <div class="shortcuts"></div>
+        <div class="groups"><div class="group-title"><i data-icon="folder"></i>Группы вкладок</div><div class="group-list"></div></div>
+        <p class="private-note" hidden>Инкогнито · Обсидиан</p>
+      </div>
+    </div>
+  </div>
+  <div class="demo-hint"><i data-icon="palette"></i>Нажмите на палитру в окне Glass <button class="pause" aria-label="Остановить анимацию" title="Остановить анимацию">Ⅱ</button></div>
+</section>
+<section class="wrap features" id="features">
+  <div class="reveal"><p class="overline">Возможности</p><h2>Планы на день.<br><em>В одном окне.</em></h2></div>
+  <div class="tour reveal">
+    <div class="choices">
+      <article><h3><button data-tour="0" aria-expanded="true"><i data-icon="columns-2"></i>Дуэт<i data-icon="minus"></i></button></h3>
+        <div>Читайте путеводитель слева и составляйте маршрут справа. Измените ширину страниц, потянув за разделитель.</div></article>
+      <article><h3><button data-tour="1" aria-expanded="false"><i data-icon="sparkles"></i>ИИ рядом<i data-icon="plus"></i></button></h3>
+        <div>Соберите вопрос по открытым страницам. Переключайтесь между ChatGPT и Gemini без потери черновика. Что отправлять, решаете вы.</div></article>
+      <article><h3><button data-tour="2" aria-expanded="false"><i data-icon="layers"></i>Группы вкладок<i data-icon="plus"></i></button></h3>
+        <div>Объедините билеты, жильё и путеводители в группу «Поездка». Вернитесь ко всем страницам одним нажатием.</div></article>
+    </div>
+    <div class="stage" data-step="0">
+      <div class="tourbar"><img src="glass.svg" alt="" width="24"><span>Киото весной</span><i data-icon="plus"></i><b class="space"></b><i data-icon="columns-2"></i><i data-icon="sparkles"></i></div>
+      <div class="duet">
+        <div class="post"><small>ПУТЕВОДИТЕЛЬ</small><strong>Киото<br>весной</strong></div>
+        <div class="plan"><i data-icon="sun"></i><strong>День в Киото</strong><small>Пятница, 4 апреля</small>
+          <p>09:00 <b>Храм Киёмидзу</b></p><p>12:30 <b>Район Гион</b></p><p>16:00 <b>Парк Маруяма</b></p></div>
+        <input type="range" min="32" max="68" value="50" aria-label="Ширина левой страницы">
+        <div class="handle"></div>
+        <div class="draft"><div><button aria-pressed="true">ChatGPT</button><button aria-pressed="false">Gemini</button></div>
+          <small>Черновик · 2 источника</small>
+          <textarea aria-label="Вопрос в демо" maxlength="500">Как пройти этот маршрут пешком за один день? Где лучше сделать перерыв?</textarea>
+          <button class="copy"><i data-icon="copy"></i>Копировать</button></div>
+        <div class="collection"><button class="reopen"><i data-icon="folder"></i>Поездка <span>3 вкладки</span><i data-icon="chevron-down"></i></button>
+          <div class="pages"><button><i data-icon="sun"></i>Киото весной</button><button><i data-icon="notion"></i>План на день</button><button><i data-icon="sparkles"></i>Вопрос о маршруте</button></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="wrap tools reveal"><h2>Меньше кликов <em>каждый день</em></h2>
+<div><article><i data-icon="languages"></i><h3>Перевод на странице</h3><p>Читайте иностранные сайты на русском. Вернуться к оригиналу можно в том же окне.</p></article>
+<article><i data-icon="book-open-text"></i><h3>Чтение и заметки</h3><p>Уберите лишнее со страницы и сохраните выделенный фрагмент вместе со ссылкой на источник.</p></article>
+<article><i data-icon="history"></i><h3>Возврат вкладок</h3><p>Случайно закрыли страницу? Нажмите Ctrl + Shift + T. Glass помнит до 25 закрытых вкладок.</p></article></div></section>
+<section id="themes" class="themes">
+  <div class="wrap reveal">
+    <p class="overline">Оформление</p>
+    <h2>Какой сегодня <em>ваш цвет?</em></h2>
+    <p class="lead">Выберите тему. Вслед за обоями изменятся вкладки, кнопки и значок Glass.</p>
+    <div class="swatches" aria-label="Выбор темы"></div>
+    <div class="theme-scene">
+      <div class="mini-window"><div><img src="glass.svg" alt="" width="28"><span><i data-icon="house"></i>Новая вкладка</span><i data-icon="plus"></i></div>
+        <div><i data-icon="arrow-left"></i><i data-icon="refresh-cw"></i><span>glass://home</span><i data-icon="bookmark"></i></div>
+        <div class="mini-bg"><img src="word.svg" alt="Glass"><span><i data-icon="search"></i>Поиск или адрес сайта<i data-icon="sparkles"></i></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="privacy" class="privacy wrap reveal">
+  <div class="obsidian"><div class="glass-shield"><i data-icon="hat-glasses"></i></div></div>
+  <div><p class="overline">Инкогнито «Обсидиан»</p><h2>Личное<br><em>остаётся личным.</em></h2>
+    <p class="lead">Переключайтесь в приватный режим в том же окне. Glass отделяет приватные вкладки от основного профиля и отключает сетевые подсказки при вводе.</p>
+    <button class="secondary" data-dialog="policy">Как Glass работает с данными</button>
+  </div>
+</section>
+<section id="faq" class="wrap faq reveal">
+  <h2>Частые вопросы</h2>
+  <details><summary>Как установить Glass?</summary><p>Скачайте Glass 1.0 для Windows 10 или 11 x64. Запустите установщик, выберите папку и отметьте нужные ярлыки. При необходимости установщик автоматически загрузит <a href="https://developer.microsoft.com/ru-ru/microsoft-edge/webview2/" target="_blank" rel="noopener">Microsoft Edge WebView2 Runtime</a>. Браузер по умолчанию останется прежним.</p></details>
+  <details><summary>Почему Windows может показать предупреждение?</summary><p>Выпуск 1.0 не имеет цифровой подписи. Windows может показать предупреждение о неизвестном издателе. Сверьте SHA-256 файла с <a href="SHA256.txt" download>контрольной суммой</a>. При несовпадении не запускайте файл.</p></details>
+  <details><summary>Что будет с закладками из Beta 7?</summary><p>Закройте Glass и запустите установщик. Он определит зарегистрированную установку и обновит её в той же папке. Обычный профиль, настройки и закладки хранятся отдельно. Для перехода на 1.0 из переносимой версии используйте ту же учётную запись Windows.</p></details>
+  <details><summary>Сколько стоит Glass?</summary><p>Glass можно скачать бесплатно. Для доступа к чатам используются веб-версии ChatGPT и Gemini со своими условиями входа и лимитами. Указывать API-ключ в Glass не требуется.</p></details>
+  <details><summary>Можно ли добавить расширения?</summary><p>Откройте меню расширений и перейдите в каталог Chrome Web Store из Glass. Совместимость зависит от WebView2. Проверьте разрешения перед установкой. Управлять расширениями можно во вкладке «Мои расширения».</p></details>
+  <details><summary>Как обновить или удалить браузер?</summary><p>Для обновления скачайте новую версию вручную. Для удаления откройте раздел «Приложения» в параметрах Windows и выберите Glass. Личный профиль сохранится. Для очистки данных используйте сброс профиля в настройках Glass перед удалением.</p></details>
+</section>
+<section class="finish reveal">
+  <img src="glass.svg" width="76" height="76" alt="">
+  <h2>Откройте <em>Glass.</em></h2>
+  <a class="cta" href="Glass-1.0-Setup-x64.exe" download><svg aria-hidden="true"><use href="#windows"/></svg>Скачать Glass</a>
+  <p class="os">Glass 1.0 · Windows x64 · 9,6 МБ · Без цифровой подписи</p>
+</section>
+</main><a id="up" href="#overview" hidden>Наверх</a>
+<footer><div class="wrap">
+  <a href="#overview" class="brand"><img src="glass.svg" width="34" alt="">Glass</a>
+  <button data-dialog="news">Что нового</button><button data-dialog="policy">Конфиденциальность</button><button data-dialog="feedback">Обратная связь</button><a href="licenses.html">Лицензии</a>
+</div></footer>
+<dialog id="modal" aria-labelledby="modal-heading"><button id="dismiss" aria-label="Закрыть"><i data-icon="x"></i></button><div id="content"></div></dialog>
+<template id="policy"><h2 id="modal-heading">Конфиденциальность</h2>
+<p>Эта страница не использует рекламные трекеры. Поиск по демо и черновик работают на устройстве. Страница загружает шрифты и изображения со своего сервера. Хостинг может вести технические журналы запросов. При отправке отзыва его текст и выбранное изображение передаются через сервер Glass на почту разработчика.</p>
+<h3>Аккаунт Glass</h3><p>Регистрация добровольна. Сервер хранит логин и хеш пароля. После входа Glass автоматически объединяет закладки, пространства, группы, ярлыки, заметки, позиции чтения, тему, поиск и открытые вкладки. Данные шифруются на устройстве до отправки. Вся история и записи менеджера паролей Glass также синхронизируются автоматически. Локальные пароли WebView2 и инкогнито исключены. В тестовой версии сервер работает локально.</p><h3>В браузере Glass</h3><p>Настройки, история и закладки хранятся в профиле Windows. Сброс профиля в настройках требует подтверждения. Удаление приложения само по себе профиль не стирает.</p>
+<p>В обычном окне поисковые фразы при вводе уходят выбранной системе для подсказок. При переводе по вашей команде текст передаётся Google. Проверьте черновик и источники перед передачей внешнему ИИ. Сайты, расширения и чаты работают по своим правилам обработки данных.</p>
+<h3>Границы инкогнито</h3><p>Приватный режим не скрывает сетевой адрес от сайтов или оператора сети. Скачанные файлы остаются на диске.</p></template>
+<template id="news"><h2 id="modal-heading">История версий</h2>
+<h3>Glass 1.0 · Windows x64</h3><p>Настраиваемая установка, подсказки четырёх поисковых систем, поиск по странице и управление масштабом для отдельных сайтов. Добавлены резервные копии настроек и проверка обновлений совместимых расширений.</p>
+<p>Сборка 1.0.0.8 без цифровой подписи. Устанавливайте обновления вручную.</p>
+<h3>Beta 7</h3><p>Предыдущая тестовая версия для Windows. Обновление до 1.0 сохраняет профиль и закладки.</p></template>
+<template id="feedback"><h2 id="modal-heading">Написать о Glass</h2><p>Буду благодарен, если расскажете об ошибках. Постараюсь их исправить. Скриншот поможет понять, что произошло.</p><form><textarea aria-label="Текст отзыва" required maxlength="2500" placeholder="Что произошло и чего вы ожидали?"></textarea><label>Прикрепить фото · до 4 МБ<input type="file" accept="image/png,image/jpeg,image/webp"></label><p>Текст и фото будут отправлены на goshabamper@dotmail.com. Скройте личные данные на скриншоте.</p><button class="cta small">Отправить отзыв</button><p role="status"></p></form></template>
+<template id="download"><h2 id="modal-heading">Установка Glass</h2><p>Glass 1.0 для Windows x64 · 9,6 МБ</p><ol><li>Откройте скачанный файл <b>Glass-1.0-Setup-x64.exe</b>.</li><li>Выберите папку и ярлыки на рабочем столе и в меню «Пуск».</li><li>Нажмите «Установить». Для обновления сначала закройте Glass.</li></ol><p>Сборка без цифровой подписи. Windows может показать неизвестного издателя.</p><a href="SHA256.txt" download>Скачать контрольную сумму SHA-256</a></template>
+</body></html>

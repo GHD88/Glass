@@ -1,0 +1,136 @@
+.pc04 #bar{height:46px;gap:3px;padding:0 10px}
+.pc04 #bar>button{flex:none;width:33px;height:33px;border-radius:10px}
+.pc04 #bar #splitBtn{display:inline-flex;padding:0;background:transparent;border:0;color:inherit}
+.pc04 #bar #splitBtn:is(:hover,.on),.pc04 #bar>button:hover,.pc04 #bookShelf button:hover{background:var(--haze)}
+.pc04 #bar #transfers,.pc04 #bar #profileButton{display:inline-flex}
+.pc04 #bar #address{background:color-mix(in srgb,var(--surface) 89%,var(--accent));min-width:60px}
+.pc04 #bar #address input{height:32px;min-width:0;width:0;color:var(--ink)}
+.pc04 #home [data-act=menu],.pc04 #strip>[data-act=spaces],.pc04.focused #bookShelf{display:none}
+.pc04 #bookShelf,#bookLinks,#extensionPins,.addonQuick{display:flex;align-items:center}
+.pc04 #bookShelf{flex:none;height:34px;padding:0 12px 4px;gap:8px;background:color-mix(in srgb,var(--surface) 96%,var(--accent));border-bottom:1px solid var(--keyline);--sz:15px}
+.pc04 #bookShelf[hidden]{display:none}
+.pc04 #bookShelf.receiving{background:var(--haze);box-shadow:inset 0 -2px var(--accent)}
+.pc04 #bookLinks button.markOver,.pc04 #bookLinks button[data-act=markFolder]:hover{background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.pc04 #bookLinks [data-act=markFolder] .ic,.pc04 .tab>.sound{color:var(--tint)}
+.pc04 #dialog:is(.markMenu,.markFolder){width:min(310px,95vw);padding:10px;border-radius:18px}
+.pc04 #dialog :is(.markCmd,[data-act=bookLink]){display:flex;width:100%;height:38px;gap:10px;justify-content:flex-start;border-radius:10px;padding:0 10px}
+.pc04 #dialog :is(.markCmd,[data-act=bookLink]):hover,#toolOrder button:hover{background:var(--haze)}
+.pc04 #dialog :is(.markCmd,[data-act=bookLink])>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc04 #dialog .siteMark{width:18px;height:18px;flex:none}
+#folderForm{display:flex;gap:10px}#folderForm input{min-width:0;flex:1}
+#toolOrder .setting{display:flex;gap:6px}#toolOrder .setting>span{flex:1}
+#toolOrder button{width:32px;height:30px;border-radius:9px}
+.pc04 .tab>.sound:hover{background:var(--haze);border-radius:8px}
+@media(prefers-reduced-motion:no-preference){
+ .pc04:not(.eco,.still) :is(.groupChip,#bookLinks button,.markCmd,.sound){transition:background-color .16s,box-shadow .16s,transform .15s}
+ .pc04:not(.eco,.still) .groupChip[aria-expanded=false] .ic{transform:rotate(-90deg)}
+ .pc04:not(.eco,.still) .groupChip .ic{transition:transform .19s ease-out}
+ .pc04:not(.eco,.still) #peek:not([hidden]){animation:markReveal .16s ease-out}
+}
+@keyframes markReveal{from{opacity:0;transform:translateY(-4px)}}
+.pc04 #bookLinks{min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;gap:3px}
+.pc04 #bookShelf button{gap:7px;min-width:0;height:26px;padding:3px 8px;border-radius:7px;white-space:nowrap;font-size:12px;flex:none}
+.pc04 #bookLinks button>span:last-child{overflow:hidden;text-overflow:ellipsis;max-width:145px}
+.pc04 #bookShelf>button{border-left:1px solid var(--line);border-radius:0 7px 7px 0}
+.pc04 #bookShelf .siteMark{width:15px;height:15px;flex:none}
+.pc04 #extensionPins:empty{display:none}
+.pc04 #extensionPins{max-width:15%;overflow:hidden;gap:4px}
+#extensionPins button{background:var(--haze);color:var(--tint);width:26px;height:26px;flex:none}
+.addonQuick{gap:10px;padding:7px 5px}
+.addonQuick>span:not(.ic){flex:1;overflow-wrap:anywhere}
+.addonQuick [role=switch]{background:var(--line);width:38px;height:22px;border-radius:15px;position:relative;flex:none}
+.addonQuick [role=switch]:before{content:'';position:absolute;left:3px;width:16px;height:16px;top:3px;border-radius:50%;background:var(--ink)}
+.addonQuick [aria-checked=true]{background:var(--accent)}
+.addonQuick [aria-checked=true]:before{left:19px;background:white}
+#addonShort,#recentList{border-bottom:1px solid var(--line);margin-bottom:5px;max-height:53vh;overflow:auto}
+#recentList .transfer{padding:10px 3px}
+#recentList .fileOps{flex-wrap:wrap}
+#recentList .fileOps button{padding:6px 7px;font-size:12px}
+#recentList p,#addonShort p{font-size:14px;color:var(--muted);padding:4px 10px}
+.pc04 #main #library{order:4;left:auto;right:0;border-left:1px solid var(--keyline);border-right:none;background:var(--surface)}
+@media(prefers-reduced-motion:no-preference){
+ .pc04:not(.noMotion) #library{animation:revealLibrary .21s ease-out}
+ .pc04 #overlay.floating #dialog:is(.recentFiles,.addons){animation:revealTools .16s ease-out;transform-origin:top right}
+}
+@keyframes revealLibrary{from{transform:translateX(100%);opacity:.2}}
+@keyframes revealTools{from{transform:translateY(-5px) scale(.98);opacity:.2}}
+.pc04 #strip #tabs>.overflowed{display:none!important}
+.pc04 #strip #tabs>.tab.current:not(.pinned){min-width:min(106px,100%)}
+.pc04 #strip #tabs>.tab:not(.current){min-width:32px}
+.pc04 #strip #tabMore{width:auto;padding:0 6px;font-size:12px;color:var(--tint)}
+.pc04.private #strip #privateFlag>span:not([data-i]){display:inline;font-size:12px}
+.pc04.private #bookShelf{background:#111216;filter:grayscale(1)}
+.pc04 #home{min-height:0;flex:1;height:auto}
+.pc04 #home .preview{background:color-mix(in srgb,var(--surface) 73%,transparent);height:54px}
+.pc04 #home footer{position:static}
+@container(min-width:730px){
+ .pc04:has(#overlay:not([hidden]) .splitPicker) #left:not(:has(#duo:not([hidden]))) #page{margin-right:50%}
+}
+.pc04 #dialog.splitPicker .content{width:min(100%,520px);margin:auto}
+.pc04 #dialog.splitPicker .row{background:var(--soft);border:1px solid var(--keyline);margin-block:5px}
+.pc04 #dialog.splitPicker .row:hover{background:var(--haze)}
+.pc04 #dialog.splitPicker input{width:100%}
+.pc04 #dialog.splitPicker h3{margin:8px 6px}
+.pc04 #dialog.splitPicker .content #pairForm{padding:10px 0 0}
+#addonList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px}
+#addonList .addonCard{display:flex;flex-direction:column;justify-content:space-between;padding:15px;gap:12px;background:var(--soft);border:1px solid var(--keyline);border-radius:16px;min-width:0}
+#addonList .addonCard b{overflow-wrap:anywhere}
+#addonList .addonQuick{padding:0;gap:6px;flex-wrap:wrap}
+#addonList .addonQuick button:not([role=switch]){font-size:13px;padding:5px;color:var(--tint)}
+#addonList .addonQuick [role=switch]{margin-left:auto}
+#extensionSearch{width:100%;margin-bottom:12px}
+.pc04 #home>main{padding-block:14px;gap:clamp(14px,3.1vh,38px)}
+@container(max-width:840px){
+ .pc04 #bar #translateButton,.pc04 #bar #extensionPins{display:none}
+ .pc04 #bar{gap:1px;padding:0 4px}
+}
+@container(max-width:615px){
+ .pc04 #bar #profileButton,.pc04 #bar #protocol,.pc04 #bar [data-act=forward]{display:none}
+ .pc04 #bar>button{width:29px;height:30px}
+ .pc04 #bar [data-act=ai]{font-size:0;gap:0;min-width:30px;padding:0}
+}
+@container(max-width:410px){
+ .pc04 #bar #splitBtn,.pc04 #bar [data-act=reload]{display:none}
+}
+@media(max-height:760px){
+ .pc04 #home{padding-top:10px;--space:12px}
+ .pc04 #home>main{padding-block:10px;gap:13px}
+ .pc04 #home .word{width:min(53%,397.5px)}
+ .pc04 #home .top{height:34px}
+ .pc04 #home .top button{height:32px}
+ .pc04 #home .tile{width:44px;height:44px}
+ .pc04 #home .quick{gap:4px}
+ .pc04 #home #search{height:50px;min-height:46px}
+ .pc04 #home .preview{height:34px}
+ .pc04 #home footer .tool{height:40px}
+}
+@media(max-height:620px){
+ .pc04 #home>main{gap:9px;padding-block:6px}
+ .pc04 #home .word{width:155px}
+ .pc04 #home #cards{display:flex;gap:5px;flex-wrap:nowrap}
+ .pc04 #home .card{min-width:0;flex:1;padding:2px 6px}
+ .pc04 #home .cardHead{margin:0;font-size:12px;height:30px;gap:4px}
+ .pc04 #home .previews,.pc04 #home .cardHead .chevron-right{display:none}
+ .pc04 #home footer{padding-top:0}
+ .pc04 #home #quick{flex-wrap:nowrap}
+ .pc04 #home .quick{flex:1;min-width:0;font-size:11px}
+ .pc04 #home .tile{width:34px;height:34px}
+ .pc04 #home .tile .logo{transform:scale(.7)}
+ .pc04 #home{padding-bottom:max(8px,calc(var(--dockInset,0px) + 5px))}
+}
+@media(max-height:520px){
+ .pc04 #home .groupTitle{display:none}
+ .pc04 #home .word{width:127px}
+ .pc04 #home .cardHead small{display:none}
+}
+@media(max-width:670px){
+ .pc04 #strip #overview,.pc04 #strip #shield,.pc04 #strip #orientation,.pc04.private #strip #privateFlag [data-i=arrow-left]{display:none}
+ .pc04 #strip #win button{width:32px}
+}
+
+.addonQuick .launchAddon{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;padding:6px;border-radius:8px;font-size:14px}
+.addonQuick .launchAddon:hover{background:var(--soft)}
+#dialog .addonQuick button[role=switch],#addonList .addonQuick button[role=switch]{display:block;position:relative;box-sizing:border-box;width:38px;height:22px;min-height:22px;max-height:22px;padding:0;border:0;flex:0 0 38px}
+.addonQuick button[role=switch]::before{inset:50% auto auto 3px;transform:translateY(-50%);transition:left .17s}
+.addonQuick button[role=switch][aria-checked=true]::before{left:19px}
+#installFromStore{display:none!important}

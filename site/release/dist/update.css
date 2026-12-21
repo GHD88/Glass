@@ -1,0 +1,35 @@
+.shortcuts button{font-size:clamp(12px,1.18cqw,15px);width:6.7cqw;text-shadow:0 1px 5px #000b}
+.shortcuts button span{display:grid;place-items:center;width:5.5cqw;aspect-ratio:1;border-radius:1.3cqw;margin:0 auto 9px;background-color:#211a31a6;font-size:2cqw}
+.shortcuts button:hover{transform:translateY(-5px)}
+#showcase{transform:none}
+header,.browser *,.mini-bg span,.glass-shield{backdrop-filter:none!important}
+.home .search{background:#251737eb}
+header{background:#fff}
+.post{container-type:inline-size;overflow:hidden;padding:0 0 24px}
+.post strong,.stage[data-step="1"] .post strong{font-size:min(19cqw,55px);margin-left:7%;text-shadow:0 2px 6px #0005}
+.post small{margin-left:7%;font-size:min(6cqw,12px)}
+.plan{min-width:0;overflow-wrap:anywhere}
+.plan p{flex-wrap:wrap}
+.plan{container-type:inline-size}
+@container(max-width:145px){
+  .plan p{margin-top:5px;padding-top:5px;line-height:1.15;display:grid;gap:2px;font-size:12px}
+  .plan small{display:none}
+  .plan strong{font-size:17px}
+  .plan i{font-size:18px}
+}
+@media(max-width:420px){.duet{height:352px}}
+.stage,.duet,.tour,.tourbar,.tour>*{min-width:0}
+.tourbar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools{padding-bottom:100px}
+.tools h2{font-size:clamp(34px,4.4vw,60px)}
+.tools>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:22px;margin-top:45px}
+.tools article{background:linear-gradient(130deg,#f3eeff,#faf9ff);padding:30px;border-radius:26px}
+.tools i{color:var(--purple);font-size:26px}
+.tools h3{margin:18px 0 10px}
+.tools p{color:var(--mute)}
+#up{position:fixed;bottom:22px;right:24px;padding:12px 21px;border-radius:28px;background:#301569;color:#fff;z-index:5;box-shadow:0 5px 16px #24105f33}
+dialog input[type=file]{display:block;max-width:100%;margin-top:9px}
+.shortcuts button:active{scale:.93}
+@media(max-width:760px){.shortcuts button{width:16%;font-size:12px}.shortcuts button span{width:12cqw;border-radius:10px}.tourbar{gap:7px}.tourbar img{width:18px}.duet .post strong{font-size:19cqw}.demo-hint{margin-bottom:20px}}
+@media(max-width:500px){.tourbar i:first-of-type{display:none}.plan p{margin-top:6px;padding-top:6px}.post small{letter-spacing:0}}
+@media(prefers-reduced-motion:no-preference){.changing{animation:flip .75s ease-out}}

@@ -10,9 +10,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build and verify Windows installer
+      - name: Build Windows installer and verify embedded files
         shell: pwsh
-        run: ./setup/release.ps1 -Destination "$env:RUNNER_TEMP/GlassRelease"
+        run: ./setup/release.ps1 -Destination "$env:RUNNER_TEMP/GlassRelease" -PackageCheckOnly
       - uses: actions/upload-artifact@v4
         with:
           name: Glass-Windows-unsigned

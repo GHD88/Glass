@@ -1,6 +1,6 @@
 # Glass Browser — SignPath Foundation application draft
 
-Status — prepared locally. The source repository is private/local and the form has not been submitted.
+Status — public GPL-3.0 source published at https://github.com/GHD88/Glass. A trusted Windows publisher certificate is pending application and approval.
 
 Official application: https://signpath.org/apply
 
@@ -9,15 +9,15 @@ Official application: https://signpath.org/apply
 | Field | Draft |
 |---|---|
 | Project Name | Glass Browser for Windows |
-| Repository URL | Pending. Add the public GitHub or GitLab source repository URL after the owner approves publication. |
+| Repository URL | https://github.com/GHD88/Glass |
 | Homepage URL | https://glass-browser.host67.com/ |
-| Download URL | https://glass-browser.host67.com/ |
-| Privacy Policy URL | A dedicated public privacy-policy URL is pending. The existing website includes the privacy section and a policy dialog. |
+| Download URL | https://github.com/GHD88/Glass/releases |
+| Privacy Policy URL | https://github.com/GHD88/Glass/blob/main/PRIVACY.md |
 | Wikipedia URL | Leave empty. |
 | Tagline | A customizable Windows browser focused on tab organization, reading, and privacy-conscious synchronization. |
 | Category | Web browser / Internet, or the nearest available category. |
 | Maintainer Type | Independent developer, subject to owner confirmation. |
-| Build System | Windows PowerShell and .NET Framework C# compiler. Hosted automated builds are pending. |
+| Build System | GitHub Actions on Windows, PowerShell and .NET Framework C# compiler. |
 | First Name, Last Name, Email | Project owner to provide in the application form. |
 | Company Name | Leave empty unless applicable. |
 | Primary Discovery Channel | AI assistant / ChatGPT, if available; otherwise Other. |

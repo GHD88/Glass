@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory=$true)][string]$Destination,
     [string]$SigningThumbprint,
     [uri]$TimestampUrl,
-    [string]$SignTool
+    [string]$SignTool,
+    [switch]$PackageCheckOnly
 )
 $ErrorActionPreference = 'Stop'
 if ($SigningThumbprint -and !$TimestampUrl) { throw 'Supply a trusted timestamp service with the signing certificate.' }
@@ -39,11 +40,37 @@ if ($SigningThumbprint) {
     if ($browserSignature.Status -ne 'Valid' -or $setupSignature.Status -ne 'Valid' -or
         $browserSignature.SignerCertificate.Thumbprint -ne $setupSignature.SignerCertificate.Thumbprint) { throw 'Publisher verification failed.' }
 }
-$run = Start-Process -FilePath $file -ArgumentList '--verify' -WorkingDirectory $qa -WindowStyle Hidden -Wait -PassThru
-if ($run.ExitCode -ne 0) {
-    $failure = Join-Path $qa 'SetupError.log'
-    if (Test-Path -LiteralPath $failure) { Get-Content -LiteralPath $failure }
-    throw "Setup verification failed with code $($run.ExitCode)"
+if ($PackageCheckOnly) {
+    # Non-interactive hosted runners cannot reliably create Explorer shortcuts.
+    # Verify the embedded archive against the complete build payload.
+    $assembly = [Reflection.Assembly]::LoadFile($file)
+    $resource = $assembly.GetManifestResourceStream('Glass.zip')
+    if (!$resource) { throw 'Installer is missing its embedded payload.' }
+    $archive = [IO.Compression.ZipArchive]::new($resource,[IO.Compression.ZipArchiveMode]::Read)
+    try {
+        $entries = @($archive.Entries | Where-Object Name)
+        $files = @(Get-ChildItem -LiteralPath $payload -Recurse -File)
+        if ($entries.Count -ne $files.Count) { throw 'Incomplete installer payload.' }
+        foreach ($entry in $entries) {
+            $path = [IO.Path]::GetFullPath([IO.Path]::Combine($payload,$entry.FullName))
+            if (!$path.StartsWith($payload+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or !(Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "Unexpected payload entry: $($entry.FullName)"
+            }
+            $stream = $entry.Open()
+            try {
+                if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $path).Hash) {
+                    throw "Installer payload mismatch: $($entry.FullName)"
+                }
+            } finally { $stream.Dispose() }
+        }
+    } finally { $archive.Dispose(); $resource.Dispose() }
+} else {
+    $run = Start-Process -FilePath $file -ArgumentList '--verify' -WorkingDirectory $qa -WindowStyle Hidden -Wait -PassThru
+    if ($run.ExitCode -ne 0) {
+        $failure = Join-Path $qa 'SetupError.log'
+        if (Test-Path -LiteralPath $failure) { Get-Content -LiteralPath $failure }
+        throw "Setup verification failed with code $($run.ExitCode)"
+    }
 }
 Get-ChildItem -LiteralPath "$root\site\release\dist" -File | Where-Object { $_.Extension -ne '.exe' } | Copy-Item -Destination $site
 Copy-Item -LiteralPath $file -Destination $site

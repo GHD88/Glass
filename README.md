@@ -2,6 +2,8 @@
 
 Открытый исходный код Glass распространяется по GPL-3.0. Лицензии сторонних компонентов находятся в папке `licenses`. Официальная страница проекта — https://glass-browser.host67.com/.
 
+[Политика конфиденциальности](PRIVACY.md) · [Code signing policy](CODE_SIGNING.md) · [Загрузки](https://github.com/GHD88/Glass/releases)
+
 ## Сборка из исходников
 
 Для сборки Windows откройте PowerShell 7 в корне проекта и выполните `./setup/release.ps1 -Destination ./dist/release` (папка назначения должна быть новой). Скрипт загружает WebView2 SDK, проверяет подпись установщика runtime, собирает Glass и проверяет установочный пакет. Windows x64 и .NET Framework 4.8 с PowerShell 7 необходимы для сборки.

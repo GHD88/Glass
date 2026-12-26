@@ -1,0 +1,29 @@
+Glass — optional local dangerous-domain warning list
+Data provider: CERT Polska / NASK-PIB
+Official source and data usage policy: https://cert.pl/en/warning-list/
+Active-domain text feed: https://hole.cert.pl/domains/v2/domains.txt
+Publisher's v2 update notice: https://cert.pl/en/posts/2025/01/hole-v1-deprecation-notice/
+
+The provider publicly permits use of its Warning List for any purpose,
+including commercial uses, without warranty. Attribution is not required
+and must not imply a relationship or endorsement. Glass is independent
+and neither certified, endorsed, sponsored nor supported by NASK-PIB
+or CERT Polska. No provider logos or branding are used.
+
+This is a warning list oriented to threats affecting Polish Internet
+users; it does not detect every phishing URL, malicious path, site,
+login form, or subframe. A missing match is not a safety verdict.
+Glass checks top-level navigation URLs locally. It does not redirect
+browsing to a provider, transmit browser history/URLs to the data
+provider, or use the provider's DNS sinkhole. In regular mode it
+requests the full public list file from a fixed HTTPS endpoint using
+conditional revalidation (ETag) at most once in five minutes per
+process, while running. Incognito does not initiate list downloads.
+On failure the last valid, unexpired list remains in memory; a list
+older than 24 hours is not used. No downloaded list is written to
+the user's profile. The bundled snapshot is validated by SHA-256
+and source date; the HTTPS response is not a digital signature.
+
+Bundled snapshot retrieved 2026-12-25, source Last-Modified
+2026-12-25 18:05:06 UTC; 130,063 distinct valid domains;
+2,739,335 bytes; SHA-256 0bb1afb9b09d62abd234ae5206a8f201ac7d53c4d0d2fc31366124ff7b01ea4d.

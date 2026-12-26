@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<title>Glass</title>
+<link rel="stylesheet" href="mobile.css">
+<link rel="stylesheet" href="schemes.css">
+<script defer src="icons.js"></script>
+<script defer src="storage.js"></script>
+<script defer src="previews.js"></script>
+<script defer src="shared.js"></script>
+<script defer src="mobile.js"></script>
+<script defer src="cloud.js"></script>
+</head>
+<body>
+<main id="shell">
+  <section id="home">
+    <header>
+      <button class="pill" data-do="rooms"><i></i><span id="room"></span><b data-icon="chevron-down"></b></button>
+      <button class="round" data-do="account" aria-label="Аккаунт Glass" data-icon="user-round"></button>
+      <button class="round" data-do="themes" aria-label="Темы" data-icon="palette"></button>
+      <button class="round" data-do="menu" aria-label="Меню" data-icon="ellipsis"></button>
+    </header>
+    <div id="center">
+      <img class="word" src="wordmark.svg" alt="Glass">
+      <form class="search" id="search">
+        <b data-icon="search"></b>
+        <input id="query" type="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Поиск или адрес" placeholder="Поиск или адрес сайта">
+        <button class="go" type="submit" data-icon="arrow-right" aria-label="Перейти"></button>
+      </form>
+      <div id="quick"></div>
+      <section id="collections"></section>
+    </div>
+  </section>
+  <section id="web" hidden>
+    <form id="urlbar">
+      <button type="button" data-do="home" data-icon="house" aria-label="Главная"></button>
+      <label class="address"><b id="protocol"></b><input id="url" aria-label="Адрес" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></label>
+      <button type="button" data-do="reload" id="reload" aria-label="Обновить"></button>
+      <button type="button" data-do="menu" data-icon="ellipsis" aria-label="Меню"></button>
+    </form>
+    <div id="page"></div>
+  </section>
+  <section id="ai" hidden>
+    <header><button data-do="dismiss" data-icon="chevron-left" aria-label="Назад к странице"></button>
+      <div class="switch"><button data-do="chat" data-id="-1">ChatGPT</button><button data-do="chat" data-id="-2">Gemini</button></div>
+      <button data-do="external" data-icon="external-link" aria-label="Открыть в обычном браузере"></button>
+    </header>
+    <div id="accessRow">
+      <label>Чтение вкладки <input type="checkbox" role="switch" id="allowRead"></label>
+      <button data-do="attach" id="attach" disabled>В черновик</button>
+    </div>
+    <div id="chat"></div>
+    <form id="prompt"><textarea id="draft" rows="2" placeholder="Черновик вопроса" aria-label="Черновик вопроса"></textarea>
+      <button type="button" data-do="copyDraft" aria-label="Копировать черновик" data-icon="copy"></button>
+    </form>
+  </section>
+  <div id="failure" hidden><b data-icon="globe"></b><strong>Не удалось открыть страницу</strong>
+    <span>Проверьте соединение и попробуйте ещё раз.</span><button class="primary" data-do="retry">Повторить</button>
+    <button id="outside" data-do="external">Открыть в обычном браузере</button>
+  </div>
+  <nav id="dock" aria-label="Навигация">
+    <button id="prev" data-do="back" data-icon="chevron-left" aria-label="Назад"></button>
+    <button id="next" data-do="forward" data-icon="chevron-right" aria-label="Вперёд"></button>
+    <button class="ask" data-do="assistant"><b data-icon="sparkles"></b>ИИ</button>
+    <button data-do="new" data-icon="plus" aria-label="Новая вкладка"></button>
+    <button data-do="tabs" aria-label="Вкладки"><span id="count"></span></button>
+  </nav>
+</main>
+<div id="shade" hidden>
+  <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
+    <header><h2 id="heading"></h2><button class="round" data-do="close" aria-label="Закрыть" data-icon="x"></button></header>
+    <div id="content"></div>
+  </section>
+</div>
+<output id="toast" role="status" hidden></output>
+</body>
+</html>

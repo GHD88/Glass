@@ -12,7 +12,7 @@
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
   B10000000000000000000001 /* Glass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
-  B10000000000000000000002 /* ui */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ui; path = ../ui; sourceTree = "<group>"; };
+  B10000000000000000000002 /* mobile */ = {isa = PBXFileReference; lastKnownFileType = folder; name = mobile; path = ../mobile; sourceTree = "<group>"; };
   B10000000000000000000003 /* licenses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = licenses; path = ../licenses; sourceTree = "<group>"; };
   B10000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
   B10000000000000000000005 /* Glass.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Glass.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -62,12 +62,12 @@
   F10000000000000000000005 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
    CODE_SIGN_STYLE = Automatic;
-   CURRENT_PROJECT_VERSION = 1;
+   CURRENT_PROJECT_VERSION = 40;
    GENERATE_INFOPLIST_FILE = YES;
    INFOPLIST_KEY_CFBundleDisplayName = GLASS;
    INFOPLIST_KEY_UILaunchScreen_Generation = YES;
    INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-   MARKETING_VERSION = 0.1;
+   MARKETING_VERSION = 1.0.0;
    PRODUCT_BUNDLE_IDENTIFIER = app.glass.browser;
    PRODUCT_NAME = "$(TARGET_NAME)";
    SWIFT_VERSION = 5.0;
@@ -76,12 +76,12 @@
   F10000000000000000000006 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
    ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
    CODE_SIGN_STYLE = Automatic;
-   CURRENT_PROJECT_VERSION = 1;
+   CURRENT_PROJECT_VERSION = 40;
    GENERATE_INFOPLIST_FILE = YES;
    INFOPLIST_KEY_CFBundleDisplayName = GLASS;
    INFOPLIST_KEY_UILaunchScreen_Generation = YES;
    INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-   MARKETING_VERSION = 0.1;
+   MARKETING_VERSION = 1.0.0;
    PRODUCT_BUNDLE_IDENTIFIER = app.glass.browser;
    PRODUCT_NAME = "$(TARGET_NAME)";
    SWIFT_VERSION = 5.0;

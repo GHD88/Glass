@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,12 @@ jobs:
           sudo chmod g+rw /dev/kvm
           sudo chgrp "$(id -gn)" /dev/kvm
           sdkmanager 'platform-tools' 'emulator' 'build-tools;35.0.0' 'platforms;android-35' 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n GlassPhone -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          found=$(find "$HOME" -name GlassPhone.ini -print -quit 2>/dev/null || true)
+          if [[ -n "$found" ]]; then export ANDROID_AVD_HOME="$(dirname "$found")"; fi
+          emulator -list-avds
           adb start-server
           trap 'tail -60 "$RUNNER_TEMP/boot.log"' ERR
           emulator -avd GlassPhone -port 5554 -no-window -gpu swiftshader -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &

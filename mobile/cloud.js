@@ -83,7 +83,7 @@ const cloud=(()=>{
     }catch{say('Не удалось подтвердить выход. Проверьте хранилище устройства.')}
  }
  async function snapshot(c){
-    const out={theme:state.theme,engine:state.engine};
+    const out={theme:state.theme,engine:state.engine,scheme:state.mode};
     for(const f of await dbRead())if(safeLink(f))out['b:'+f.uri]=clean(f);
     for(const r of state.rooms){
        const p=encodeURIComponent(r.title)+':';out['r:'+p]=r.title;
@@ -96,7 +96,7 @@ const cloud=(()=>{
     out['t:'+c.device]=tabs.filter(t=>web(t.uri)).slice(0,100).map(clean);
     return out
  }
- function owned(k,c){return /^(?:theme$|engine$|[brqgl]:)/.test(k)||k==='t:'+c.device}
+ function owned(k,c){return /^(?:theme$|scheme$|engine$|[brqgl]:)/.test(k)||k==='t:'+c.device}
  async function apply(c,before,next){
     const entries=Object.entries(next);
     const names=p=>entries.filter(([k,v])=>k.startsWith(p)&&typeof v==='string'&&v&&v.length<=120).map(([,v])=>v);
@@ -120,6 +120,7 @@ const cloud=(()=>{
     if(!connected(c)||c.dirty)return;
     if(rooms.length){state.rooms=rooms;state.room=Math.max(0,rooms.findIndex(r=>r.title===was))}
     if(own(themes,next.theme))state.theme=next.theme;
+    if(['light','dark','auto'].includes(next.scheme))state.mode=next.scheme;
     if(own(providers,next.engine))state.engine=next.engine;
     paint();drawHome();save(false);
     if(sheet==='themes')settings();

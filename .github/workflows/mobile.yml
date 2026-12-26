@@ -60,7 +60,7 @@ jobs:
           emulator -list-avds
           adb start-server
           trap 'tail -60 "$RUNNER_TEMP/boot.log"' ERR
-          emulator -avd GlassPhone -port 5554 -no-window -gpu swiftshader -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 2048 > "$RUNNER_TEMP/boot.log" 2>&1 &
+          emulator -avd GlassPhone -port 5554 -no-window -gpu swiftshader -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 > "$RUNNER_TEMP/boot.log" 2>&1 &
           emupid=$!
           pwsh -NoProfile -File android/build.ps1
           tail -32 "$RUNNER_TEMP/boot.log"
@@ -68,16 +68,35 @@ jobs:
           timeout 100 adb wait-for-device
           timeout 160 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
+          # Let the emulator finish its first-run work before opening the browser.
+          sleep 18
+          capture_glass() {
+            for attempt in {1..12}; do
+              focus=$(adb shell dumpsys window windows | grep -m1 'mCurrentFocus=' || true)
+              if [[ -z "$focus" ]]; then focus=$(adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true); fi
+              echo "$focus"
+              if [[ "$focus" == *"app.glass.browser/"* && "$focus" != *"Not Responding"* ]]; then
+                adb shell pidof app.glass.browser
+                adb exec-out screencap -p > "$1"
+                test -s "$1"
+                return
+              fi
+              if [[ "$focus" == *"Not Responding: com.google.android.apps.nexuslauncher"* ]]; then
+                adb shell am force-stop com.google.android.apps.nexuslauncher
+              fi
+              sleep 3
+            done
+            adb logcat -b crash -d | tail -50
+            return 1
+          }
           adb install android/build/Glass-debug.apk
           adb shell am start -W -n app.glass.browser/.MainActivity
           sleep 12
-          adb shell pidof app.glass.browser
-          adb exec-out screencap -p > Android.png
+          capture_glass Android.png
           adb shell wm size 1920x1200
           adb shell wm density 210
           sleep 6
-          adb shell pidof app.glass.browser
-          adb exec-out screencap -p > Tablet.png
+          capture_glass Tablet.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

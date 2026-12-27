@@ -123,17 +123,24 @@ window.glassArc=(()=>{
       position();
     }
   }
-  // The home quick links are the only pin source. Use the same action and
-  // index so mouse activation, middle-click and context actions work identically.
+  // Every style shows the same top-level bookmarks and workspace quick
+  // links; keep their original actions, context commands and persistence.
   function renderPins(){
     const list=$('arcServicePins');if(!list)return;
-    const focused=list.contains(document.activeElement)?document.activeElement.dataset.arg:null;
-    const markup=incognito?'':space().quick.map((link,index)=>web(link.uri)?
-      '<button type="button" class="arcService" data-act="quick" data-arg="'+index+'" title="'+h(link.title)+' · правая кнопка для изменения" aria-label="'+h(link.title)+'">'+site(link)+'</button>':'').join('')+
+    const focused=list.contains(document.activeElement)?[document.activeElement.dataset.act,document.activeElement.dataset.arg]:null;
+    const seen=new Set();
+    function entry(link,index,act){
+      if(!web(link.uri))return '';
+      const key=new URL(link.uri).href;if(seen.has(key))return '';seen.add(key);
+      const label=link.title||domain(link.uri);
+      return '<button type="button" class="arcService" data-act="'+act+'" data-arg="'+index+'" title="'+h(label)+' · правая кнопка для изменения" aria-label="'+h(label)+'">'+site(link)+'</button>';
+    }
+    const markup=incognito?'':space().quick.map((link,index)=>entry(link,index,'quick')).join('')+
+      topLevelMarks().map(link=>entry(link,bookmarkLinks.indexOf(link),'bookLink')).join('')+
       button('addLink','plus','Закрепить ссылку');
     if(list.pinMarkup===markup)return;
     list.pinMarkup=markup;list.innerHTML=markup;
-    if(focused!==null)(list.querySelector('[data-act=quick][data-arg="'+focused+'"]')||list.querySelector('[data-act=addLink]'))?.focus({preventScroll:true});
+    if(focused)([...list.querySelectorAll('button')].find(b=>b.dataset.act===focused[0]&&b.dataset.arg===focused[1])||list.querySelector('[data-act=addLink]'))?.focus({preventScroll:true});
   }
   function drawSpace(){
     if(!$('arcSpace'))return;
@@ -187,12 +194,13 @@ window.glassArc=(()=>{
     const rail=document.createElement('aside');rail.id='arcRail';rail.setAttribute('aria-label','Боковая панель и закреплённые ссылки');
     rail.innerHTML='<div class="arcRailTop">'+button('home','house','Главная')+button('favorites','bookmark','Закладки')+button('overview','layout-grid','Обзор вкладок')+'</div><div id="arcServicePins"></div><div class="arcRailBottom">'+button('translateNow','languages','Перевести страницу')+(!incognito?'<button type="button" data-act="addons" title="Расширения" aria-label="Расширения">'+puzzle+'</button>':'')+button('history','history','История')+button('recentFiles','download','Загрузки и история')+button('settings','settings','Настройки')+button('gScreenshot','camera','Снимок страницы')+button('arcClipboard','copy','Буфер обмена')+(!incognito?button('arcCustomize','ellipsis','Настроить панель'):'')+'</div>';
     $('main').prepend(rail);
+    rail.addEventListener('contextmenu',e=>{if(e.target.closest('#arcServicePins [data-act=bookLink]'))markMenu(e)});
     rail.addEventListener('keydown',e=>{
-      const target=e.target.closest('#arcServicePins [data-act=quick]');
+      const target=e.target.closest('#arcServicePins :is([data-act=quick],[data-act=bookLink])');
       if(target&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){
         e.preventDefault();e.stopPropagation();
         target.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
-        $('dialog').querySelector('[data-quick-choice]')?.focus({preventScroll:true});
+        $('dialog').querySelector('[data-quick-choice],.markCmd')?.focus({preventScroll:true});
       }
     });
     const spaceButton=document.createElement('button');spaceButton.id='arcSpace';spaceButton.dataset.act='spaces';spaceButton.title='Рабочие пространства';spaceButton.setAttribute('aria-label','Рабочие пространства');

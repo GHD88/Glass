@@ -136,11 +136,11 @@
   }
 }
 
-/* Arctic toolbar: same navigation row; translate, profile, AI, menu below.
+/* Arctic toolbar: same navigation row; translate, AI, profile, menu below.
    Existing extension and download controls sit in the sidebar footer. */
 .pc04[data-arc-layout=arctic].arcSideChrome:not(.arcToolEditing) #rail #bar #translateButton{order:2}
-.pc04[data-arc-layout=arctic].arcSideChrome:not(.arcToolEditing) #rail #bar #profileButton{order:3}
-.pc04[data-arc-layout=arctic].arcSideChrome:not(.arcToolEditing) #rail #bar #aiTool{order:4}
+.pc04[data-arc-layout=arctic].arcSideChrome:not(.arcToolEditing) #rail #bar #profileButton{order:4}
+.pc04[data-arc-layout=arctic].arcSideChrome:not(.arcToolEditing) #rail #bar #aiTool{order:3}
 .pc04[data-arc-layout=arctic].arcSideChrome:not(.arcToolEditing) #rail #bar [data-act=menu]{order:5}
 .pc04[data-arc-layout=arctic].arcSideChrome #rail .railFoot{display:flex;flex-wrap:nowrap;gap:3px;justify-content:space-between}
 .pc04[data-arc-layout=arctic].arcSideChrome #rail .railFoot button{flex:1 1 0;width:auto;min-width:0;height:33px;padding:0;justify-content:center;--sz:17px}
@@ -180,3 +180,9 @@
 .pc04.titlebarClassic.classicTabsCrowded #strip #privateFlag>span:not([data-i]),
 .pc04.titlebarClassic.classicTabsCrowded #strip #privateFlag [data-i=arrow-left]{display:none!important}
 .pc04.titlebarClassic.private #bar :is(#addonButton,#profileButton):disabled{opacity:.42;cursor:default}
+
+/* Do not remove the profile from the final action trio as chrome gets narrow. */
+.pc04 #bar #profileButton:not([hidden]){display:inline-flex}
+@container(max-width:615px){
+  .pc04 #bar #profileButton:not([hidden]){display:inline-flex;width:29px;min-width:29px;flex-basis:29px}
+}

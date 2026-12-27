@@ -242,7 +242,8 @@ function drawHome(){
     if(isDesktop)renderWidgets();
     $('space').innerHTML=`<i></i><span>${h(space().title)}</span>${ico('chevron-down')}`;
     $('quick').innerHTML=space().quick.map((l,i)=>`<div class="quick quickSlot"><button class="quickLaunch" title="${h(l.title)} · правая кнопка для изменения" data-act="quick" data-arg="${i}"><span class="tile glass">${site(l)}</span><span>${h(l.title)}</span></button>${button('removeQuick','x','Удалить с главной: '+l.title,i,'quickRemove glass')}</div>`).join('')+`<button data-act="addLink" class="quick"><span class="tile glass">${ico('plus')}</span><span>Добавить</span></button>`;
-    if(isDesktop)window.glassArc?.renderPins();
+    if(isDesktop&&!incognito&&typeof renderMarks==='function'&&$('bookLinks'))renderMarks();
+    else if(isDesktop)window.glassArc?.renderPins();
     $('cards').innerHTML=space().groups.slice(0,3).map((g,i)=>`<article class="card glass">
     <button data-act="group" data-arg="${i}" class="cardHead">${ico(g.icon)}<b>${h(g.title)}</b><small>${g.links.length}</small>${ico('chevron-right')}</button>
     <div class="previews">${g.links.slice(0,g.links.length>4?3:4).map((l,j)=>`<button class="preview" aria-label="${h(l.title)}" title="${h(l.title)}" data-act="preview" data-arg="${i}-${j}">${site(l)}</button>`).join('')}${g.links.length>4?`<button data-act="group" data-arg="${i}" class="more" aria-label="Ещё ${g.links.length-3} сайта">+${g.links.length-3}</button>`:''}${!g.links.length?row('addTo','plus','Добавить',i):''}</div></article>`).join('')+(space().groups.length?'':row('addGroup','plus','Добавить группу'));

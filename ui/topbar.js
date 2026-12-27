@@ -72,7 +72,7 @@
    const top=classes.contains('arcTopChrome')&&toolbar.parentElement===strip;
    const vertical=classes.contains('vertical'),side=classes.contains('arcSideChrome')&&vertical;
    const style=body.dataset.arcLayout,classic=style==='classic'&&!vertical&&!classes.contains('focused')&&visible(toolbar);
-   const classicTools=classic&&node('left').clientWidth>=650;
+   const fullTools=!side&&!classes.contains('focused')&&visible(toolbar)&&(top||node('left').clientWidth>=650);
    classes.toggle('titlebarClassic',classic);
    if(classes.contains('titlebarClassicWide'))classes.remove('titlebarClassicWide');
    let changed=false;
@@ -89,7 +89,7 @@
      const orientation=node('orientation');if(orientation)changed=restore(orientation)||changed;
      changed=moveMany(management.filter(el=>el!==orientation),strip,tabSearch)||changed;
    }
-   if(classicTools&&!classes.contains('arcToolEditing')){
+   if(fullTools&&!classes.contains('arcToolEditing')){
      const ordered=[player,shelfButton,node('translateButton'),node('addonButton'),node('transfers'),node('aiTool'),node('profileButton')].filter(Boolean);
      changed=moveMany(ordered,toolbar,toolbar.querySelector('[data-act=menu]'))||changed;
    }else if(side&&title){
@@ -117,6 +117,14 @@
      const ordered=toolOrder().map(node).filter(Boolean);
      if(node('profileButton'))ordered.push(node('profileButton'));
      changed=moveMany(ordered,toolbar,menu)||changed;
+   }
+   // The final three actions stay together in every chrome composition. On
+   // narrow windows media and shelf may live elsewhere; the toolbar order
+   // still follows the classic sequence. Arctic retains its lower footer.
+   if(!fullTools&&!classes.contains('arcToolEditing')&&visible(toolbar)){
+     const actions=(side?[node('translateButton')]:[node('translateButton'),node('addonButton'),node('transfers')])
+       .concat(node('aiTool'),node('profileButton')).filter(el=>el&&el.parentElement===toolbar);
+     changed=moveMany(actions,toolbar,toolbar.querySelector('[data-act=menu]'))||changed;
    }
    updateTabCount();deduplicate();
    if(changed){

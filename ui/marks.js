@@ -2,7 +2,7 @@
 // Bookmarks stay in IndexedDB. Only the arrangement of the bar is stored here.
 const markKey='glass.bookbar.1';
 let folders=[],barOrder=[],membership=new Map(),movingMark='';
-const toolsOnBar={addonButton:'Расширения',translateButton:'Переводчик',transfers:'Загрузки',aiTool:'ИИ'};
+const toolsOnBar={translateButton:'Переводчик',addonButton:'Расширения',transfers:'Загрузки',aiTool:'ИИ'};
 function loadArrangement(){
     try{
         const data=JSON.parse(localStorage.getItem(markKey)||'{}');
@@ -24,14 +24,32 @@ function removeMarkPlacement(uri){
     barOrder=barOrder.filter(v=>v!==uri);
     saveArrangement(false);
 }
+// The normal bookmark database and workspace pins remain separate stores,
+// but every visible toolbar renders the same deduplicated top-level links.
+function topLevelMarks(){return bookmarkLinks.filter(v=>!markFolder(v.uri))}
+function quickOnBar(){
+    const marked=new Set(topLevelMarks().filter(v=>web(v.uri)).map(v=>new URL(v.uri).href));
+    const seen=new Set(marked);
+    return space().quick.map((link,index)=>({link,index})).filter(({link})=>{
+        if(!web(link.uri))return false;
+        const key=new URL(link.uri).href;if(seen.has(key))return false;seen.add(key);return true;
+    });
+}
 function renderMarks(){
-    const links=$('bookLinks'),rank=new Map(barOrder.map((id,i)=>[id,i]));
+    const links=$('bookLinks');if(!links||incognito)return;
+    const rank=new Map(barOrder.map((id,i)=>[id,i]));
     const all=[...folders,...bookmarkLinks].sort((a,b)=>(rank.get(a.id||a.uri)??-1)-(rank.get(b.id||b.uri)??-1));
     barOrder=all.map(v=>v.id||v.uri);
-    links.innerHTML=all.map(v=>{
+    const markup=quickOnBar().map(({link,index})=>'<button data-act="quick" data-arg="'+index+'" title="'+h(markTitle(link)+' · '+link.uri)+'" aria-label="'+h(markTitle(link))+'">'+siteMark(link)+'<span>'+h(markTitle(link))+'</span></button>').join('')+all.map(v=>{
         if(v.id)return '<button draggable="true" data-act="markFolder" data-arg="'+v.id+'" title="'+h(v.name)+'">'+ico('folder')+'<span>'+h(v.name)+'</span></button>';
         return markFolder(v.uri)?'':markButton(v);
     }).join('');
+    if(links.markMarkup!==markup){
+        const focused=links.contains(document.activeElement)?[document.activeElement.dataset.act,document.activeElement.dataset.arg]:null;
+        links.markMarkup=markup;links.innerHTML=markup;
+        if(focused)[...links.querySelectorAll('button')].find(b=>b.dataset.act===focused[0]&&b.dataset.arg===focused[1])?.focus({preventScroll:true});
+    }
+    window.glassArc?.renderPins();
 }
 function markButton(v){
     return '<button draggable="true" data-act="bookLink" data-arg="'+bookmarkLinks.indexOf(v)+'" title="'+h(markTitle(v)+' · '+v.uri)+'">'+siteMark(v)+'<span>'+h(markTitle(v))+'</span></button>';
@@ -83,7 +101,7 @@ function folderEditor(folder,item){
     };
 }
 function markMenu(e){
-    if(incognito)return;
+    if(incognito||e.target.closest('[data-act=quick]'))return;
     e.preventDefault();e.stopPropagation();
     const key=markTarget(e.target),item=bookmarkLinks.find(v=>v.uri===key),folder=folders.find(f=>f.id===key);
     anchor=e.target.closest('button')||$('bookShelf');contextAt(e,anchor);

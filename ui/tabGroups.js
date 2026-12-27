@@ -1,7 +1,8 @@
 'use strict';
 const groupChips=new WeakMap();
 const liveGroup=t=>t?.group?.live===true?t.group:null;
-const groupColors=['var(--accent)','#42bfff','#32cf99','#ff9860','#fb70ad','#bf90ff'];
+const groupColors=['var(--accent)','#42bfff','#32cf99','#ff9860','#fb70ad','#bf90ff','#ff5e65','#ffd45a','#b5dd50','#26c3c6','#598dff','#9984ff','#f2a76e','#d1b07b','#8bcf74','#a0afc4','#d77e7e','#e7e4f0'];
+const groupColorNames=['В цвет темы','Голубой','Зелёный','Оранжевый','Розовый','Сиреневый','Красный','Золотистый','Лаймовый','Бирюзовый','Синий','Индиго','Персиковый','Песочный','Фисташковый','Серо-синий','Коралловый','Светло-серый'];
 // Prefer a color not already used in this workspace; repeat only when needed.
 function nextGroupColor(room=pref.space){
     const used=new Set([...tabs.values()].filter(t=>(t.room??0)===room).map(t=>liveGroup(t)?.color));
@@ -76,16 +77,17 @@ function editTabGroup(id,create=false){
     const name=g?.title||'Группа '+(groups.length+1);
     const choices=groups.map((v,i)=>v===g?'':row('joinCluster','folder',v.title,id+'-'+i,'Добавить')).join('');
     dialog('cluster',g?'Настроить группу':'Сгруппировать вкладки','folder',
-        (choices?'<div id="clusterChoices">'+choices+'</div>':'')+
+        (!g&&choices?'<div id="clusterChoices">'+choices+'</div>':'')+
         '<form id="clusterForm"><label>Название группы<input id="clusterTitle" type="text" maxlength="32" required value="'+h(name)+'"></label>'+
-        '<div class="clusterColors">'+groupColors.map((c,i)=>'<button type="button" aria-label="'+['В цвет темы','Голубой','Зелёный','Оранжевый','Розовый','Сиреневый'][i]+'" style="--gc:'+c+'" aria-pressed="'+(i===(g?.color??0))+'">'+ico('check')+'</button>').join('')+'</div>'+
-        '<input id="clusterFilter" type="search" aria-label="Поиск вкладок" placeholder="Название или адрес">'+
+        '<div class="clusterColors">'+groupColors.map((c,i)=>'<button type="button" aria-label="'+groupColorNames[i]+'" style="--gc:'+c+'" aria-pressed="'+(i===(g?.color??0))+'">'+ico('check')+'</button>').join('')+'</div>'+
+        (g?'':'<input id="clusterFilter" type="search" aria-label="Поиск вкладок" placeholder="Название или адрес">'+
         '<div class="clusterTools"><button type="button" id="clusterAll">Выбрать видимые</button><button type="button" id="clusterSite">С этого сайта</button><small id="clusterTotal" aria-live="polite"></small></div>'+
         '<div class="clusterList">'+items.map(([k,v])=>'<label><input type="checkbox" value="'+k+'" '+((g?v.group===g:k===id)?'checked':'')+'><span>'+h(v.home?'Новая вкладка':v.title||domain(v.uri))+'<small>'+h(!v.home&&web(v.uri)?domain(v.uri):'')+'</small></span><small>'+h(liveGroup(v)?.title||'')+'</small></label>').join('')+'</div>'+
-        (!incognito?'<label class="clusterSave"><input id="clusterSaveHome" type="checkbox"> Сохранить ссылки на главной</label>':'')+
+        (!incognito?'<label class="clusterSave"><input id="clusterSaveHome" type="checkbox"> Сохранить ссылки на главной</label>':''))+
         '<button class="primary" type="submit">'+(g?'Сохранить':'Создать группу')+'</button></form>'+
         (g?row('clusterNewTab','plus','Новая вкладка в группе',id)+row('closeClusterTabs','x','Закрыть группу с вкладками',id)+row('splitCluster','layers','Разгруппировать без закрытия',id):''));
     const boxes=$$('.clusterList input');
+    if(!g){
     const site=v=>!v.home&&web(v.uri)?new URL(v.uri).hostname.replace(/^www\./,''):'';
     const count=()=>{
         $('clusterTotal').textContent='Выбрано '+boxes.filter(b=>b.checked).length;
@@ -108,6 +110,7 @@ function editTabGroup(id,create=false){
     };
     for(const box of boxes)box.onchange=count;
     count();
+    }
     const finish=()=>{dismiss();arrangeGroups();drawTabs();$('tab-'+id)?.scrollIntoView({block:'nearest',inline:'nearest'})};
     for(const button of $$('#clusterChoices button'))button.onclick=e=>{
         e.stopPropagation();
@@ -120,6 +123,11 @@ function editTabGroup(id,create=false){
     $('clusterForm').onsubmit=e=>{
         e.preventDefault();
         const title=$('clusterTitle').value.trim();
+        if(g){
+            if(!title)return toast('Укажите название группы');
+            if(!tabs.has(id)||liveGroup(tabs.get(id))!==g)return toast('Группа изменилась. Откройте настройки заново');
+            Object.assign(g,{title,color});finish();return;
+        }
         const selected=new Set(boxes.filter(b=>b.checked).map(el=>+el.value));
         if(items.some(([k,v])=>tabs.get(k)!==v||!inRoom(v)||v.pinned))return toast('Вкладки изменились. Откройте группу заново');
         if(!title||!selected.size)return toast('Укажите название и выберите вкладки');

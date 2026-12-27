@@ -254,6 +254,25 @@ function pin(id){
     rest.splice(i,0,[id,t]);tabs=new Map(rest);drawTabs();
     $('tab-'+id)?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
+// Only explicit drop targets create pins; the source tab stays open.
+function quickDropAt(id,x,y){
+    if(incognito||!eligible(id))return null;
+    return ['arcServicePins','quick'].map($).find(el=>{
+        if(!el||el.hidden||getComputedStyle(el).visibility==='hidden')return false;
+        const b=el.getBoundingClientRect();
+        return b.width>0&&b.height>0&&x>=b.left&&x<b.right&&y>=b.top&&y<b.bottom;
+    })||null;
+}
+function quickDropHighlight(target){
+    for(const id of ['arcServicePins','quick'])$(id)?.classList.toggle('quickDropTarget',$(id)===target);
+}
+function dropQuickLink(id){
+    if(incognito||!eligible(id))return;
+    const t=tabs.get(id),uri=new URL(t.uri).href;
+    if(space().quick.some(v=>web(v.uri)&&new URL(v.uri).href===uri)){toast('Ссылка уже закреплена');return}
+    space().quick.push({title:(t.title||domain(uri)).slice(0,70),uri});
+    save();drawHome();toast('Ссылка закреплена');
+}
 function beginDrag(e){
     if(e.button||modal)return;
     const target=e.target.closest('[data-act=switch]');if(!target)return;
@@ -293,7 +312,9 @@ function moveDrag(e){
     const bar=$('bookShelf'),r=bar.getBoundingClientRect();
     d.onShelf=eligible(d.id)&&!!window.topbar?.shelfTarget(e.clientX,e.clientY);
     window.topbar?.shelfOver(d.onShelf);
-    d.onBar=!d.onShelf&&!incognito&&eligible(d.id)&&r.height>0&&e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom;
+    d.onQuick=d.onShelf?null:quickDropAt(d.id,e.clientX,e.clientY);
+    quickDropHighlight(d.onQuick);
+    d.onBar=!d.onShelf&&!d.onQuick&&!incognito&&eligible(d.id)&&r.height>0&&e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom;
     bar.classList.toggle('receiving',d.onBar);
     bar.querySelector('.markOver')?.classList.remove('markOver');
     if(d.onBar){
@@ -301,8 +322,8 @@ function moveDrag(e){
         d.mark=markTarget(hit);hit?.closest('#bookLinks button')?.classList.add('markOver');
     }
     const box=d.workspace;
-    const edge=!d.onShelf&&eligible(d.id)&&e.clientY>box.top+40&&e.clientX>box.right-86&&e.clientX<=box.right;
-    const direct=!d.onShelf&&!edge&&eligible(activeTabId)&&eligible(d.id)&&d.id!==activeTabId&&innerWidth>=730&&e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>box.top+85&&e.clientY<box.bottom;
+    const edge=!d.onShelf&&!d.onQuick&&eligible(d.id)&&e.clientY>box.top+40&&e.clientX>box.right-86&&e.clientX<=box.right;
+    const direct=!d.onShelf&&!d.onQuick&&!edge&&eligible(activeTabId)&&eligible(d.id)&&d.id!==activeTabId&&innerWidth>=730&&e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>box.top+85&&e.clientY<box.bottom;
     if(!!d.edge!==edge||!!d.direct!==direct){
         d.direct=direct;
         d.edge=edge;
@@ -312,23 +333,25 @@ function moveDrag(e){
         hint.textContent=direct?'Отпустите для Дуэта  ·  '+tabs.get(d.id).title:'Дуэт  ·  Другое окно';
         position();
     }
-    const slot=!d.onShelf&&eligible(d.id)?d.leaves.findIndex(r=>r.width&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom):-1;
+    const slot=!d.onShelf&&!d.onQuick&&eligible(d.id)?d.leaves.findIndex(r=>r.width&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom):-1;
     if(slot!==d.slot){
         d.slot=slot;
         $$('.leafHead').forEach((el,i)=>el.classList.toggle('drop',d.slot===i));
     }
     // Keep the insertion slot stable across the gap between buttons.
     const gap=Math.max(0,d.step-(d.vertical?d.box.height:d.box.width))/2+.5;
-    const hit=d.onShelf?null:d.targets.find(({rect:r})=>d.vertical
+    const hit=d.onShelf||d.onQuick?null:d.targets.find(({rect:r})=>d.vertical
         ?e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top-gap&&e.clientY<=r.bottom+gap
         :e.clientY>=r.top&&e.clientY<=r.bottom&&e.clientX>=r.left-gap&&e.clientX<=r.right+gap)?.node;
     const moving=tabs.get(d.id);
     d.join=hit?.dataset.member&&moving&&!moving.pinned&&!moving.config&&!moving.popupIntent?liveGroup(tabs.get(+hit.dataset.member)):null;
     for(const chip of d.strip.querySelectorAll('.groupChip'))chip.classList.toggle('dropOver',!!d.join&&chip===hit);
     const id=+(hit?.dataset.id||0);
+    d.pinTarget=!!(id&&id!==d.id&&tabs.get(id)?.pinned&&!moving?.pinned&&eligible(d.id));
     if(d.lastHit===hit)return;
     d.lastHit=hit;
-    $$('.tab.drop,.tab.groupDropTarget').forEach(el=>el.classList.remove('drop','groupDropTarget'));
+    $$('.tab.drop,.tab.groupDropTarget,.tab.pinDropTarget').forEach(el=>el.classList.remove('drop','groupDropTarget','pinDropTarget'));
+    if(d.pinTarget)hit.classList.add('pinDropTarget');
     d.at=0;
     if(id&&id!==d.id&&!!tabs.get(id)?.pinned===!!tabs.get(d.id)?.pinned){
         d.at=id;
@@ -343,10 +366,11 @@ function finishDrag(event){
     if(event&&Number.isFinite(event.clientX))moveDrag({buttons:1,clientX:event.clientX,clientY:event.clientY});
     else if(event&&d.frame)moveDrag(d.point);
     dragTab=null;
-    const settle=d.ghost&&d.targets&&!d.onShelf&&!d.edge&&!d.direct&&!(d.slot>=0)&&tabMotion()&&!d.join;
+    const settle=d.ghost&&d.targets&&!d.onShelf&&!d.onQuick&&!d.pinTarget&&!d.edge&&!d.direct&&!(d.slot>=0)&&tabMotion()&&!d.join;
     const before=settle?d.targets.map(({node})=>[node,(+node.dataset.id===d.id?d.ghost:node).getBoundingClientRect()]):[];
     d.ghost?.remove();
     window.topbar?.shelfOver(false);
+    quickDropHighlight(null);
     $('bookShelf').classList.remove('receiving');$('bookShelf').querySelector('.markOver')?.classList.remove('markOver');
     if(d.edge||d.direct){$('edgePreview').hidden=true;position()}
     if(d.moving){
@@ -355,9 +379,11 @@ function finishDrag(event){
             node.style.transform='';
         }
         ignoreClick=true;setTimeout(()=>ignoreClick=false,60);
-        $$('.leafHead,.tab.drop,.tab.carried,.groupChip.dropOver,.tab.groupDropTarget').forEach(el=>el.classList.remove('drop','carried','dropOver','groupDropTarget'));
+        $$('.leafHead,.tab.drop,.tab.carried,.groupChip.dropOver,.tab.groupDropTarget,.tab.pinDropTarget').forEach(el=>el.classList.remove('drop','carried','dropOver','groupDropTarget','pinDropTarget'));
         if(event&&eligible(d.id)&&(event.clientX<0||event.clientX>innerWidth||event.clientY<0||event.clientY>innerHeight))dropAcrossWindows(d.id,event.screenX,event.screenY);
         else if(event&&d.onShelf)window.topbar?.dropTab(d.id,true);
+        else if(event&&d.onQuick)dropQuickLink(d.id);
+        else if(event&&d.pinTarget&&!tabs.get(d.id)?.pinned&&eligible(d.id))pin(d.id);
         else if(event&&d.onBar)dropBookmark(d.id,d.mark);
         else if(event&&d.direct)joinPair(1,d.id,activeTabId);
         else if(event&&d.edge){edgeChoice(d.id)}

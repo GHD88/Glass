@@ -242,9 +242,12 @@ function updateProfileButton(){
     const b=$('profileButton');if(!b)return;
     b.hidden=false;
     if(incognito){
-        b.innerHTML=ico('hat-glasses');b.dataset.act='incognito';
-        b.title='Вернуться в обычный профиль';b.setAttribute('aria-label',b.title);return;
+        const classic=document.body.dataset.arcLayout==='classic';
+        b.innerHTML=ico(classic?'user-round':'hat-glasses');b.dataset.act=classic?'profileMenu':'incognito';
+        b.disabled=classic;
+        b.title=classic?'Профиль недоступен в инкогнито':'Вернуться в обычный профиль';b.setAttribute('aria-label',b.title);return;
     }
+    b.disabled=false;
     b.innerHTML=glassLogin||localProfileAvatar()||localProfileName()?profileBadge():ico('user-round');
     b.title=glassLogin||localProfileName()?'Профиль · '+profileDisplayName():'Аккаунт Glass';
     b.setAttribute('aria-label',b.title);

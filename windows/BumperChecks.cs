@@ -187,6 +187,10 @@ sealed partial class Glass {
         await Eval("glassBumper.quick('summary')");
         await WaitBackground("bumperGeminiCalls.some(c=>c.message==='bumperGeminiChat'&&c.args.summaryTab===activeTabId)&&!$('bumperSend').disabled");
         await AssertUI("Gemini summary passes a public link only","(()=>{const a=bumperGeminiCalls.filter(c=>c.message==='bumperGeminiChat').at(-1).args;return a.link.startsWith('https://sample.invalid/')&&!a.prompt.includes('synthetic page')&&!a.prompt.includes('TESTPASSWORD')&&!a.image&&$('bumperReview').hidden})()");
+        // Reopening then pressing Enter before asynchronous status arrives must not ask for setup again.
+        await Eval("window.bumperBeforeRestore=bumperGeminiCalls.filter(c=>c.message==='bumperGeminiChat').length;glassBumper.open();$('bumperInput').value='Почему небо синее?';$('bumperForm').requestSubmit();window.bumperSentBeforeStatus=bumperGeminiCalls.filter(c=>c.message==='bumperGeminiChat').length");
+        await WaitBackground("bumperGeminiCalls.filter(c=>c.message==='bumperGeminiChat').length===bumperBeforeRestore+1&&!$('bumperSend').disabled");
+        await AssertUI("Immediate explicit question on panel reopen waits for native saved connection, sends once without reconnecting", "bumperSentBeforeStatus===bumperBeforeRestore&&bumperGeminiCalls.filter(c=>c.message==='bumperGeminiChat').at(-1).args.prompt.includes('Почему небо синее')&&$('bumperInput').value===''&&$('bumperReview').hidden");
         await Eval("bumperGeminiFail=true;glassBumper.handle('Переведи: offline test');$('bumperModelSend').click()");
         await WaitBackground("$('bumperStatus').textContent.includes('Fixture connection unavailable')");
         await AssertUI("Network error preserves review and never silently falls back", "$('bumperPrompt').value.includes('offline test')&&$('bumperProvider').value==='gemini'&&!$('bumperModelSend').disabled");

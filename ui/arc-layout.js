@@ -185,7 +185,7 @@ window.glassArc=(()=>{
     barAnchor=document.createComment('Glass toolbar home');$('bar').before(barAnchor);bookAnchor=document.createComment('Glass shelf home');$('bookShelf').before(bookAnchor);
     const wall=document.createElement('div');wall.id='arcWallpaper';wall.setAttribute('aria-hidden','true');$('left').prepend(wall);
     const rail=document.createElement('aside');rail.id='arcRail';rail.setAttribute('aria-label','Боковая панель и закреплённые ссылки');
-    rail.innerHTML='<div class="arcRailTop">'+button('home','house','Главная')+button('favorites','bookmark','Закладки')+button('overview','layout-grid','Обзор вкладок')+'</div><div id="arcServicePins"></div><div class="arcRailBottom">'+button('translateNow','languages','Перевести страницу')+(!incognito?'<button type="button" data-act="addons" title="Расширения" aria-label="Расширения">'+puzzle+'</button>':'')+button('history','history','История')+button('recentFiles','download','Загрузки и история')+button('settings','settings','Настройки')+(!incognito?button('arcCustomize','ellipsis','Настроить панель'):'')+'</div>';
+    rail.innerHTML='<div class="arcRailTop">'+button('home','house','Главная')+button('favorites','bookmark','Закладки')+button('overview','layout-grid','Обзор вкладок')+'</div><div id="arcServicePins"></div><div class="arcRailBottom">'+button('translateNow','languages','Перевести страницу')+(!incognito?'<button type="button" data-act="addons" title="Расширения" aria-label="Расширения">'+puzzle+'</button>':'')+button('history','history','История')+button('recentFiles','download','Загрузки и история')+button('settings','settings','Настройки')+button('gScreenshot','camera','Снимок страницы')+button('arcClipboard','copy','Буфер обмена')+(!incognito?button('arcCustomize','ellipsis','Настроить панель'):'')+'</div>';
     $('main').prepend(rail);
     rail.addEventListener('keydown',e=>{
       const target=e.target.closest('#arcServicePins [data-act=quick]');
@@ -231,11 +231,37 @@ window.glassArc=(()=>{
     new MutationObserver(drawSpace).observe($('space'),{childList:true});
     renderPins();applyLayout();
   }
+  function clipboardPanel(){
+    if(modal==='arcClipboard'){dismiss();return}
+    dialog('arcClipboard','Буфер обмена','copy',
+      '<p class="muted" id="arcClipStatus">Текст остаётся в этом окне. При необходимости нажмите Ctrl+V.</p>'+
+      '<textarea id="arcClipText" rows="5" aria-label="Текст буфера обмена" placeholder="Вставьте или отредактируйте текст" maxlength="65536"></textarea>'+
+      '<div class="line"><button type="button" class="secondary" id="arcClipRead">Прочитать буфер</button><button type="button" class="primary" id="arcClipCopy">Копировать</button></div>');
+    if(modal!=='arcClipboard'||!$('arcClipText'))return;
+    const field=$('arcClipText'),status=$('arcClipStatus');
+    const alive=()=>modal==='arcClipboard'&&$('arcClipText')===field;
+    async function read(){
+      if(!alive())return;
+      try{
+        const value=await navigator.clipboard.readText();
+        if(!alive())return;
+        field.value=value.slice(0,65536);
+        status.textContent=value.length>65536?'Показаны первые 65 536 символов; исходный буфер не изменён.':value?'Текст из буфера обмена.':'В буфере нет текста.';
+      }catch{if(alive()){status.textContent='Вставьте текст сочетанием Ctrl+V.';field.focus()}}
+    }
+    $('arcClipRead').onclick=read;
+    $('arcClipCopy').onclick=async()=>{
+      try{await navigator.clipboard.writeText(field.value);if(alive())status.textContent='Скопировано в буфер обмена.'}
+      catch{if(alive()){field.focus();field.select();status.textContent='Нажмите Ctrl+C для копирования.'}}
+    };
+    read();
+  }
   function action(act,arg){
     if(!isDesktop)return false;
     switch(act){
       case 'orientation':if(incognito)return false;quickPicker();return true;
       case 'arcQuickMode':if(!incognito){setMode(arg);dismiss()}return true;
+      case 'arcClipboard':clipboardPanel();return true;
       case 'arcCustomize':editor();return true;
       case 'arcMode':setMode(arg);editor();return true;
       case 'arcCompact':if(!incognito){setMode(mode()==='compact'?(['arc','arctic'].includes(pc().arcExpandedMode)?pc().arcExpandedMode:'arc'):'compact')}return true;

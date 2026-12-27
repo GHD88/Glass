@@ -45,6 +45,10 @@
  function updateTabCount(){
    const count=String(roomTabs().length),span=tabSearch.querySelector('.gtTabsCount');
    if(span.textContent!==count)span.textContent=count;
+   const body=document.body,classic=body.dataset.arcLayout==='classic'&&!body.classList.contains('vertical');
+   const demand=roomTabs().reduce((sum,[,tab])=>sum+(tab.pinned?40:112),0);
+   const compact=classic&&demand+360>strip.clientWidth;
+   if(body.classList.contains('classicTabsCrowded')!==compact){body.classList.toggle('classicTabsCrowded',compact);if(classic&&typeof fitStrip==='function')fitStrip()}
  }
  // Only remove a sidebar duplicate when the same action is truly visible in
  // the toolbar. Narrow, incognito and editing layouts can use the fallback.
@@ -54,27 +58,41 @@
      const duplicate=rail.querySelector('[data-act='+act+']'),shown=visible(node(id));
      if(duplicate&&duplicate.hidden!==shown)duplicate.hidden=shown;
    }
+   // Keep history, bookmarks and settings in the wide footer if available.
+   // Compact/narrow/focus fallback restores the small rail's buttons.
+   const footer=node('rail')?.querySelector('.railFoot');
+   for(const action of ['favorites','history','settings']){
+     const duplicate=rail.querySelector('[data-act='+action+']');
+     const shown=visible(footer?.querySelector('[data-act='+action+']'));
+     if(duplicate&&duplicate.hidden!==shown)duplicate.hidden=shown;
+   }
  }
  function place(){
    const body=document.body,classes=body.classList,rail=node('arcRail'),title=node('arcArcticTitle');
    const top=classes.contains('arcTopChrome')&&toolbar.parentElement===strip;
    const vertical=classes.contains('vertical'),side=classes.contains('arcSideChrome')&&vertical;
-   const style=body.dataset.arcLayout,wideClassic=!vertical&&!classes.contains('focused')&&visible(toolbar)&&node('left').clientWidth>=1000;
-   // Reserve the entire classic upper row for tabs and standard window/search controls.
-   classes.toggle('titlebarClassicWide',wideClassic);
+   const style=body.dataset.arcLayout,classic=style==='classic'&&!vertical&&!classes.contains('focused')&&visible(toolbar);
+   const classicTools=classic&&node('left').clientWidth>=650;
+   classes.toggle('titlebarClassic',classic);
+   if(classes.contains('titlebarClassicWide'))classes.remove('titlebarClassicWide');
    let changed=false;
-   if(wideClassic){
-     const menu=toolbar.querySelector('[data-act=menu]');
-     changed=moveMany(management,toolbar,menu)||changed;
-   }else for(const el of management)changed=restore(el)||changed;
+   if(!classic)for(const el of management)changed=restore(el)||changed;
    if(top&&style==='arc'&&visible(node('rail'))){
      const head=node('rail').querySelector('.railHead');
      changed=move(tabSearch,head,head.querySelector('[data-act=new]'))||changed;
    }else if(side&&title){
      // The first three children are the live workspace/count/page labels.
      changed=move(tabSearch,title,player.parentElement===title?player:null)||changed;
-   }else changed=restore(tabSearch)||changed;
-   if(side&&title){
+   }else if(!classic||tabSearch.parentElement!==strip)changed=restore(tabSearch)||changed;
+   if(classic){
+     // Incognito switches precede all other management controls, above tabs.
+     const orientation=node('orientation');if(orientation)changed=restore(orientation)||changed;
+     changed=moveMany(management.filter(el=>el!==orientation),strip,tabSearch)||changed;
+   }
+   if(classicTools&&!classes.contains('arcToolEditing')){
+     const ordered=[player,shelfButton,node('translateButton'),node('addonButton'),node('transfers'),node('aiTool'),node('profileButton')].filter(Boolean);
+     changed=moveMany(ordered,toolbar,toolbar.querySelector('[data-act=menu]'))||changed;
+   }else if(side&&title){
      changed=move(player,title)||changed;
      changed=move(shelfButton,strip,node('win'))||changed;
    }else if(top){

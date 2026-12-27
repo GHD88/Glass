@@ -145,3 +145,38 @@
 .pc04[data-arc-layout=arctic].arcSideChrome #rail .railFoot{display:flex;flex-wrap:nowrap;gap:3px;justify-content:space-between}
 .pc04[data-arc-layout=arctic].arcSideChrome #rail .railFoot button{flex:1 1 0;width:auto;min-width:0;height:33px;padding:0;justify-content:center;--sz:17px}
 .pc04[data-arc-layout=arctic].arcSideChrome #rail .railFoot button[hidden]{display:none!important}
+/* Align the other-device disclosure, folder glyph and text on one baseline. */
+.pc04 #remoteTabsRail .remoteTabsFolder>summary{
+  display:flex;align-items:center;gap:6px;list-style:none;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.pc04 #remoteTabsRail .remoteTabsFolder>summary::-webkit-details-marker{display:none}
+.pc04 #remoteTabsRail .remoteTabsFolder>summary::marker{content:""}
+.pc04 #remoteTabsRail .remoteTabsFolder>summary::before{
+  content:"";display:block;width:0;height:0;flex:none;
+  border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:5px solid currentColor;
+  transform-origin:center;
+}
+.pc04 #remoteTabsRail .remoteTabsFolder[open]>summary::before{transform:rotate(90deg)}
+.pc04 #remoteTabsRail .remoteTabsFolder>summary .ic{display:inline-flex;align-items:center;justify-content:center;flex:none;width:15px;height:15px;--sz:15px}
+.pc04 #dialog.arcClipboard{width:min(380px,calc(100vw - 20px))}
+.pc04 #arcClipText{display:block;width:100%;min-width:0;box-sizing:border-box;resize:vertical;min-height:100px;max-height:40vh;padding:9px;border:1px solid var(--keyline);border-radius:10px;background:var(--soft);color:var(--ink);font:inherit}
+
+/* Responsive full group palette. */
+#dialog.cluster .clusterColors{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;justify-items:center;padding:5px 3px}
+#dialog.cluster .clusterColors button{max-width:100%;width:30px;height:30px}
+
+/* Explicit, highlighted targets for pinning tabs or quick links. */
+.pc04 :is(#arcServicePins,#quick).quickDropTarget{border-radius:11px;outline:2px solid var(--accent);outline-offset:-2px;background:var(--haze)}
+.pc04 :is(#tabs,#railTabs) .tab.pinDropTarget{outline:2px solid var(--accent);outline-offset:-2px;background:var(--haze)}
+
+/* Classic: the requested two-row composition, including the private window. */
+.pc04.titlebarClassic #strip :is(#privateNew,#privateFlag){height:32px;min-width:32px;flex:none;border-radius:16px}
+.pc04.titlebarClassic:not(.classicTabsCrowded) #strip #privateNew span:not(.ic){display:inline;font-size:12px}
+.pc04.titlebarClassic:not(.classicTabsCrowded) #strip #privateFlag>span:not([data-i]){display:inline;font-size:12px}
+.pc04.titlebarClassic:not(.classicTabsCrowded) #strip #privateNew{padding:0 10px;gap:6px}
+.pc04.titlebarClassic.classicTabsCrowded #strip :is(#privateNew,#privateFlag){width:32px;min-width:32px;padding:0;gap:0;justify-content:center}
+.pc04.titlebarClassic.classicTabsCrowded #strip #privateNew span:not(.ic),
+.pc04.titlebarClassic.classicTabsCrowded #strip #privateFlag>span:not([data-i]),
+.pc04.titlebarClassic.classicTabsCrowded #strip #privateFlag [data-i=arrow-left]{display:none!important}
+.pc04.titlebarClassic.private #bar :is(#addonButton,#profileButton):disabled{opacity:.42;cursor:default}

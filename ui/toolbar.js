@@ -25,7 +25,10 @@ function updateToolbar(t){
     updateStoreButton(t);displaySite(t);
     $('translateButton').disabled=t.home||t.config;
     $('bar').querySelector('[data-act=reload]').disabled=t.home;
-    $('addonButton').hidden=incognito;
+    const addon=$('addonButton');
+    addon.hidden=incognito&&document.body.dataset.arcLayout!=='classic';
+    addon.disabled=incognito;
+    addon.title=incognito?'Расширения недоступны в инкогнито':'Расширения';
     updateProfileButton();
 }
 let bookmarkLinks=[],bookmarkRequest=0;

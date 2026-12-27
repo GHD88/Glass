@@ -25,6 +25,7 @@ const glassBumper=(()=>{
     }
     const modeKey='glass.bumper.mode.v1';
     function preferredMode(){if(incognito)return {provider:'ollama',model:''};try{const p=JSON.parse(localStorage.getItem(modeKey)||'{}');return {provider:['ollama','gemini','gateway'].includes(p.provider)?p.provider:'ollama',model:typeof p.model==='string'?p.model.slice(0,200):''}}catch{return {provider:'ollama',model:''}}}
+    function hasExplicitMode(){try{return !!localStorage.getItem(modeKey)}catch{return true}}
     const sessionModels=new Map();
     function previousModel(provider){
         if(incognito)return '';
@@ -44,7 +45,7 @@ const glassBumper=(()=>{
         }catch{}
     }
     let seq=-3500000;
-    const newState=()=>({turns:persistedTurns(),provider:preferredMode().provider,geminiConfigured:false,geminiConsent:false,geminiAuthorized:false,geminiStateKnown:false,geminiRestorePending:null,geminiMigrating:false,geminiOfflineResync:false,models:[],model:previousModel(preferredMode().provider),key:'',pending:null,context:null,confirm:null,tabChoices:[],intentChoices:null,plan:null,status:'',draft:'',generation:0});
+    const newState=()=>({turns:persistedTurns(),provider:preferredMode().provider,geminiConfigured:false,geminiConsent:false,geminiAuthorized:false,geminiStateKnown:false,geminiRestorePending:null,geminiQuestionPending:null,geminiMigrating:false,geminiOfflineResync:false,models:[],model:previousModel(preferredMode().provider),key:'',pending:null,context:null,confirm:null,tabChoices:[],intentChoices:null,plan:null,status:'',draft:'',generation:0});
     let state=null,modePrivate=null;
     function S(){
         if(!state||modePrivate!==incognito){
@@ -56,7 +57,8 @@ const glassBumper=(()=>{
     }
     const next=()=>--seq;
     const offline=()=>incognito||S().provider==='ollama';
-    const geminiReady=s=>!incognito&&s.provider==='gemini'&&s.geminiConfigured===true&&s.geminiConsent===true&&s.geminiAuthorized===true;
+    const geminiReady=s=>!incognito&&s.provider==='gemini'&&s.geminiStateKnown===true&&s.geminiConfigured===true&&s.geminiConsent===true&&s.geminiAuthorized===true;
+    const geminiRestoring=s=>!incognito&&!s.geminiStateKnown&&(s.provider==='gemini'||!hasExplicitMode());
     const name=()=>appearance().name;
     const panelOpen=()=>typeof viewMode!=='undefined'&&viewMode==='bumper'&&!!$('bumperPanel')&&!$('side').hidden;
     function remember(){
@@ -129,7 +131,7 @@ const glassBumper=(()=>{
         if(!panelOpen())return;
         bind();drawLog();drawReview();drawConfirm();drawChoices();drawIntentChoices();drawPlan();drawModels();
         host('bumperOfflineMode',{offline:offline()});
-        if(!incognito){S().geminiStateKnown=false;S().geminiAuthorized=false;host('bumperGeminiStatus',{})}
+        if(!incognito){S().geminiStateKnown=false;host('bumperGeminiStatus',{});drawModels();drawReview()}
         if(S().provider==='ollama'&&S().model&&!S().models.length)loadModels();
         $('bumperInput').value=S().draft;
         status(S().status||'');
@@ -165,7 +167,7 @@ const glassBumper=(()=>{
             if(!incognito)try{localStorage.removeItem(historyKey)}catch{}
             $('bumperInput').value='';drawLog();drawReview();drawConfirm();drawChoices();drawIntentChoices();drawPlan();status('Новый чат');
         };
-        $('bumperInput').oninput=e=>{s.draft=e.target.value;clearIntentChoices()};
+        $('bumperInput').oninput=e=>{cancelGeminiQuestion(s);s.draft=e.target.value;clearIntentChoices()};
         $('bumperInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('bumperForm').requestSubmit()}};
         $('bumperForm').onsubmit=e=>{e.preventDefault();const q=$('bumperInput').value.trim();if(!q)return;$('bumperInput').value='';s.draft='';handle(q,true)};
         $('bumperCancel').onclick=()=>{clearPending();s.pageInteraction=null;status('Запрос остановлен');drawModels();drawReview()};
@@ -181,9 +183,10 @@ const glassBumper=(()=>{
             if($('bumperGatewayKey'))$('bumperGatewayKey').value='';if($('bumperGatewayConsent'))$('bumperGatewayConsent').checked=false;
             drawModels();drawReview();status('Выберите модель. Запрос ещё не отправлен.');
         };
-        $('bumperGeminiConfigure').onclick=()=>{if(!incognito&&s.provider==='gemini'&&!s.pending)host('bumperGeminiConfigure',{})};
-        $('bumperGeminiRemove').onclick=()=>{if(!incognito&&s.provider==='gemini'&&!s.pending)host('bumperGeminiRemove',{})};
+        $('bumperGeminiConfigure').onclick=()=>{cancelGeminiQuestion(s,true);if(!incognito&&s.provider==='gemini'&&!s.pending)host('bumperGeminiConfigure',{})};
+        $('bumperGeminiRemove').onclick=()=>{cancelGeminiQuestion(s,true);if(!incognito&&s.provider==='gemini'&&!s.pending)host('bumperGeminiRemove',{})};
         $('bumperGeminiConsent').onchange=e=>{
+            cancelGeminiQuestion(s,true);
             const allow=e.target.checked===true&&s.geminiConfigured===true&&!incognito&&s.provider==='gemini';
             if(!allow&&s.pending?.provider==='gemini')clearPending();
             // The native profile store is the authority. Never grant merely
@@ -222,7 +225,7 @@ const glassBumper=(()=>{
         else if(p.kind==='imageChat'||p.kind==='ocr')host('bumperCancel',{request:p.id});
     }
     function clearPending(){
-        const s=S();if(s.pending){cancelRequest(s.pending);s.pending=null}s.generation++;clearIntentChoices();
+        const s=S();cancelGeminiQuestion(s);if(s.pending){cancelRequest(s.pending);s.pending=null}s.generation++;clearIntentChoices();
     }
     function loadModels(){
         const s=S();
@@ -237,7 +240,7 @@ const glassBumper=(()=>{
     // assistant mode, or a library takes over. Never preserve gateway keys.
     function leave(preserveDraft=false){
         if(!state)return;
-        clearPending();state.key='';state.gatewayConsent=false;state.geminiRestorePending=null;
+        cancelGeminiQuestion(state,preserveDraft);clearPending();state.key='';state.gatewayConsent=false;state.geminiRestorePending=null;
         if(state.provider==='gateway')state.models=[];
         if($('bumperGatewayKey'))$('bumperGatewayKey').value='';
         if($('bumperGatewayConsent'))$('bumperGatewayConsent').checked=false;
@@ -521,8 +524,30 @@ const glassBumper=(()=>{
             else if(c.kind==='siteTranslate'&&activeTabId===c.id){if(offline())return status('Переводчик сайта требует интернет. Выберите онлайн-режим.');act('translateNow')}
         };
     }
+    function cancelGeminiQuestion(s,restore=false){
+        const p=s.geminiQuestionPending;if(!p)return;
+        s.geminiQuestionPending=null;clearTimeout(p.timer);
+        if(s.context===p.context)s.context=null;
+        if(restore&&!s.draft){s.draft=p.q;if(panelOpen())$('bumperInput').value=p.q;}
+        drawReview();
+    }
+    function queueGeminiQuestion(s,q){
+        const p={q,context:s.context,generation:s.generation,id:activeTabId,uri:tabs.get(activeTabId)?.uri};
+        s.geminiQuestionPending=p;s.context.direct=true;drawReview();
+        status('Восстанавливаю сохранённое подключение Gemini…');
+        p.timer=setTimeout(()=>{if(state!==s||s.geminiQuestionPending!==p)return;cancelGeminiQuestion(s,true);status('Не удалось проверить сохранённое подключение. Повторите отправку.');},5000);
+        host('bumperGeminiStatus',{});
+    }
+    function finishGeminiQuestion(s){
+        const p=s.geminiQuestionPending;if(!p)return;
+        s.geminiQuestionPending=null;clearTimeout(p.timer);
+        if(!panelOpen()||s.generation!==p.generation||s.context!==p.context||activeTabId!==p.id||tabs.get(p.id)?.uri!==p.uri){if(s.context===p.context)s.context=null;if(!s.draft)s.draft=p.q;drawReview();return;}
+        if(geminiReady(s)&&s.models.includes(s.model)&&!s.pending){modelSend();return;}
+        s.context=null;prefill(p.q);drawReview();
+        status(s.provider==='gemini'&&s.geminiConfigured&&!s.geminiConsent?'Gemini отключён. Откройте ⋯ → Режим ИИ и модель.':'Подключите модель и отправьте вопрос. Он остался в строке чата.');
+    }
     function handle(q,fromComposer=false){
-        const s=S();if(s.pending){if(fromComposer)prefill(q);return status('Дождитесь окончания операции')}
+        const s=S();cancelGeminiQuestion(s);if(s.pending){if(fromComposer)prefill(q);return status('Дождитесь окончания операции')}
         s.generation++;s.confirm=null;s.tabChoices=[];s.intentChoices=null;s.context=null;s.plan=null;s.pageInteraction=null;drawConfirm();drawChoices();drawIntentChoices();drawReview();drawPlan();
         const intent=parse(q,name());add('user',q);
         switch(intent.type){
@@ -568,6 +593,7 @@ const glassBumper=(()=>{
                 if(fromComposer&&s.context&&s.models.includes(s.model)&&!s.pending&&(s.provider==='ollama'||s.provider==='gemini'&&geminiReady(s)||s.provider==='gateway'&&!incognito&&s.gatewayConsent)){
                     s.context.direct=true;modelSend();
                 }else if(fromComposer){
+                    if(s.context&&geminiRestoring(s)){queueGeminiQuestion(s,q);break}
                     if(s.provider==='gemini'&&!incognito&&s.geminiConfigured){
                         s.context=null;prefill(q);status('Gemini отключён. Откройте ⋯ → Режим ИИ и модель.');
                     }else if(s.model&&s.provider==='ollama'){
@@ -585,7 +611,7 @@ const glassBumper=(()=>{
         }
     }
     function quick(k){
-        const s=S();if(s.pending)return;
+        const s=S();cancelGeminiQuestion(s);if(s.pending)return;
         s.generation++;s.confirm=null;s.tabChoices=[];s.intentChoices=null;s.plan=null;s.pageInteraction=null;drawConfirm();drawChoices();drawIntentChoices();drawPlan();
         if(k==='video')return video();
         if(k==='pdf')return $('bumperPdfFile')?.click();
@@ -669,7 +695,7 @@ const glassBumper=(()=>{
     function drawReview(){
         if(!panelOpen())return;
         const s=S(),c=s.context,box=$('bumperReview');box.hidden=!c;box.innerHTML='';
-        if(!c)return; if(c.direct&&(s.pending||c.kind==='link')){box.hidden=true;return;}
+        if(!c)return; if(c.direct&&(s.pending||s.geminiQuestionPending||c.kind==='link')){box.hidden=true;return;}
         const modelReady=!s.pending&&!!s.model&&s.models.includes(s.model)&&(s.provider!=='gateway'||(!incognito&&s.gatewayConsent&&!c.image))&&(s.provider!=='gemini'||geminiReady(s));
         box.innerHTML='<header><b>'+h(c.label||'Материал')+'</b><button type="button" id="bumperDiscardReview" aria-label="Удалить материал">×</button></header>'+
             (c.image?'<img id="bumperImagePreview" alt="Изображение, выбранное пользователем"><button type="button" id="bumperOcr"'+(s.pending?' disabled':'')+'>Распознать текст в Windows</button>':'')+
@@ -772,8 +798,7 @@ const glassBumper=(()=>{
             s.geminiAuthorized=s.geminiConsent&&a?.allowed===true;
             s.geminiStateKnown=true;
             const saved=typeof a?.model==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,159}$/.test(a.model)?a.model:'';
-            let explicitMode=true;
-            try{explicitMode=!!localStorage.getItem(modeKey)}catch{}
+            const explicitMode=hasExplicitMode();
             // Native settings survive even a cleared shell cache or replaced
             // update payload. Never override an explicit local-only selection,
             // or select a network service from the presence of its key alone.
@@ -801,6 +826,7 @@ const glassBumper=(()=>{
                 else if(geminiReady(s)&&s.model&&!s.models.includes(s.model)){s.models=[s.model];host('bumperGeminiSelectModel',{model:s.model})}
             }
             drawModels();drawReview();
+            if(s.geminiQuestionPending){finishGeminiQuestion(s);return true;}
             const wanted=s.geminiRestorePending;s.geminiRestorePending=null;
             if(wanted&&panelOpen()&&wanted.id===activeTabId&&tabs.get(wanted.id)?.uri===wanted.uri&&aiPageAccess){
                 summarizeLink(wanted.id);return true;

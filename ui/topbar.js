@@ -4,23 +4,106 @@
  const bar=node('glassTop'),panel=document.createElement('div');
  panel.id='gtpanel';
  const $=id=>id==='panel'?panel:node('gt'+id);
- // Верхняя строка скрыта: плеер и полка живут в боковой панели
-
- const player=node('gtplayer'),shelfButton=node('gtshelfBtn');
+ // The original controls, not copies: retain native media state, drop targets,
+ // keyboard focus and every handler when the chrome changes its composition.
+ const player=node('gtplayer'),shelfButton=node('gtshelfBtn'),toolbar=node('bar'),strip=node('strip');
  player.className=shelfButton.className='gtSide';
  player.setAttribute('aria-label','Плеер');shelfButton.setAttribute('aria-label','Полка');
  player.title='Ничего не играет';shelfButton.title='Полка';
+ player.insertAdjacentHTML('beforeend','<span class="gtWave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
  shelfButton.firstChild.remove();
  shelfButton.insertAdjacentHTML('afterbegin',ico('layers'));
- // Если боковая панель скрыта (узкое окно, режим фокуса), кнопки переезжают к кнопкам окна
- function place(){
-   const rail=node('arcRail'),shown=rail&&rail.getClientRects().length>0&&getComputedStyle(rail).visibility!=='hidden';
-   const parent=shown?rail:node('strip'),before=shown?rail.querySelector(':scope > .arcRailBottom'):node('win');
-   if(player.parentNode!==parent||shelfButton.nextSibling!==before){parent.insertBefore(player,before);parent.insertBefore(shelfButton,before)}
+ const tabSearch=strip.querySelector('[data-act=tablist]:not(#tabMore)');
+ tabSearch.id='gtTabSearch';tabSearch.removeAttribute('data-i');
+ tabSearch.innerHTML=ico('search')+'<span class="gtTabsCount" aria-hidden="true"></span>';
+ tabSearch.title='Поиск по вкладкам · Ctrl+K';tabSearch.setAttribute('aria-label','Поиск по вкладкам');
+ const management=['privateNew','privateFlag','shield','overview','orientation'].map(node).filter(Boolean);
+ const anchors=new Map([...management,tabSearch].map(el=>{
+   const anchor=document.createComment(el.id+' original position');el.before(anchor);return [el,anchor];
+ }));
+ const afterAddress=document.createComment('Glass media toolbar');node('address').after(afterAddress);
+ function visible(el){
+   if(!el?.isConnected||el.hidden||getComputedStyle(el).visibility==='hidden')return false;
+   const r=el.getBoundingClientRect();return r.width>0&&r.height>0;
  }
- new MutationObserver(place).observe(document.body,{attributes:true,attributeFilter:['class','data-arc-layout']});
- new MutationObserver(place).observe(node('main'),{childList:true});
- addEventListener('resize',place);
+ function move(el,parent,before=null){
+   if(!parent||!el||el===before)return false;
+   if(el.parentNode===parent&&el.nextSibling===before)return false;
+   const focused=document.activeElement===el;
+   parent.insertBefore(el,before);if(focused&&visible(el))el.focus({preventScroll:true});
+   return true;
+ }
+ function moveMany(nodes,parent,before=null){
+   let changed=false;
+   for(let i=nodes.length-1;i>=0;i--){changed=move(nodes[i],parent,before)||changed;before=nodes[i]}
+   return changed;
+ }
+ function restore(el){
+   const anchor=anchors.get(el);
+   return anchor&&el.previousSibling!==anchor?move(el,anchor.parentNode,anchor.nextSibling):false;
+ }
+ function updateTabCount(){
+   const count=String(roomTabs().length),span=tabSearch.querySelector('.gtTabsCount');
+   if(span.textContent!==count)span.textContent=count;
+ }
+ // Only remove a sidebar duplicate when the same action is truly visible in
+ // the toolbar. Narrow, incognito and editing layouts can use the fallback.
+ function deduplicate(){
+   const rail=node('arcRail');if(!rail)return;
+   for(const [id,act] of [['addonButton','addons'],['translateButton','translateNow'],['transfers','recentFiles'],['overview','overview']]){
+     const duplicate=rail.querySelector('[data-act='+act+']'),shown=visible(node(id));
+     if(duplicate&&duplicate.hidden!==shown)duplicate.hidden=shown;
+   }
+ }
+ function place(){
+   const body=document.body,classes=body.classList,rail=node('arcRail'),title=node('arcArcticTitle');
+   const top=classes.contains('arcTopChrome')&&toolbar.parentElement===strip;
+   const vertical=classes.contains('vertical'),side=classes.contains('arcSideChrome')&&vertical;
+   const style=body.dataset.arcLayout,wideClassic=!vertical&&!classes.contains('focused')&&visible(toolbar)&&node('left').clientWidth>=1000;
+   // Reserve the entire classic upper row for tabs and standard window/search controls.
+   classes.toggle('titlebarClassicWide',wideClassic);
+   let changed=false;
+   if(wideClassic){
+     const menu=toolbar.querySelector('[data-act=menu]');
+     changed=moveMany(management,toolbar,menu)||changed;
+   }else for(const el of management)changed=restore(el)||changed;
+   if(top&&style==='arc'&&visible(node('rail'))){
+     const head=node('rail').querySelector('.railHead');
+     changed=move(tabSearch,head,head.querySelector('[data-act=new]'))||changed;
+   }else if(side&&title){
+     // The first three children are the live workspace/count/page labels.
+     changed=move(tabSearch,title,player.parentElement===title?player:null)||changed;
+   }else changed=restore(tabSearch)||changed;
+   if(side&&title){
+     changed=move(player,title)||changed;
+     changed=move(shelfButton,strip,node('win'))||changed;
+   }else if(top){
+     changed=move(player,toolbar,node('arcDragLeft')||node('address'))||changed;
+     changed=move(shelfButton,toolbar,afterAddress)||changed;
+   }else if(visible(toolbar)&&(node('left').clientWidth>=650||!visible(rail)&&node('address').offsetWidth+
+       [player,shelfButton].filter(el=>el.parentElement===toolbar).reduce((sum,el)=>sum+el.offsetWidth+3,0)>=132)){
+     changed=moveMany([player,shelfButton],toolbar,afterAddress)||changed;
+   }else if(visible(rail)){
+     changed=moveMany([player,shelfButton],rail,rail.querySelector(':scope > .arcRailBottom'))||changed;
+   }else{
+     changed=moveMany([player,shelfButton],strip,node('win'))||changed;
+   }
+   updateTabCount();deduplicate();
+   if(changed){
+     window.glassArc?.queueTitle();
+     if(!vertical&&typeof fitStrip==='function')fitStrip();
+     if(modal==='topShelf'||modal==='miniMusic'||modal==='tablist')anchorFlyout();
+   }
+ }
+ let placeFrame=0;
+ function queuePlace(){if(!placeFrame)placeFrame=requestAnimationFrame(()=>{placeFrame=0;place()})}
+ new MutationObserver(queuePlace).observe(document.body,{attributes:true,attributeFilter:['class','data-arc-layout']});
+ new MutationObserver(queuePlace).observe(node('main'),{childList:true});
+ new MutationObserver(queuePlace).observe(toolbar,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+ new MutationObserver(updateTabCount).observe(node('tabCount'),{childList:true,characterData:true,subtree:true});
+ const placementSize=new ResizeObserver(queuePlace);
+ for(const el of [strip,node('left'),toolbar,node('rail'),node('arcRail'),node('addonButton'),node('translateButton'),node('transfers'),node('overview'),player])if(el)placementSize.observe(el);
+ addEventListener('resize',queuePlace);
  place();
  function closeShelf(){if(modal==='topShelf')dismiss()}
  function openShelf(){
@@ -50,7 +133,8 @@
 window.topbar = {
   setPage(title) { $('page').textContent = title; },
   setLoading(p) { $('load').style.width = p >= 1 ? '0' : p * 260 + 'px'; },
-  setPlayer(title, playing) { player.title = title; $('title').textContent = title; $('play').textContent = playing ? '❚❚' : '▶'; }
+  setPlayer(title, playing) { player.title = title; player.setAttribute('aria-label','Плеер · '+title); player.classList.toggle('playing',!!playing); window.glassArc?.queueTitle(); $('title').textContent = title; $('play').textContent = playing ? '❚❚' : '▶'; },
+  place
 };
 
 function positionPlayer(){
@@ -153,6 +237,7 @@ function copyItem(it){navigator.clipboard.writeText(it.value).then(()=>toast('С
 function removeItem(it){const next=readShelf().filter(v=>!sameItem(v,it));return commit(next)}
 function render(){
   $('count').textContent=items.length;
+  $('count').hidden=items.length===0;
   panel.replaceChildren();
   const hint=document.createElement('small');hint.className='shelfHint';
   hint.textContent=incognito?'Полка инкогнито: только до закрытия окна':'Перетащите сюда вкладку, ссылку, выделенный текст или изображение';
@@ -254,7 +339,11 @@ top.dropTab=addTab;
  };
  top.sync=()=>{
     const t=active();
-    if(top.lastId!==activeTabId){top.lastId=activeTabId;host("miniCurrent",{tabId:activeTabId||0});if(modal==='topShelf')render()}
+    const automatic=!!t&&!t.home&&!t.config&&web(t.uri||'')&&pref.pc?.pipSuggest!==false&&!pref.pc?.pipBlocked?.includes(domain(t.uri));
+    const miniState=JSON.stringify([activeTabId||0,t?.uri||'',automatic]);
+    if(top.miniState!==miniState){top.miniState=miniState;host("miniCurrent",{tabId:activeTabId||0,automatic})}
+    if(top.lastId!==activeTabId){top.lastId=activeTabId;if(modal==='topShelf')render()}
+    updateTabCount();
     top.setPage(t?.home?'Поиск по вкладкам':t?.title||t?.uri||'Поиск по вкладкам');
     top.setLoading(t?.isLoading?0.55:1);
  };

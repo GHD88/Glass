@@ -65,6 +65,15 @@ sealed partial class Glass {
        await Eval("host('bumperOfflineMode',{offline:false});host('bumperGeminiAllow',{allowed:true});host('bumperGeminiModels',{request:-3600002})");await WaitGeminiResult(-3600002);
        Check("List request fixed host and dedicated auth header",stub.Uri==GeminiRoot+"models?pageSize=100"&&stub.Method=="GET"&&stub.Key=="fixture-only-key");
        await AssertUI("Only generation models and deduped resource names","qaGemini.some(x=>x.request===-3600002&&x.models.length===1&&x.models[0]==='gemini-fixture')");
+       await Eval("host('bumperGeminiSelectModel',{model:'gemini-fixture'})");
+       await WaitBackground("qaGeminiState.some(x=>x.model==='gemini-fixture'&&x.consent===true)");
+       Check("Remembered consent and model share the DPAPI-bound credential record",File.Exists(GeminiAccessPath)&&GeminiReadAccess(GeminiReadKey()).Consent&&GeminiReadAccess(GeminiReadKey()).Model=="gemini-fixture"&&!Encoding.UTF8.GetString(File.ReadAllBytes(GeminiAccessPath)).Contains("gemini-fixture"));
+       GeminiClearSession();
+       // Reset all in-memory Gemini state: same persisted key and access record
+       // used after a normal startup or installation update.
+       Check("Native reinitialization restores the remembered permission and model",GeminiRefreshAccess()&&geminiAllow&&GeminiReadAccess(GeminiReadKey()).Model=="gemini-fixture");
+       Check("Different credential cannot inherit permission",!GeminiReadAccess("fixture-different-key").Consent);
+       GeminiState();
        stub.Mode="chat";
        await Eval("host('bumperGeminiChat',{request:-3600003,model:'gemini-fixture',prompt:'SYNTHETIC_REVIEWED_TEXT'})");await WaitGeminiResult(-3600003);
        Check("Chat request fixed endpoint, no key in URL/body",stub.Uri==GeminiRoot+"models/gemini-fixture:generateContent"&&stub.Method=="POST"&&stub.Key=="fixture-only-key"&&stub.Body.Contains("SYNTHETIC_REVIEWED_TEXT")&&!stub.Body.Contains("fixture-only-key"));
@@ -96,6 +105,11 @@ sealed partial class Glass {
        await Eval("host('bumperGeminiAllow',{allowed:true});host('bumperGeminiChat',{request:-3600010,model:'gemini-fixture',prompt:'never sent'})");await WaitGeminiResult(-3600010);
        Check("Offline cannot enable cloud or send HTTP",stub.Calls==calls&&!geminiAllow);
        bool videoDenied=false;try{await GeminiVideoModels(CancellationToken.None);}catch(InvalidOperationException){videoDenied=true;}Check("Offline blocks video network helper",videoDenied&&stub.Calls==calls);
+       await Eval("host('bumperOfflineMode',{offline:false})");await WaitBackground("qaGeminiState.at(-1).allowed===true&&qaGeminiState.at(-1).model==='gemini-fixture'");
+       Check("Offline switch retains remembered consent and model without allowing network offline",GeminiRefreshAccess()&&geminiAllow);
+       await Eval("host('bumperGeminiAllow',{allowed:false})");await WaitBackground("qaGeminiState.at(-1).consent===false");
+       GeminiClearSession();Check("Revocation persists across native reinitialization",!GeminiRefreshAccess()&&!geminiAllow);
+       GeminiStoreKey("fixture-replacement-key",true);Check("Replacing key never inherits previous permission",!GeminiRefreshAccess()&&!geminiAllow);
        GeminiRemoveKey();Check("Remove clears key storage and native memory",!File.Exists(GeminiKeyPath)&&!GeminiConfigured());
        GeminiStoreKey("fixture-session-only",false);Check("Session-only key never written",!File.Exists(GeminiKeyPath)&&GeminiConfigured());GeminiClearSession();
        Check("Closing session forgets ephemeral key",!GeminiConfigured());

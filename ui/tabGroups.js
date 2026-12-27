@@ -35,7 +35,7 @@ function groupHeader(g,members){
     let chip=groupChips.get(g);
     if(!chip){
         chip=document.createElement('button');chip.type='button';chip.className='groupChip';
-        chip.innerHTML='<span class="groupTitleText"></span><b class="groupCount"></b>'+ico('chevron-down');
+        chip.innerHTML='<span class="groupTitleText" hidden></span><b class="groupCount" aria-hidden="true"></b>';
         chip.onclick=e=>{
             // Folding is presentation only: preserve the visible active page even
             // when it is a member of this group (including a group of one).

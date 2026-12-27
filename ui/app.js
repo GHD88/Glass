@@ -242,6 +242,7 @@ function drawHome(){
     if(isDesktop)renderWidgets();
     $('space').innerHTML=`<i></i><span>${h(space().title)}</span>${ico('chevron-down')}`;
     $('quick').innerHTML=space().quick.map((l,i)=>`<div class="quick quickSlot"><button class="quickLaunch" title="${h(l.title)} · правая кнопка для изменения" data-act="quick" data-arg="${i}"><span class="tile glass">${site(l)}</span><span>${h(l.title)}</span></button>${button('removeQuick','x','Удалить с главной: '+l.title,i,'quickRemove glass')}</div>`).join('')+`<button data-act="addLink" class="quick"><span class="tile glass">${ico('plus')}</span><span>Добавить</span></button>`;
+    if(isDesktop)window.glassArc?.renderPins();
     $('cards').innerHTML=space().groups.slice(0,3).map((g,i)=>`<article class="card glass">
     <button data-act="group" data-arg="${i}" class="cardHead">${ico(g.icon)}<b>${h(g.title)}</b><small>${g.links.length}</small>${ico('chevron-right')}</button>
     <div class="previews">${g.links.slice(0,g.links.length>4?3:4).map((l,j)=>`<button class="preview" aria-label="${h(l.title)}" title="${h(l.title)}" data-act="preview" data-arg="${i}-${j}">${site(l)}</button>`).join('')}${g.links.length>4?`<button data-act="group" data-arg="${i}" class="more" aria-label="Ещё ${g.links.length-3} сайта">+${g.links.length-3}</button>`:''}${!g.links.length?row('addTo','plus','Добавить',i):''}</div></article>`).join('')+(space().groups.length?'':row('addGroup','plus','Добавить группу'));
@@ -345,7 +346,7 @@ function dismiss(){
     if(themeEdit&&!$('config')?.contains($('wallfile'))){themeEdit=null;apply(pref.theme)}
     $('overlay').classList.remove('floating');
     $('overlay').hidden=true;
-    $('dialog').innerHTML='';modal='';position();
+    $('dialog').innerHTML='';modal='';if(isDesktop)contextPoint=null;position();
 }
 function dialog(type,title,icon,body,back='dismiss'){
     if(modal==='recentFiles'&&type!=='recentFiles')closeDownloadMenu(false,false);
@@ -355,7 +356,7 @@ function dialog(type,title,icon,body,back='dismiss'){
     if(typeof cancelGlassIdentity==='function')cancelGlassIdentity();
     closeBranch();
     if(isDesktop&&embedded(type,title,body))return;
-    hidePeek();modal=type;
+    hidePeek();if(isDesktop&&!['tabOptions','markMenu','quickContext'].includes(type))contextPoint=null;modal=type;
     $('overlay').hidden=false;
     $('dialog').className='glass '+type;
     $('dialog').innerHTML=`<div class="dialogHead">${back!=='dismiss'?button(back,'chevron-left','Назад'):ico(icon)}<strong id="modalName" title="${h(title)}">${h(title)}</strong>${button('dismiss','x','Закрыть')}</div><div class="content">${body}</div>`;
@@ -606,6 +607,7 @@ function setup(){
         const b=e.target.closest('[data-act]');
         if(b)act(b.dataset.act,b.dataset.arg);
         if(isDesktop&&downloadMenu&&!e.target.closest('.downloadMore,.downloadActions,.transferCard.downloadMenuOpen'))closeDownloadMenu(false);
+        if(isDesktop&&!e.target.closest('.entryMore,.entryActions'))closeEntryMenu(false);
     });
     document.addEventListener('dblclick',e=>{
         if(e.button!==0||e.target.closest('button'))return;
@@ -661,14 +663,14 @@ function setup(){
                 if(trigger){e.preventDefault();if(trigger.getAttribute('aria-expanded')!=='true')act('entryMenu',trigger.dataset.arg);return;}
             }
             const t=e.target.closest('#dialog [data-act=switch]');
-            if(t&&modal==='tablist'){e.preventDefault();tabOptions(+t.dataset.arg);return}
+            if(t&&modal==='tablist'){e.preventDefault();tabOptions(+t.dataset.arg,e,t);return}
         }
         const b=e.target.closest('[data-act=quick]');
         if(b){
             e.preventDefault();const list=space().quick,i=Number(b.dataset.arg),link=list[i];
             if(!link||!web(link.uri))return;
             if(!isDesktop){items=list;edit('site',i);return}
-            anchor=b;
+            anchor=b;contextAt(e,b);
             const options=[['open','external-link','Открыть в новой вкладке'],['background','panels-top-left','Открыть в фоновой вкладке'],['copy','link-2','Копировать адрес'],['edit','pencil','Изменить'],['remove','trash-2','Убрать с главной']];
             dialog('quickContext',link.title||domain(link.uri),'globe',options.map(([key,icon,label])=>'<button class="row" data-quick-choice="'+key+'">'+ico(icon)+'<span>'+label+'</span></button>').join(''));
             $('dialog').querySelectorAll('[data-quick-choice]').forEach(button=>button.onclick=()=>{

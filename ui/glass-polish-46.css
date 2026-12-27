@@ -4,7 +4,9 @@
 .pc04 #railTabs .groupChip{border-radius:999px;padding-inline:10px;font-size:12px;min-width:0;background:color-mix(in srgb,var(--gc) 18%,var(--surface));border-color:color-mix(in srgb,var(--gc) 55%,var(--keyline))}
 .pc04[data-arc-layout=compact] #railTabs .groupChip{padding-inline:4px}
 /* Consolidate duplicate controls only where the service rail remains visible; keep pinned extensions and Store install. */
-.pc04.vertical.arcServicesOn:not(.arcToolEditing) #bar :is(#addonButton,#translateButton,#transfers){display:none}
+@media(min-width:821px){
+ .pc04.vertical.arcServicesOn:not(.arcToolEditing,.arcTopChrome,.arcSideChrome) #bar :is(#addonButton,#translateButton,#transfers){display:none}
+}
 .pc04.arcSideChrome #rail #bar{grid-template-columns:repeat(4,minmax(0,1fr))}
 .pc04.arcSideChrome #rail #bar #address{order:-1}
 .pc04.arcSideChrome #rail #bar #aiTool{order:2}

@@ -26,9 +26,9 @@ sealed partial class Glass {
         await Eval("dismiss();window.arcErrors=[];addEventListener('error',e=>arcErrors.push(e.message));act('home');");
         await Task.Delay(500);
         await AssertUI("Classic default", "document.body.dataset.arcLayout==='classic'&&!document.body.classList.contains('vertical')&&$('arcRail').offsetWidth===0");
-        await AssertUI("Classic media and shelf beside window controls, home footer visible","(()=>{const m=$('main').getBoundingClientRect(),f=document.querySelector('#home footer').getBoundingClientRect();return !$('glassTop').offsetHeight&&m.bottom<=innerHeight+1&&f.bottom<=innerHeight+1&&$('win').parentElement===$('strip')&&$('gtplayer').parentElement===$('strip')&&$('gtshelfBtn').offsetWidth>0&&$('win').getBoundingClientRect().left-$('gtshelfBtn').getBoundingClientRect().right<=12})()");
+        await AssertUI("Classic media, shelf and non-tab controls in address row; no extra chrome","(()=>{const m=$('main').getBoundingClientRect(),f=document.querySelector('#home footer').getBoundingClientRect();return !$('glassTop').offsetHeight&&m.bottom<=innerHeight+1&&f.bottom<=innerHeight+1&&$('win').parentElement===$('strip')&&$('gtplayer').parentElement===$('bar')&&$('gtshelfBtn').parentElement===$('bar')&&$('gtshelfBtn').offsetWidth>0&&['privateNew','shield','overview','orientation'].every(id=>$(id).parentElement===$('bar'))&&$('gtTabSearch').parentElement===$('strip')&&$('bar').getBoundingClientRect().top>=$('strip').getBoundingClientRect().bottom-1})()");
         await Eval("$('gtplayer').click()");
-        await AssertUI("Mini player shows controls and stays in viewport","modal==='miniMusic'&&!!$('miniTrack')&&!!$('miniToggle')&&(()=>{const a=$('dialog').getBoundingClientRect();return a.left>=0&&a.top>=0&&a.right<=innerWidth+1&&a.bottom<=innerHeight+1})()");
+        await AssertUI("Mini player shows controls and stays in viewport","modal==='miniMusic'&&!!$('miniTrack')&&!!$('miniToggle')&&(()=>{const a=$('dialog').getBoundingClientRect(),b=$('gtplayer').getBoundingClientRect();return a.left>=0&&a.top>=b.bottom&&a.right<=innerWidth+1&&a.bottom<=innerHeight+1})()");
         await AssertUI("Mini player artwork and all controls fit without scrolling","(()=>{const a=$('dialog'),c=a.querySelector('.content'),r=a.getBoundingClientRect();return a.scrollHeight<=a.clientHeight+1&&c.scrollHeight<=c.clientHeight+1&&document.querySelector('.miniArt').offsetWidth<=60&&[...a.querySelectorAll('[data-mini]')].every(b=>{const s=b.getBoundingClientRect();return s.height>0&&s.bottom<=r.bottom+1&&s.right<=r.right+1})})()");
         Size=new Size(480,430);await Task.Delay(350);
         await AssertUI("Mini player fits minimum Windows window","(()=>{const a=$('dialog'),r=a.getBoundingClientRect(),c=a.querySelector('.content');return r.top>=0&&r.left>=0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1&&a.scrollHeight<=a.clientHeight+1&&c.scrollHeight<=c.clientHeight+1&&[...a.querySelectorAll('[data-mini]')].every(b=>b.getBoundingClientRect().bottom<=r.bottom+1)})()");
@@ -73,7 +73,7 @@ sealed partial class Glass {
         await Eval("dismiss()");
 
         await Eval("window.classicStart=activeTabId;window.classicExtra=[];for(let i=0;i<20;i++)classicExtra.push(createNewTab(i===19));window.classicVisible=$$('#tabs .tab:not(.overflowed)').length");
-        await AssertUI("Classic fills available tab strip before style switch", "$$('#tabs .tab:not(.overflowed)').length>5");
+        await AssertUI("Classic fills available tab strip before style switch", "$$('#tabs .tab:not(.overflowed)').length>5&&$('tabs').getBoundingClientRect().width>=innerWidth*.7&&$('gtplayer').parentElement===$('bar')&&$('gtshelfBtn').parentElement===$('bar')");
         await Eval("$('orientation').click()");
         await AssertUI("Quick style button opens four scheme choices","modal==='arcStylePicker'&&$$('[data-act=arcQuickMode]').length===4&&document.querySelector('[data-act=arcQuickMode][data-arg=classic]').getAttribute('aria-pressed')==='true'");
         await Snapshot("QuickStylePicker",ui.CoreWebView2);
@@ -96,23 +96,23 @@ sealed partial class Glass {
         await Eval("dismiss()");
         await Task.Delay(500);
         await AssertUI("Arc with sidebar", "document.body.dataset.arcLayout==='arc'&&document.body.classList.contains('vertical')&&$('arcRail').offsetWidth===48&&$('rail').offsetWidth>210");
-        await AssertUI("Side panel media and shelf visible","(()=>{const a=$('arcRail').getBoundingClientRect(),p=$('gtplayer').getBoundingClientRect(),s=$('gtshelfBtn').getBoundingClientRect();return $('gtplayer').parentElement===$('arcRail')&&$('gtshelfBtn').parentElement===$('arcRail')&&p.width>0&&s.width>0&&p.left>=a.left&&p.right<=a.right&&s.left>=a.left&&s.right<=a.right&&s.bottom<=a.bottom&&!!$('gtshelfBtn').querySelector('svg')})()");
+        await AssertUI("Space media and shelf are real controls in the single top row","(()=>{const a=$('address').getBoundingClientRect(),p=$('gtplayer').getBoundingClientRect(),s=$('gtshelfBtn').getBoundingClientRect(),t=$('strip').getBoundingClientRect();return $('gtplayer').parentElement===$('bar')&&$('gtshelfBtn').parentElement===$('bar')&&p.width>0&&s.width>0&&p.right<=a.left&&s.left>=a.right&&s.bottom<=t.bottom+1&&$('gtTabSearch').closest('.railHead')&&!!$('gtshelfBtn').querySelector('svg')})()");
         await AssertUI("Theme wallpaper visible layer", "getComputedStyle($('arcWallpaper')).display==='block'&&getComputedStyle($('arcWallpaper')).backgroundImage.includes('Violet.webp')&&$('arcWallpaper').getBoundingClientRect().width>600");
         await AssertUI("Unified chrome material", "getComputedStyle($('strip')).backgroundImage===getComputedStyle($('main')).backgroundImage&&getComputedStyle($('arcRail')).backgroundColor==='rgba(0, 0, 0, 0)'");
 
         await AssertUI("Main content inside window", "(()=>{const l=$('left').getBoundingClientRect(),r=$('rail').getBoundingClientRect();return l.left>=r.right-1&&l.right<=innerWidth&&l.height>200&&l.width>650})()");
         await Task.Delay(350);
         Log("Space title geometry: "+await Eval("JSON.stringify((()=>{const a=$('address').getBoundingClientRect(),l=$('arcDragLeft').getBoundingClientRect(),r=$('drag').getBoundingClientRect();return {width:innerWidth,address:[a.left,a.right],leftGrip:l.width,rightGrip:r.width}})())"));
-        await AssertUI("Space wide address and both drag grips","(()=>{const a=$('address').getBoundingClientRect(),l=$('arcDragLeft').getBoundingClientRect(),r=$('drag').getBoundingClientRect();return a.width>=innerWidth*.4&&Math.abs(a.left-$('left').getBoundingClientRect().left)<2&&l.width>=32&&Math.abs(l.width-r.width)<1&&l.height>=32&&r.height>=32})()");
+        await AssertUI("Space wide address and both drag grips","(()=>{const a=$('address').getBoundingClientRect(),l=$('arcDragLeft').getBoundingClientRect(),r=$('drag').getBoundingClientRect();return a.width>=innerWidth*.30&&l.right<=a.left+1&&l.width>=15&&Math.abs(l.width-r.width)<1&&l.height>=30&&r.height>=30})()");
         await Eval("window.qaDragCalls=[];window.savedHost=host;host=(m,a)=>{if(m==='drag'||m==='maximize')qaDragCalls.push(m)};for(const e of [$('arcDragLeft'),$('drag'),$('strip')])e.dispatchEvent(new MouseEvent('mousedown',{button:0,detail:1,bubbles:true}));$('arcDragLeft').dispatchEvent(new MouseEvent('mousedown',{button:0,detail:2,bubbles:true}));$('url').dispatchEvent(new MouseEvent('mousedown',{button:0,detail:1,bubbles:true}));host=savedHost;");
         await AssertUI("Both title grips and strip drag; double click maximizes; address remains editable","qaDragCalls.join(',')==='drag,drag,drag,maximize'");
         await Snapshot("ArcHome",ui.CoreWebView2);
-        await AssertUI("Space account remains on right; duplicate tools move to visible rail","$('profileButton').offsetWidth>0&&$('profileButton').getBoundingClientRect().left>=$('address').getBoundingClientRect().right&&!$('addonButton').offsetWidth&&document.querySelector('#arcRail [data-act=addons]').offsetWidth>0&&document.querySelector('#arcRail [data-act=recentFiles]').offsetWidth>0");
+        await AssertUI("Space toolbar is the primary location; duplicate service-rail buttons are hidden","$('profileButton').offsetWidth>0&&$('profileButton').getBoundingClientRect().left>=$('address').getBoundingClientRect().right&&$('addonButton').offsetWidth>0&&$('transfers').offsetWidth>0&&$('translateButton').offsetWidth>0&&$('overview').offsetWidth>0&&['addons','recentFiles','translateNow','overview'].every(act=>!document.querySelector('#arcRail [data-act='+act+']').offsetWidth)");
         await AssertUI("AI profile menu order","$('aiTool').getBoundingClientRect().right<=$('profileButton').getBoundingClientRect().left+1&&$('profileButton').getBoundingClientRect().right<=document.querySelector('#bar [data-act=menu]').getBoundingClientRect().left+1");
-        await Eval("document.querySelector('#arcRail [data-act=addons]').click()");
-        await AssertUI("Extensions accessible from side rail","modal==='addons'&&$('dialog').getBoundingClientRect().left>=0&&$('dialog').getBoundingClientRect().right<=innerWidth+1");
-        await Eval("dismiss();document.querySelector('#arcRail [data-act=recentFiles]').click()");
-        await AssertUI("Recent downloads and full history reachable from rail","modal==='recentFiles'&&!!$('dialog').querySelector('[data-act=downloads]')");
+        await Eval("$('addonButton').click()");
+        await AssertUI("Extensions accessible from top toolbar","modal==='addons'&&$('dialog').getBoundingClientRect().left>=0&&$('dialog').getBoundingClientRect().right<=innerWidth+1");
+        await Eval("dismiss();$('transfers').click()");
+        await AssertUI("Recent downloads and full history reachable from top toolbar","modal==='recentFiles'&&!!$('dialog').querySelector('[data-act=downloads]')");
         await Eval("dismiss()");
         await Eval("act('gMenu');document.querySelector('[data-category=\"5\"]').click();document.querySelector('#actions [data-act=gProfile]').click()");
         await AssertUI("G menu opens profile settings","!!$('profileSettingsBack')");
@@ -120,17 +120,27 @@ sealed partial class Glass {
         await AssertUI("Profile remains accessible and anchored to profile","modal==='profileMenu'&&!!$('glassProfileSettings')&&modalPanelSide()===elementPanelSide($('profileButton'))&&$('dialog').getBoundingClientRect().left>=0&&$('dialog').getBoundingClientRect().right<=innerWidth+1");
         await Eval("dismiss()");
         await Eval("act('arcCustomize')");
-        await AssertUI("Layout choices and real service pins", "modal==='arcLayoutEditor'&&$$('.arcLayoutChoice').length===4&&$$('[data-arc-pin]').length===8");
+        await AssertUI("Layout choices and shared shortcut controls", "modal==='arcLayoutEditor'&&$$('.arcLayoutChoice').length===4&&!!$('dialog').querySelector('[data-act=quickList]')&&!$$('[data-arc-pin]').length");
         await Snapshot("ArcEditor",ui.CoreWebView2);
         await Eval("act('arcMode','arctic');dismiss()");await Task.Delay(250);
         await AssertUI("ArcticFox-style toolbar in sidebar","document.body.classList.contains('arcSideChrome')&&$('bar').parentElement===$('rail')");
+        await AssertUI("Arctic media/search remain in live title; shelf is in top controls","$('gtplayer').parentElement===$('arcArcticTitle')&&$('gtTabSearch').parentElement===$('arcArcticTitle')&&$('gtshelfBtn').parentElement===$('strip')&&getComputedStyle($('arcArcticTitle')).backgroundImage==='none'&&getComputedStyle($('arcArcticTitle')).borderTopWidth==='0px'");
         await Snapshot("ArcticHome",ui.CoreWebView2);
         await AssertUI("Arctic account button remains visible", "$('profileButton').getBoundingClientRect().width>0");
         await Eval("act('arcMode','arc');dismiss();act('arcCustomize')");await Task.Delay(200);
         await AssertUI("ArcWTF-style single top chrome","document.body.classList.contains('arcTopChrome')&&$('bar').parentElement===$('strip')");
 
-        await Eval("document.querySelector('[data-arc-pin=github]').click()");
-        await AssertUI("Service pin persists", "!!$('arcRail').querySelector('[data-arg=github]')&&JSON.parse(localStorage.getItem('glass.v1')).pc.arcServices.includes('github')");
+        await Eval("window.qaOldQuick=space().quick;space().quick=[];drawHome()");
+        await AssertUI("Empty space has no predefined rail pins", "!$('arcServicePins').querySelector('[data-act=quick]')&&!!$('arcServicePins').querySelector('[data-act=addLink]')");
+        await Eval("space().quick.push({title:'Документы QA',uri:'https://example.test/docs'},{title:'GitHub QA',uri:'https://github.com/glass-test'});drawHome()");
+        await AssertUI("Rail mirrors all pinned home links in order", "$$('#arcServicePins [data-act=quick]').map(b=>b.getAttribute('aria-label')).join('|')==='Документы QA|GitHub QA'&&$$('#quick [data-act=quick]').length===2");
+        await Eval("space().quick[0]={title:'Новая ссылка QA',uri:'https://example.test/other'};drawHome()");
+        await AssertUI("Edited home link immediately reflected on rail", "$('arcServicePins').querySelector('[data-act=quick]').getAttribute('aria-label')==='Новая ссылка QA'");
+        await Eval("dismiss();$('arcServicePins').querySelector('[data-act=quick]').dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true}))");
+        await AssertUI("Rail link uses the shared quick context", "modal==='quickContext'&&$$('[data-quick-choice]').length===5&&document.activeElement?.dataset.quickChoice==='open'");
+        await Eval("document.querySelector('[data-quick-choice=remove]').click()");
+        await AssertUI("Removing a rail link removes the shared home link", "space().quick.length===1&&space().quick[0].title==='GitHub QA'&&$$('#arcServicePins [data-act=quick]').length===1&&$$('#quick [data-act=quick]').length===1");
+        await Eval("space().quick=qaOldQuick;drawHome();act('arcCustomize')");
         await Eval("$('arcServicesToggle').click();");
         await Task.Delay(100);
         await AssertUI("Can hide service sidebar", "$('arcRail').offsetWidth===0&&!pref.pc.arcServiceRail");
@@ -138,6 +148,7 @@ sealed partial class Glass {
         await Task.Delay(450);
         for(int i=0;i<20&&await Eval("$('rail').offsetWidth===62&&$('arcRail').offsetWidth===48")!="true";i++)await Task.Delay(60);
         await AssertUI("Compact mode", "document.body.dataset.arcLayout==='compact'&&$('rail').offsetWidth===62&&$('arcRail').offsetWidth===48");
+        await AssertUI("Compact real top media, shelf and search count","$('gtplayer').parentElement===$('bar')&&$('gtshelfBtn').parentElement===$('bar')&&$('gtTabSearch').parentElement===$('strip')&&Number($('gtTabSearch').querySelector('.gtTabsCount').textContent)===roomTabs().length&&$$('#gtplayer,#gtshelfBtn,#gtTabSearch').length===3");
         await Snapshot("ArcCompact",ui.CoreWebView2);
         await Eval("act('arcMode','classic');dismiss();");
         await Task.Delay(200);
@@ -154,8 +165,8 @@ sealed partial class Glass {
         await AssertUI("Drag mode disabled on completion", "!$('addonButton').draggable&&$('arcEditFinish').hidden");
         await Eval("act('arcResetTools');dismiss();");
         await AssertUI("Reset toolbar", "toolOrder().join(',')===Object.keys(toolsOnBar).join(',')");
-        await Eval("window.qaOpen=[];window.savedCreate=createNewTab;createNewTab=(...args)=>{qaOpen.push(args);return 123};document.querySelector('#arcRail [data-arg=youtube]').click();document.querySelector('#arcRail [data-arg=telegram]').dispatchEvent(new MouseEvent('auxclick',{button:1,bubbles:true,cancelable:true}));createNewTab=savedCreate;");
-        await AssertUI("Service normal and wheel clicks correctly routed", "qaOpen.length===2&&qaOpen[0][0]===true&&qaOpen[0][1]==='https://www.youtube.com/'&&qaOpen[1][0]===false&&qaOpen[1][1]==='https://web.telegram.org/'");
+        await Eval("space().quick=[{title:'Synthetic one',uri:'https://sample.invalid/one'},{title:'Synthetic two',uri:'https://sample.invalid/two'}];drawHome();window.qaOpen=[];window.qaNav=[];window.savedCreate=createNewTab;window.savedNavigate=navigate;createNewTab=(...args)=>{qaOpen.push(args);return 123};navigate=(...args)=>qaNav.push(args);document.querySelectorAll('#arcServicePins [data-act=quick]')[0].click();document.querySelectorAll('#arcServicePins [data-act=quick]')[1].dispatchEvent(new MouseEvent('auxclick',{button:1,bubbles:true,cancelable:true}));navigate=savedNavigate;createNewTab=savedCreate;");
+        await AssertUI("Shared rail normal and wheel clicks match home behavior","qaNav.length===1&&qaNav[0][0]==='https://sample.invalid/one'&&qaOpen.length===1&&qaOpen[0][0]===false&&qaOpen[0][1]==='https://sample.invalid/two'");
         File.WriteAllText(Path.Combine(DeviceRoot,"arc-layout-fixture.html"),"<!doctype html><title>Local sample</title><body style='background:#efebfe;color:#282044;padding:32px'><h1>GLASS · local page</h1><p>Arc layout native page geometry.</p></body>");
         await Eval("window.arcLocal=createNewTab(true,'https://sample.invalid/arc-layout-fixture.html')");
         int id=Int32.Parse(await Eval("arcLocal"));
@@ -165,7 +176,7 @@ sealed partial class Glass {
         Check("Native site fits to right of service and tab rails",tab.view.Visible&&tab.view.Bounds.Left>280&&tab.view.CoreWebView2.DocumentTitle=="Local sample");
         await WindowPreview("ArcSite");
         await Eval("glassArc.chooseStyle('arctic')");await Task.Delay(350);
-        await AssertUI("Arctic title strip displays current workspace, tab count and page", "(()=>{const t=$('arcArcticTitle'),d=$('drag').getBoundingClientRect(),r=t.getBoundingClientRect();return t.offsetWidth>50&&r.left>=d.left&&r.right<=d.right&&t.children[0].textContent===space().title&&Number(t.children[1].textContent)===roomTabs().length&&t.children[2].textContent==='Local sample'&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2).id==='drag'})()");
+        await AssertUI("Arctic title strip displays current workspace, tab count and page", "(()=>{const t=$('arcArcticTitle'),d=$('drag').getBoundingClientRect(),r=t.getBoundingClientRect();return t.offsetWidth>50&&r.left>=d.left&&r.right<=d.right&&t.children[0].textContent===space().title&&Number(t.children[1].textContent)===roomTabs().length&&t.children[2].textContent==='Local sample'&&document.elementFromPoint(t.children[0].getBoundingClientRect().x+2,r.y+r.height/2).id==='drag'&&(()=>{const p=$('gtplayer').getBoundingClientRect();return p.left>=d.left&&p.right<r.left&&document.elementFromPoint(p.x+p.width/2,p.y+p.height/2).closest('#gtplayer')=== $('gtplayer')})()})()");
         await WindowPreview("ArcticTitleSite");
         var railView=tab.view;
         await Eval("window.qaRailSamples=[];window.qaRailSampleUntil=performance.now()+500;window.qaSampleRail=()=>{qaRailSamples.push({w:$('rail').getBoundingClientRect().width,page:$('page').getBoundingClientRect().x,native:JSON.parse(lastRects||'[[]]')[0].find(r=>r.id===arcLocal)?.x||0});if(performance.now()<qaRailSampleUntil)requestAnimationFrame(qaSampleRail)};qaSampleRail();document.querySelector('#rail [data-act=arcCompact]').click()");
@@ -205,7 +216,7 @@ sealed partial class Glass {
         foreach(var size in new[]{new[]{1366,768},new[]{1024,680},new[]{800,620},new[]{520,360},new[]{360,280}}){
             await ui.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",json.Serialize(new{width=size[0],height=size[1],deviceScaleFactor=1,mobile=false}));
             await Task.Delay(350);
-            await AssertUI("Content frame fits "+size[0],"(()=>{const l=$('left').getBoundingClientRect(),b=$('bar').getBoundingClientRect();return l.left>=0&&l.right<=innerWidth+1&&l.width>200&&b.right<=innerWidth+1&& (innerWidth<=820?$('arcRail').offsetWidth===0:true)})()");
+            await AssertUI("Content frame fits "+size[0],"(()=>{const l=$('left').getBoundingClientRect(),b=$('bar').getBoundingClientRect();return l.left>=0&&l.right<=innerWidth+1&&l.width>200&&b.right<=innerWidth+1&&$('gtplayer').offsetWidth>0&&$('gtshelfBtn').offsetWidth>0&&$$('#gtplayer,#gtshelfBtn,#gtTabSearch').length===3&& (innerWidth<=820?$('arcRail').offsetWidth===0:true)&&(!$('arcRail').offsetWidth||[['addonButton','addons'],['translateButton','translateNow'],['transfers','recentFiles'],['overview','overview']].every(([id,a])=>Boolean($(id).offsetWidth)!==Boolean(document.querySelector('#arcRail [data-act='+a+']').offsetWidth)))})()");
         }
         Log("Arc JS "+await Eval("[...new Set(arcErrors)].slice(0,6)"));
         await AssertUI("No JavaScript errors", "arcErrors.length===0");

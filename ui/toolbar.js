@@ -112,7 +112,7 @@ function fitStrip(){
     if(!nodes.length)return;
     const room=strip.clientWidth+Math.max(0,$('drag').offsetWidth-24);
     const current=nodes.find(n=>n.classList.contains('current'));
-    const cost=n=>n===current?112:n.classList.contains('groupChip')?68:38;
+    const cost=n=>n===current?112:n.classList.contains('groupChip')?(n.getAttribute('aria-expanded')==='false'?38:20):38;
     let available=room-(nodes.reduce((sum,n)=>sum+cost(n),0)>room?64:0);
     const show=new Set();
     if(current){show.add(current);available-=cost(current)}

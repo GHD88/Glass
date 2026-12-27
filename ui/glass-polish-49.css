@@ -3,11 +3,4 @@
 .vertical .tab.groupMember.treeChild::before{display:none!important}
 .pc04 .tab.groupMember{position:relative}
 .pc04 .tab.groupMember::before{display:none}
-.pc04 .tab .groupToggle{display:grid;place-items:center;position:absolute;left:1px;top:3px;width:15px;height:16px;padding:0;border:0;border-radius:8px;background:transparent;z-index:2;opacity:1!important;min-width:0;min-height:0}
-.pc04 .tab .groupToggle::after{content:'';width:7px;height:7px;background:var(--gc);border-radius:50%}
-.pc04 .tab .groupToggle:is(:hover,:focus-visible){background:var(--haze);outline:1px solid var(--gc)}
-.pc04 .tab.groupMember>button:first-child{padding-left:17px}
-.pc04[data-arc-layout=compact] #railTabs .tab.groupMember>button:first-child{padding-left:8px}
 
-.pc04[data-arc-layout=compact] #railTabs .tab>button.groupToggle{display:grid!important;width:13px;height:13px;left:1px;top:3px;padding:0;min-width:0;min-height:0}
-.pc04:is(#railTabs,#tabs) .groupToggle{flex:none}

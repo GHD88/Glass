@@ -87,7 +87,7 @@ sealed partial class Glass{
         Check("No residual history records",Directory.GetFiles(DownloadHistoryRoot,"*.json").Length==0);
         await Eval("closeLibrary(false);act('home');pref.spaces[pref.space].quick=[{title:'Fixture quick',uri:'https://download-fixture.invalid/'}];drawHome()");
         await MiddleClick(ui.CoreWebView2,ClickPoint("#quick [data-act=quick]"),"right");
-        await AssertUI("Right click opens quick link menu","modal==='quickContext'&&document.querySelectorAll('[data-quick-choice]').length===5");
+        await AssertUI("Right click opens quick link menu","modal==='quickContext'&&isFlyout()&&contextPoint!==null&&$('dialog').offsetWidth<=306&&document.querySelectorAll('[data-quick-choice]').length===5");
         await Snapshot("QuickContext",ui.CoreWebView2);
         await Eval("window.qaQuickActive=activeTabId;window.qaQuickCount=tabs.size;document.querySelector('[data-quick-choice=background]').click()");
         await AssertUI("Quick context can open background tab","tabs.size===qaQuickCount+1&&activeTabId===qaQuickActive");

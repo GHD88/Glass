@@ -132,5 +132,60 @@ sealed partial class Glass{
         await AssertUI("Signed out handoff gated","modal==='deviceHandoff'&&!$('handoffSend')");
         Log("Arc media fixture done");Close();
     }
+    async Task WaitPipState(CoreWebView2 core,int expectedTab,bool expected,string description){
+        bool passed=false;
+        for(int i=0;i<60;i++){
+            // Avoid an indefinite await while a minimized renderer is throttled.
+            var probe=core.ExecuteScriptAsync("!!document.pictureInPictureElement");
+            if(await System.Threading.Tasks.Task.WhenAny(probe,System.Threading.Tasks.Task.Delay(300))==probe&&
+               await probe==(expected?"true":"false")&&miniTab==expectedTab){passed=true;break;}
+            await System.Threading.Tasks.Task.Delay(80);
+        }
+        Check(description,passed);
+    }
+    async Task PipLifecycleFixture(){
+        Check("Disposable profile",DeviceRoot==Path.Combine(Root,"testing"));
+        TopMost=true;Activate();
+        File.WriteAllText(Path.Combine(DeviceRoot,"pip-lifecycle.html"),"<!doctype html><title>Local video fixture</title><body style='background:#221c31;color:white'><h2>Local silent synthetic video</h2><canvas width=480 height=270></canvas></body>");
+        await Eval("dismiss();pref.pc.pipSuggest=true;pref.pc.pipBlocked=[];window.pipFixtureTab=createNewTab(true,'https://sample.invalid/pip-lifecycle.html')");
+        int id=Int32.Parse(await Eval("pipFixtureTab"));
+        for(int i=0;i<160;i++){Page q;if(pages.TryGetValue(id,out q)&&q.loaded&&!q.loading&&q.view.Visible&&q.view.CoreWebView2.DocumentTitle=="Local video fixture")break;await Task.Delay(100);}
+        var p=pages[id];var c=p.view.CoreWebView2;
+        Check("Playing page exists",p.loaded&&!p.loading&&p.view.Visible);
+        var setup=@"(async()=>{const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');let n=0;setInterval(()=>{ctx.fillStyle=n++%2?'#764bb2':'#4a396f';ctx.fillRect(0,0,480,270);ctx.fillStyle='white';ctx.fillText('Synthetic '+n,15,20)},80);const v=document.createElement('video');v.id='pipFixture';v.muted=true;v.playsInline=true;v.width=480;v.height=270;document.body.append(v);v.srcObject=canvas.captureStream(12);await v.play();return true})()";
+        await c.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression=setup,awaitPromise=true,returnByValue=true,userGesture=true}));
+        for(int i=0;i<50&&await c.ExecuteScriptAsync("document.getElementById('pipFixture')?.videoWidth>0")!="true";i++)await Task.Delay(80);
+        Check("Synthetic video active and PiP supported",await c.ExecuteScriptAsync("document.pictureInPictureEnabled&&!document.getElementById('pipFixture').paused&&document.getElementById('pipFixture').videoWidth>0")=="true");
+        await WaitBackground("activeTabId===pipFixtureTab");
+        await Task.Delay(250);
+        await Eval("window.pipOther=createNewTab(true)");
+        await WaitPipState(c,id,true,"Leaving video opens actual PiP and tracks source");
+        await Eval("switchToTab(pipFixtureTab)");
+        await WaitPipState(c,0,false,"Returning to video closes actual PiP");
+        Check("Returning preserves media playback",await c.ExecuteScriptAsync("!document.getElementById('pipFixture').paused")=="true");
+        // Repeat switch to verify no stale state or duplicate window.
+        await Eval("switchToTab(pipOther)");
+        await Task.Delay(350);
+        Log("Second departure state "+await c.ExecuteScriptAsync("[document.getElementById('pipFixture').paused,document.pictureInPictureEnabled,document.getElementById('pipFixture').readyState]"));
+        await WaitPipState(c,id,true,"Second departure opens the same video again");
+        await Eval("switchToTab(pipFixtureTab)");
+        await WaitPipState(c,0,false,"Second return clears tracked PiP");
+        // Real Windows minimize, not a synthetic variable.
+        TopMost=false;WindowState=System.Windows.Forms.FormWindowState.Minimized;
+        try{
+            for(int i=0;i<25&&!FrameIconic();i++)await Task.Delay(100);
+            Check("Browser actually minimized",FrameIconic());
+            await WaitPipState(c,id,true,"Minimizing automatically opens actual PiP");
+        }finally{WindowState=System.Windows.Forms.FormWindowState.Normal;Activate();}
+        await WaitPipState(c,0,false,"Restoring source window closes actual PiP");
+        Check("Restoration leaves original page playing",await c.ExecuteScriptAsync("!document.getElementById('pipFixture').paused")=="true");
+        await Eval("pref.pc.pipSuggest=false;topbar.sync();switchToTab(pipOther)");
+        await Task.Delay(750);
+        Check("Disabled setting respects no auto PiP",miniTab==0&&await c.ExecuteScriptAsync("!!document.pictureInPictureElement")=="false");
+        await Eval("switchToTab(pipFixtureTab);pref.pc.pipSuggest=true;pref.pc.pipBlocked=['sample.invalid'];topbar.sync();switchToTab(pipOther)");
+        await Task.Delay(750);
+        Check("Excluded site respects no auto PiP",miniTab==0&&await c.ExecuteScriptAsync("!!document.pictureInPictureElement")=="false");
+        Log("PIP LIFECYCLE FIXTURE PASS");Close();
+    }
 }
 #endif

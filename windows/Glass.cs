@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Args = System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("GLASS")]
 [assembly:System.Reflection.AssemblyProduct("GLASS Browser")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.44")]
+[assembly:System.Reflection.AssemblyVersion("1.0.0.45")]
 
 sealed partial class Glass : Form {
     readonly string Shell = "https://glass.invalid/index.html";

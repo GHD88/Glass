@@ -31,17 +31,6 @@ function featureToggleAllGroups(){
     groups.forEach(g=>featureFold(g,collapse));
     drawTabs(true);toast(collapse?'Группы свёрнуты · текущая вкладка остаётся':'Группы развёрнуты');
 }
-function featureGroupDot(node,g,id){
-    let dot=node.querySelector('.groupToggle');
-    if(!g){dot?.remove();return}
-    if(!dot){
-        dot=document.createElement('button');dot.type='button';dot.className='groupToggle';
-        dot.onclick=e=>{e.preventDefault();e.stopPropagation();const current=liveGroup(tabs.get(id));if(current)groupChips.get(current)?.click()};
-        node.insertBefore(dot,node.lastElementChild);
-    }
-    const label=(g.folded?'Развернуть группу: ':'Свернуть группу: ')+g.title;
-    dot.title=label;dot.setAttribute('aria-label',label);dot.setAttribute('aria-expanded',String(!g.folded));
-}
 function featureRevealMember(node,vertical){
     node.groupReveal?.cancel();
     if(!motionAllowed()||node.hidden)return;

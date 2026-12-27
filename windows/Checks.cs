@@ -78,6 +78,7 @@ sealed partial class Glass {
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--shell-audit-fixture")>=0){await ShellAuditFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--glass-context-fixture")>=0){await GlassContextFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--arc-layout-fixture")>=0){await ArcLayoutFixture();return;}
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--pip-lifecycle-fixture")>=0){await PipLifecycleFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--clay-fixture")>=0){await ClayFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--home-pins-fixture")>=0){await HomePinsFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--store-bridge-fixture")>=0){await StoreBridgeFixture();return;}

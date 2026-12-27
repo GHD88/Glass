@@ -301,7 +301,7 @@ sealed partial class Glass {
             case "profileLockEnable":case "profileLockDisable":case "profileLockNow":BeginInvoke(new Action(()=>ProfileLockCommand(command)));break;
             case "trayBackground":TrayBackgroundOption(a);break;
             case "trayHide":BeginInvoke(new Action(HideTrayBackground));break;
-            case "miniCurrent":miniLast=p==null?0:p.id;break;
+            case "miniCurrent":SetMiniCurrent(Number(a,"tabId"),a);break;
             case "floatVideo":FloatVideo(p);break;
             case "clearForms":if(!incognito)ClearForms((bool)a["passwords"]);break;
             case "searchTint":SetSearchTint(a);break;
@@ -332,7 +332,7 @@ sealed partial class Glass {
             case "arcTranslateReview":ArcTranslateImageReview(a);break;
             case "arcModels":case "arcChat":case "arcOcr":case "arcCancel":ArcModelCommand(command,a);break;
             case "bumperGatewayModels":case "bumperGatewayChat":case "bumperGatewayCancel":BumperGateway(command,a);break;
-            case "bumperGeminiStatus":case "bumperGeminiConfigure":case "bumperGeminiRemove":case "bumperGeminiAllow":case "bumperGeminiModels":case "bumperGeminiChat":case "bumperGeminiCancel":case "bumperOfflineMode":BumperGemini(command,a);break;
+            case "bumperGeminiStatus":case "bumperGeminiConfigure":case "bumperGeminiRemove":case "bumperGeminiAllow":case "bumperGeminiSelectModel":case "bumperGeminiModels":case "bumperGeminiChat":case "bumperGeminiCancel":case "bumperOfflineMode":BumperGemini(command,a);break;
             case "bumperSpeechPlay":case "bumperSpeechStop":BumperSpeechCommand(command,a);break;
             case "arcShotOcr":ArcShotOcr(Number(a,"request"),a);break;
             case "bumperRead":BumperRead(p,a);break;

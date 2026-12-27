@@ -87,77 +87,16 @@ sealed partial class Glass {
             e.Graphics.SmoothingMode=state;
         }
     }
-    // Keep the native Button action, focus, keyboard and accessibility behavior,
-    // but do not use the FlatStyle adapter (it adds dark focus/disabled tiles).
-    sealed class QuickContextButton:Button{
-        readonly GlassMenuRenderer palette;
-        bool hovered,pressed;
-        internal QuickContextButton(GlassMenuRenderer look){
-            palette=look;
-            SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
-            FlatStyle=FlatStyle.Flat;UseVisualStyleBackColor=false;
-            BackColor=look.background;FlatAppearance.BorderSize=0;
-            AccessibleRole=AccessibleRole.PushButton;
-        }
-        protected override void OnPaintBackground(PaintEventArgs e){
-            using(var b=new SolidBrush(palette.background))e.Graphics.FillRectangle(b,e.ClipRectangle);
-        }
-        protected override void OnPaint(PaintEventArgs e){
-            var box=new RectangleF(4,4,Width-8,Height-8);
-            if(Enabled&&(hovered||Focused||pressed)&&box.Width>0&&box.Height>0){
-                var smooth=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-                using(var path=PeekRound(box,Math.Max(6,DeviceDpi*9f/96f)))
-                using(var b=new SolidBrush(pressed?BlendPeek(palette.hover,palette.accent,13):palette.hover))e.Graphics.FillPath(b,path);
-                if(Focused){
-                    using(var pen=new Pen(palette.accent,Math.Max(1f,DeviceDpi/96f))){
-                        float y=box.Bottom-3f;
-                        e.Graphics.DrawLine(pen,box.X+box.Width*.38f,y,box.X+box.Width*.62f,y);
-                    }
-                }
-                e.Graphics.SmoothingMode=smooth;
-            }
-            // The glyph already has the correct enabled/disabled theme color.
-            if(Image!=null)e.Graphics.DrawImageUnscaled(Image,(Width-Image.Width)/2,(Height-Image.Height)/2);
-        }
-        protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hovered=true;Invalidate();}
-        protected override void OnMouseLeave(EventArgs e){hovered=false;pressed=false;Invalidate();base.OnMouseLeave(e);}
-        protected override void OnMouseDown(MouseEventArgs e){if(e.Button==MouseButtons.Left)pressed=true;base.OnMouseDown(e);Invalidate();}
-        protected override void OnMouseUp(MouseEventArgs e){pressed=false;base.OnMouseUp(e);Invalidate();}
-        protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
-        protected override void OnLostFocus(EventArgs e){pressed=false;base.OnLostFocus(e);Invalidate();}
-    }
+    // One top-level popup and ordinary ToolStripMenuItems only. No hosted
+    // WinForms child controls: third-party visual styles can paint them over
+    // the menu surface and capture focus independently of the popup.
     sealed class RoundedGlassMenu:ContextMenuStrip{
-        internal ToolStripControlHost quickHost;
-        internal bool NavigateRow(Keys key){
-            if(quickHost==null)return false;
-            var buttons=quickHost.Control.Controls.Cast<Button>().Where(b=>b.Enabled).OrderBy(b=>b.Left).ToList();
-            if(buttons.Count==0)return false;
-            int index=buttons.FindIndex(b=>b.Focused);
-            if(index<0){
-                if(key!=Keys.Up&&key!=Keys.Down)return false;
-                var links=Items.OfType<ToolStripMenuItem>().Where(i=>i.Enabled&&i.Available).ToList();
-                if(links.Count==0)return false;
-                if(!(key==Keys.Up?links.First():links.Last()).Selected)return false;
-                quickHost.Select();
-                buttons[0].Focus();return true;
-            }
-            if(key==Keys.Escape){Close();return true;}
-            if(key==Keys.Enter){buttons[index].PerformClick();return true;}
-            if(key==Keys.Left||key==Keys.Right){
-                buttons[(index+(key==Keys.Right?1:-1)+buttons.Count)%buttons.Count].Focus();return true;
-            }
-            if(key==Keys.Down||key==Keys.Up){
-                var links=Items.OfType<ToolStripMenuItem>().Where(i=>i.Enabled&&i.Available).ToList();
-                if(links.Count>0){Focus();(key==Keys.Down?links.First():links.Last()).Select();}
-                return true;
-            }
-            return false;
-        }
         protected override bool ProcessCmdKey(ref Message msg,Keys key){
-            return NavigateRow(key)||base.ProcessCmdKey(ref msg,key);
+            if(key==Keys.Escape){Close(ToolStripDropDownCloseReason.Keyboard);return true;}
+            return base.ProcessCmdKey(ref msg,key);
         }
         internal RoundedGlassMenu(){
-            Padding=new Padding(5,6,5,6);
+            Padding=new Padding(5,5,5,5);
             ShowCheckMargin=false;ShowImageMargin=true;
             AutoClose=true;
         }
@@ -252,14 +191,23 @@ sealed partial class Glass {
             return ContextNextMouse(IntPtr.Zero,code,message,data);
         };
         try{current.outsideHook=ContextInstallMouse(14,current.outsideProc,ContextModule(null),0);}catch{}
-        if(current.outsideHook!=IntPtr.Zero)return;
-        // If a Windows policy blocks hooks, preserve normal AutoClose and
-        // use the same short-lived button-state monitoring as other Glass panels.
+        // The hook can install successfully yet fail to deliver some mouse
+        // presses on customized Windows desktops. Independently poll only
+        // while the context is visible. Loss of browser context and Escape also cancel.
         int[] keys={1,2,4,5,6};
         bool[] held=keys.Select(GestureKeyDown).ToArray();
-        current.outsideFallback=new Timer{Interval=16};
+        bool escapeHeld=GestureKeyDown(0x1B);
+
+        current.outsideFallback=new Timer{Interval=15};
         current.outsideFallback.Tick+=delegate{
-            if(contextMenu!=current||current.finished||!current.menu.Visible){StopContextOutside(current);return;}
+            if(contextMenu!=current||current.finished){StopContextOutside(current);return;}
+            if(!current.menu.Visible){CancelNativeContext();return;}
+
+            bool escape=GestureKeyDown(0x1B);
+            if(!ContextValid(current)||(escape&&!escapeHeld)){
+                CancelNativeContext();return;
+            }
+            escapeHeld=escape;
             for(int i=0;i<keys.Length;i++){
                 bool down=GestureKeyDown(keys[i]),began=down&&!held[i];held[i]=down;
                 if(began)ContextOutsideDown(current,Cursor.Position);
@@ -277,6 +225,8 @@ sealed partial class Glass {
         finally{
             // The deferral may synchronously trigger a native command or a
             // custom Glass callback. No stale menu may cover the resulting UI.
+            try{HideContextChildren(current.menu.Items);}catch{}
+            try{if(current.menu.Visible)current.menu.Hide();}catch{}
             try{current.menu.Dispose();}catch{}
             try{current.deferral.Complete();}catch{}
         }
@@ -312,28 +262,40 @@ sealed partial class Glass {
         var current=contextMenu;
         if(current==null||(owner!=null&&current.owner!=owner))return;
         current.invalid=true;
-        try{current.menu.Close();}catch{}
+        try{HideContextChildren(current.menu.Items);}catch{}
+        try{if(current.menu.Visible)current.menu.Close(ToolStripDropDownCloseReason.CloseCalled);}catch{}
+        try{if(current.menu.Visible)current.menu.Hide();}catch{}
         CompleteContext(current);
     }
     // Значки Segoe MDL2 Assets (есть в Windows 10 и 11) по внутренним именам команд WebView2
     static string ContextGlyph(string name,string label=null){
         switch(name){
             case "back":return "\uE72B";case "forward":return "\uE72A";case "reload":return "\uE72C";
-            case "saveAs":case "saveImageAs":case "saveLinkAs":return "\uE74E";
+            case "saveAs":case "saveImageAs":case "saveLinkAs":case "saveVideoAs":case "saveAudioAs":return "\uE74E";
             case "print":return "\uE749";case "copy":case "copyImage":return "\uE8C8";case "cut":return "\uE8C6";
             case "paste":case "pasteAndMatchStyle":return "\uE77F";case "selectAll":return "\uE8B3";
             case "undo":return "\uE7A7";case "redo":return "\uE7A6";
-            case "copyLinkLocation":case "copyImageLocation":return "\uE71B";
-            case "openLinkInNewWindow":return "\uE8A7";case "share":return "\uE72D";case "inspectElement":return "\uE943";
-            default:
-                switch((label??"").Replace("&","").Trim()){
-                    case "Поиск на странице":return "\uE721";
-                    case "Перевести страницу":return "\uE774";
-                    case "Данные и разрешения сайта":return "\uE72E";
-                    case "Открыть рядом":return "\uE8A7";
-                    case "Добавить в закладки":return "\uE734";
-                    default:return "\uE734";
-                }
+            case "copyLinkLocation":case "copyImageLocation":case "copyVideoLocation":case "copyAudioLocation":return "\uE71B";
+            case "openLinkInNewWindow":case "openLinkInNewTab":case "openLinkInNewInPrivateWindow":case "openImageInNewTab":return "\uE8A7";
+            case "share":return "\uE72D";case "inspectElement":return "\uE943";case "glassAI":return "\uE734";
+        }
+        var text=(label??"").Replace("&","").Trim();
+        if(text.StartsWith("Glass AI",StringComparison.OrdinalIgnoreCase)){
+            if(text.IndexOf("Перевести",StringComparison.OrdinalIgnoreCase)>=0)return "\uE774";
+            if(text.IndexOf("Улучшить",StringComparison.OrdinalIgnoreCase)>=0)return "\uE70F";
+            if(text.IndexOf("Пересказать",StringComparison.OrdinalIgnoreCase)>=0)return "\uE8A5";
+            return "\uE897";
+        }
+        switch(text){
+            case "Поиск на странице":return "\uE721";
+            case "Перевести страницу":return "\uE774";
+            case "Данные и разрешения сайта":return "\uE72E";
+            case "Открыть рядом":return "\uE8A7";
+            case "Добавить в закладки":return "\uE734";
+            case "Glass · Черновик для поля":return "\uE70F";
+            case "Glass · Инструменты картинки":return "\uEB9F";
+            // Some Chromium commands have localized names but no stable Name.
+            default:return null;
         }
     }
     static Bitmap GlyphImage(string glyph,Color color,int size){
@@ -347,60 +309,33 @@ sealed partial class Glass {
         }
         return image;
     }
-    // Ряд крупных кнопок «назад, вперёд, обновить, сохранить, печать» вверху меню
-    List<CoreWebView2ContextMenuItem> AddQuickRow(NativeContext current,IList<CoreWebView2ContextMenuItem> input){
-        var rest=new List<CoreWebView2ContextMenuItem>();var quick=new List<CoreWebView2ContextMenuItem>();
-        foreach(var item in input){
-            var n=item.Name;
-            if(item.Kind==CoreWebView2ContextMenuItemKind.Command&&(n=="back"||n=="forward"||n=="reload"||n=="saveAs"||n=="print"))quick.Add(item);
-            else rest.Add(item);
-        }
-        var renderer=current.menu.Renderer as GlassMenuRenderer;
-        if(quick.Count<2||renderer==null)return new List<CoreWebView2ContextMenuItem>(input);
-        float k=current.menu.DeviceDpi/96f;int w=(int)(46*k),h=(int)(38*k),icon=(int)(20*k);
-        quick.Sort((x,y)=>Array.IndexOf(new[]{"back","forward","reload","saveAs","print"},x.Name).CompareTo(Array.IndexOf(new[]{"back","forward","reload","saveAs","print"},y.Name)));
-        var row=new Panel{BackColor=renderer.background,Size=new Size(w*quick.Count,h)};
-        var tips=new ToolTip();row.Disposed+=delegate{tips.Dispose();};
-        for(int i=0;i<quick.Count;i++){
-            var item=quick[i];int id=item.CommandId;
-            var label=(item.Label??"").Replace("&","");
-            var image=GlyphImage(ContextGlyph(item.Name),item.IsEnabled?renderer.foreground:renderer.muted,icon);
-            var b=new QuickContextButton(renderer){Bounds=new Rectangle(i*w,0,w,h),Image=image,Enabled=item.IsEnabled,AccessibleName=label};
-            b.Disposed+=delegate{image.Dispose();};
-            tips.SetToolTip(b,label);
-            b.Click+=delegate{ChooseNativeContext(current,id,b.Enabled);};
-            b.Name=item.Name;
-            b.PreviewKeyDown+=(sender,key)=>{if(key.KeyCode==Keys.Left||key.KeyCode==Keys.Right||key.KeyCode==Keys.Up||key.KeyCode==Keys.Down)key.IsInputKey=true;};
-            b.KeyDown+=(sender,key)=>{if(((RoundedGlassMenu)current.menu).NavigateRow(key.KeyData))key.SuppressKeyPress=true;};
-            row.Controls.Add(b);
-#if TEST
-            current.names.Add(item.Name);
-#endif
-        }
-        var host=new ToolStripControlHost(row){AutoSize=false,Size=row.Size,Margin=Padding.Empty,Padding=Padding.Empty,Name="quickRow"};
-        ((RoundedGlassMenu)current.menu).quickHost=host;
-        current.menu.Items.Add(host);
-        current.menu.Items.Add(new ToolStripSeparator());
-        return rest;
-    }
     void PopulateContext(NativeContext current,ToolStripItemCollection output,IList<CoreWebView2ContextMenuItem> input){
         ToolStripMenuItem aiGroup=null;
         bool separator=false;
+        bool navigationRows=false;
+        var navigationNames=new HashSet<string>{"back","forward","reload","saveAs","print"};
         foreach(var item in input){
             if(item.Kind==CoreWebView2ContextMenuItemKind.Separator){if(output.Count>0)separator=true;continue;}
-            if(separator){output.Add(new ToolStripSeparator());separator=false;}
-            var button=new ToolStripMenuItem(item.Label??""){Enabled=item.IsEnabled,Padding=new Padding(5,6,12,6),Name=item.Name??""};
+            if(output==current.menu.Items){
+                bool navigation=navigationNames.Contains(item.Name??"");
+                if(navigationRows&&!navigation)separator=true;
+                navigationRows=navigation;
+            }
+            if(separator){if(output.Count>0&&!(output[output.Count-1] is ToolStripSeparator))output.Add(new ToolStripSeparator());separator=false;}
+            var button=new ToolStripMenuItem(item.Label??""){Enabled=item.IsEnabled,Padding=new Padding(5,4,12,4),Name=item.Name??""};
             if(item.Kind==CoreWebView2ContextMenuItemKind.CheckBox||item.Kind==CoreWebView2ContextMenuItemKind.Radio){
                 button.Checked=item.IsChecked;
                 button.Tag=item.Kind==CoreWebView2ContextMenuItemKind.Radio?"radio":"check";
             }
             try{button.ShortcutKeyDisplayString=item.ShortcutKeyDescription??"";}catch{}
-            try{using(var stream=item.Icon){if(stream!=null)using(var image=Image.FromStream(stream,false,true)){button.Image=new Bitmap(image);}}}catch{}
             var look=current.menu.Renderer as GlassMenuRenderer;
-            if(button.Image==null&&look!=null&&button.Tag==null)button.Image=GlyphImage(ContextGlyph(item.Name,item.Label),item.IsEnabled?look.foreground:look.muted,(int)(18*current.menu.DeviceDpi/96f));
+            var glyph=ContextGlyph(item.Name,item.Label);
+            if(glyph!=null&&look!=null&&button.Tag==null)
+                button.Image=GlyphImage(glyph,item.IsEnabled?look.foreground:look.muted,Math.Max(16,(int)(18*current.menu.DeviceDpi/96f)));
+            else if(button.Tag==null)try{using(var stream=item.Icon){if(stream!=null)using(var image=Image.FromStream(stream,false,true)){button.Image=new Bitmap(image);}}}catch{}
             if(button.Image!=null){var image=button.Image;button.Disposed+=delegate{image.Dispose();};}
             if(item.Kind==CoreWebView2ContextMenuItemKind.Submenu){
-                var submenu=new RoundedGlassMenu();StyleContext(submenu);button.DropDown=submenu;
+                var submenu=new RoundedGlassMenu();StyleContext(submenu);submenu.ImageScalingSize=current.menu.ImageScalingSize;button.DropDown=submenu;
                 PopulateContext(current,submenu.Items,item.Children);
             }else{
                 int id=item.CommandId;
@@ -412,7 +347,7 @@ sealed partial class Glass {
             if(button.Text.Replace("&","").TrimStart().StartsWith("Glass AI",StringComparison.OrdinalIgnoreCase)){
                 if(aiGroup==null){
                     aiGroup=new ToolStripMenuItem("Glass AI"){Name="glassAIGroup",Padding=button.Padding};
-                    var popup=new RoundedGlassMenu();StyleContext(popup);aiGroup.DropDown=popup;
+                    var popup=new RoundedGlassMenu();StyleContext(popup);popup.ImageScalingSize=current.menu.ImageScalingSize;aiGroup.DropDown=popup;
                     var palette=current.menu.Renderer as GlassMenuRenderer;
                     if(palette!=null){
                         var star=GlyphImage(ContextGlyph("glassAI"),palette.accent,Math.Max(16,current.menu.DeviceDpi*18/96));
@@ -428,6 +363,12 @@ sealed partial class Glass {
     }
     void AttachGlassContext(WebView2 view,CoreWebView2 core,Page page=null){
         view.VisibleChanged+=delegate{if(!view.Visible)CancelNativeContext(view);};
+        view.GotFocus+=delegate{
+            var active=contextMenu;
+            if(active!=null&&active.owner==view&&active.menu.Visible&&
+               (GestureKeyDown(1)||GestureKeyDown(2)||GestureKeyDown(4)))
+                ContextOutsideDown(active,Cursor.Position);
+        };
         view.Disposed+=delegate{CancelNativeContext(view);};
         core.NavigationStarting+=delegate{CancelNativeContext(view);};
         core.SourceChanged+=delegate{CancelNativeContext(view);};
@@ -445,7 +386,7 @@ sealed partial class Glass {
                 current=new NativeContext{owner=view,core=core,page=page,source=core.Source,navigation=page==null?0:page.navigation,menu=new RoundedGlassMenu(),args=e};
                 StyleContext(current.menu);
                 int icons=(int)(18*current.menu.DeviceDpi/96f);current.menu.ImageScalingSize=new Size(icons,icons);
-                PopulateContext(current,current.menu.Items,AddQuickRow(current,e.MenuItems));
+                PopulateContext(current,current.menu.Items,e.MenuItems);
                 if(current.menu.Items.Count==0){current.menu.Dispose();return;}
                 current.deferral=e.GetDeferral();
                 e.Handled=true;

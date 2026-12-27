@@ -38,7 +38,7 @@ function initDesktop(){
         const el=$(id);
         el.addEventListener('contextmenu',e=>{
             let t=e.target.closest('.tab');if(!t)return;
-            e.preventDefault();tabOptions(+t.dataset.id);
+            e.preventDefault();tabOptions(+t.dataset.id,e,t);
         });
         el.addEventListener('dragstart',e=>e.preventDefault());
         el.addEventListener('pointerdown',beginDrag);
@@ -227,7 +227,7 @@ function renderStrip(){
         node.classList.toggle('groupFirst',!!g&&(g.folded?current:members.get(g)[0]===id));
         node.classList.toggle('groupLast',!!g&&(g.folded?current:members.get(g).at(-1)===id));
         node.glassGroup=g;
-        featureGroupDot(node,g,id);
+        // The group handle is the only collapse control; member tabs remain ordinary tabs.
         if(g&&priorGroup&&priorGroup!==g)featureGroupWave(node);
         const depth=vertical&&!g&&pref.pc.treeTabs===true?treeDepth(id):0;
         node.classList.toggle('treeChild',depth>0);
@@ -453,9 +453,9 @@ function hidePeek(){
     $('peek').hidden=true;
     if(nativePeek){nativePeek=false;host('hidePeek')}
 }
-function tabOptions(id){
+function tabOptions(id,event=null,target=null){
     const t=tabs.get(id);if(!t)return;
-    anchor=$('tab-'+id);
+    anchor=target||$('tab-'+id);if(event)contextAt(event,anchor);else contextPoint=null;
     const site=eligible(id),other=site&&id!==activeTabId;
     const chunk=(label,items)=>items?'<details class="tabSub"><summary>'+label+ico('chevron-right')+'</summary>'+items+'</details>':'';
     dialog('tabOptions',t.home?'Новая вкладка':t.title,'panels-top-left',

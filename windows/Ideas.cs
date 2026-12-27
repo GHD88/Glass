@@ -28,33 +28,9 @@ sealed partial class Glass{
         };
         FormClosed+=delegate{watchCtrl.Dispose();powerCheck.Dispose();};
     }
-    async void CheckPlaying(Page p){
-        if(p==null||!p.loaded||p.id<1||p.view.IsDisposed)return;
-        try{
-            var c=p.view.CoreWebView2;
-            var url=c.Source;
-            if(c.IsSuspended||!IsWeb(url))return;
-            var ok=await c.ExecuteScriptAsync("!!(document.pictureInPictureEnabled&&!document.pictureInPictureElement&&[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&v.videoWidth&&!v.disablePictureInPicture))");
-            #if TEST
-            if(ok=="true")Log("Media tab "+p.id);
-#endif
-            if(ok!="true"||p.view.IsDisposed||url!=c.Source)return;
-            const string openVideo=@"(async()=>{
-                if(document.fullscreenElement||document.pictureInPictureElement)return 'busy';
-                const video=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&v.videoWidth&&!v.disablePictureInPicture).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
-                if(!video)return 'stopped';
-                try{await video.requestPictureInPicture();return 'playing'}catch(e){return e.name}
-            })()";
-            var result=await c.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression=openVideo,awaitPromise=true,returnByValue=true}));
-#if TEST
-            Log("Auto video response "+result);
-#endif
-            await System.Threading.Tasks.Task.Delay(420);
-            if(p.view.IsDisposed||url!=c.Source||Protected(p))return;
-            if(await c.ExecuteScriptAsync("!!document.pictureInPictureElement")=="true"){
-                p.checkVideo=true;Note("Видео поверх окон");
-            }else Send("pipOffer",new{tabId=p.id,uri=url});
-        }catch(Exception){}
+    void CheckPlaying(Page p){
+        if(p==null||p.id==miniLast)return;
+        QueueMini(p.id,true);UpdateMini();
     }
     async void AccessCard(Page p,Args a){
         if(p==null||!p.loaded||p.id<1||p.view.IsDisposed)return;

@@ -86,8 +86,7 @@ function markMenu(e){
     if(incognito)return;
     e.preventDefault();e.stopPropagation();
     const key=markTarget(e.target),item=bookmarkLinks.find(v=>v.uri===key),folder=folders.find(f=>f.id===key);
-    const x=e.clientX,y=e.clientY;
-    anchor={getBoundingClientRect:()=>({right:x+285,bottom:y})};
+    anchor=e.target.closest('button')||$('bookShelf');contextAt(e,anchor);
     const actions=[];
     function entry(label,icon,fn){
         actions.push(fn);
@@ -96,7 +95,9 @@ function markMenu(e){
     let body='';
     if(item){
         body+=entry('Изменить название','pencil',()=>editMark(item));
-        body+=entry('Открыть в новой вкладке','plus',()=>createNewTab(true,key));
+        body+=entry('Открыть в новой вкладке','external-link',()=>createNewTab(true,key));
+        body+=entry('Открыть в фоновой вкладке','panels-top-left',()=>createNewTab(false,key));
+        body+=entry('Копировать адрес','link-2',()=>navigator.clipboard.writeText(key).then(()=>toast('Адрес скопирован'),()=>toast('Не удалось скопировать адрес')));
         if(markFolder(key))body+=entry('Вернуть на панель','bookmark',()=>moveMark(key));
         for(const f of folders)if(f!==markFolder(key))body+=entry('В папку «'+f.name+'»','folder',()=>moveMark(key,f.id,true));
         body+=entry('Удалить закладку','x',()=>removeFavorite(key,()=>{
@@ -144,6 +145,7 @@ function arrangeTools(){
     const menu=$('bar').querySelector('[data-act=menu]');
     for(const id of toolOrder())menu.before($(id));
     if($('profileButton'))menu.before($('profileButton'));
+    window.topbar?.place();
 }
 function toolSettings(){
     return (!incognito?glassArc.settings():'')+'<h3>Верхняя панель</h3><div class="settings"><label class="setting">Панель закладок · Ctrl+Shift+B<input id="markVisible" type="checkbox" '+(pref.pc.hideMarks?'':'checked')+'></label>'+

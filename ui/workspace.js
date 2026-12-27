@@ -34,9 +34,17 @@ function setAiPageAccess(on){
     toast(aiPageAccess?'Чтение по запросу разрешено до закрытия окна':'Чтение выключено. Уже созданные черновики сохранены.');
 }
 let section='Внешний вид',libraryVersion=0,anchor,previousConfig=0;
-const isFlyout=()=>isDesktop&&['gMenu','profileMenu','markFolder','markMenu','translateNow','addons','recentFiles','splitPicker','moveRoom','downloads','menu','tabOptions','tablist','guard','groups','group','quickList','spaces','about','arcNotifications','miniMusic','topShelf'].includes(modal);
+const isFlyout=()=>isDesktop&&['gMenu','profileMenu','markFolder','markMenu','quickContext','translateNow','addons','recentFiles','splitPicker','moveRoom','downloads','menu','tabOptions','tablist','guard','groups','group','quickList','spaces','about','arcNotifications','miniMusic','topShelf'].includes(modal);
 // Resolve from the button that initiated the action, not the contents of its menu.
 let panelClickSide='',dialogAnchorSide='',panelClickSequence=0,lastLibrarySide='right';
+let contextPoint=null;
+function contextAt(e,target){
+    const box=target?.getBoundingClientRect();
+    const mouse=e?.type==='contextmenu'&&(e.clientX!==0||e.clientY!==0);
+    contextPoint={x:mouse?e.clientX:box?.left||8,y:mouse?e.clientY:box?.bottom||44};
+}
+const contextualFlyout=()=>['tabOptions','markMenu','quickContext'].includes(modal);
+
 function elementPanelSide(node){
     if(!node?.isConnected)return '';
     const r=node.getBoundingClientRect();
@@ -296,12 +304,23 @@ function anchorFlyout(){
     const dock=Math.max(0,Math.min(innerHeight-80,parseFloat(getComputedStyle(document.body).getPropertyValue('--dockInset'))||0));
     const bottom=innerHeight-dock;
     const el=$('dialog');
+    if(contextualFlyout()&&contextPoint){
+        const w=el.offsetWidth,h=el.offsetHeight,margin=8;
+        let x=contextPoint.x+3,y=contextPoint.y+3;
+        if(x+w>innerWidth-margin)x=contextPoint.x-w-3;
+        if(y+h>bottom-margin)y=contextPoint.y-h-3;
+        x=Math.max(margin,Math.min(x,innerWidth-w-margin));
+        y=Math.max(margin,Math.min(y,bottom-h-margin));
+        el.style.cssText='top:'+y+'px;left:'+x+'px;max-height:'+Math.max(72,bottom-y-margin)+'px';
+        layoutBranch();position();return;
+    }
     if(modal==='miniMusic'||modal==='topShelf'){
         const button=$(modal==='miniMusic'?'gtplayer':'gtshelfBtn'),rect=button?.getBoundingClientRect();
         if(!rect)return;
         const w=el.offsetWidth,h=el.offsetHeight;
-        const x=rect.left<innerWidth/2?rect.right+9:rect.left-w-9;
-        const top=Math.max(6,Math.min(rect.top,bottom-h-6));
+        const horizontal=!!button.closest('#strip')||!!button.closest('#bar')&&!button.closest('#rail');
+        const x=horizontal?rect.left+(rect.width-w)/2:rect.left<innerWidth/2?rect.right+9:rect.left-w-9;
+        const top=Math.max(6,Math.min(horizontal?rect.bottom+6:rect.top,bottom-h-6));
         el.style.cssText='top:'+top+'px;left:'+Math.max(6,Math.min(x,innerWidth-w-6))+'px;max-height:'+Math.max(80,bottom-top-6)+'px';
         position();return;
     }
@@ -313,7 +332,7 @@ function anchorFlyout(){
         position();return;
     }
     const visibleTool=(id,act)=>elementPanelSide($(id))?$(id):document.querySelector('#arcRail [data-act='+act+']')||anchor;
-    const r=(modal==='gMenu'?$('glassCommandButton'):modal==='profileMenu'?(elementPanelSide($('profileButton'))?$('profileButton'):$('glassCommandButton')):modal==='translateNow'?visibleTool('translateButton','translateNow'):modal==='recentFiles'?visibleTool('transfers','recentFiles'):modal==='addons'?visibleTool('addonButton','addons'):modal==='menu'?document.querySelector('#bar [data-act=menu]'):modal==='tablist'?document.querySelector('#strip [data-act=tablist]'):anchor)?.getBoundingClientRect();
+    const r=(modal==='gMenu'?$('glassCommandButton'):modal==='profileMenu'?(elementPanelSide($('profileButton'))?$('profileButton'):$('glassCommandButton')):modal==='translateNow'?visibleTool('translateButton','translateNow'):modal==='recentFiles'?visibleTool('transfers','recentFiles'):modal==='addons'?visibleTool('addonButton','addons'):modal==='menu'?document.querySelector('#bar [data-act=menu]'):modal==='tablist'?(elementPanelSide(anchor)&&anchor.dataset.act==='tablist'?anchor:$('gtTabSearch')||document.querySelector('#strip [data-act=tablist]')):anchor)?.getBoundingClientRect();
     if(modal==='splitPicker'&&!$('page').hidden&&$('left').clientWidth>=730&&!pair.includes(activeTabId)){
         const box=$('page').getBoundingClientRect(),width=$('left').getBoundingClientRect().right-box.right-14;
         const height=Math.min(box.height,bottom-box.top-8);

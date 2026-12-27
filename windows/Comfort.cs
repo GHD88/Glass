@@ -77,15 +77,28 @@ sealed partial class Glass {
         open.focus({preventScroll:true});setTimeout(()=>panel.remove(),30000);
         return 'ready'
     })()";
-    readonly System.Windows.Forms.Timer miniClock=new System.Windows.Forms.Timer {Interval=500};
+    // One lifecycle for tab switches and window minimize/restore. Only adopt
+    // an already-open PiP after leaving its page; do not close a manual PiP
+    // immediately while the user is still on the same tab.
+    readonly System.Windows.Forms.Timer miniClock=new System.Windows.Forms.Timer {Interval=250};
     int miniTab,miniLast;
-    bool miniAway,miniBusy;
+    ulong miniNavigation;
+    string miniUri="";
+    bool miniAway,miniBusy,miniAllowed;
+    sealed class MiniRequest{
+        internal Page page;
+        internal ulong navigation;
+        internal string uri;
+        internal bool automatic;
+        internal int deferCount;
+    }
+    MiniRequest miniRequest;
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetForegroundWindow")]
     static extern IntPtr MiniForeground();
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowRect")]
     static extern bool MiniRect(IntPtr hwnd,out System.Drawing.Rectangle rect);
     bool MiniCovered(){
-        if(Frame.WindowState==FormWindowState.Minimized)return true;
+        if(FrameIconic()||Frame.WindowState==FormWindowState.Minimized)return true;
         var hwnd=MiniForeground();
         if(hwnd==IntPtr.Zero||hwnd==Frame.Handle||Frame.ContainsFocus)return false;
         System.Drawing.Rectangle r;
@@ -99,35 +112,107 @@ sealed partial class Glass {
         FormClosed+=delegate{miniClock.Dispose();};
         miniClock.Start();
     }
+    bool MiniPageValid(Page page,ulong navigation,string uri){
+        return page!=null&&pages.ContainsKey(page.id)&&pages[page.id]==page&&page.id>0&&page.loaded&&!page.loading&&!page.view.IsDisposed&&
+            page.navigation==navigation&&page.view.CoreWebView2!=null&&!page.view.CoreWebView2.IsSuspended&&IsWeb(uri)&&page.view.CoreWebView2.Source==uri;
+    }
+    void ClearMini(){
+        Page old;
+        if(pages.TryGetValue(miniTab,out old))old.checkVideo=false;
+        miniTab=0;miniNavigation=0;miniUri="";
+    }
+    void QueueMini(int tabId,bool automatic){
+        Page page;
+        if(!pages.TryGetValue(tabId,out page)||!page.loaded||page.loading||page.view.IsDisposed)return;
+        var core=page.view.CoreWebView2;
+        if(core==null||!IsWeb(core.Source))return;
+        miniRequest=new MiniRequest{page=page,navigation=page.navigation,uri=core.Source,automatic=automatic};
+    }
+    void SetMiniCurrent(int id,Args args){
+        bool automatic=args.ContainsKey("automatic")&&Convert.ToBoolean(args["automatic"]);
+        int previous=miniLast;bool priorAllowed=miniAllowed;
+        miniLast=id>0?id:0;miniAllowed=automatic;
+        // A newly selected empty/home tab has no native page yet. Keep its
+        // actual ID rather than zero so the next navigation stays tracked.
+#if TEST
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--pip-lifecycle-fixture")>=0)Log("PiP current "+previous+" -> "+miniLast+" auto "+automatic+" prior "+priorAllowed);
+#endif
+        if(previous!=miniLast&&previous>0)QueueMini(previous,priorAllowed);
+        // Shell updates the native viewport membership on its next frame.
+        // Wait for that committed layout rather than inspecting the old set.
+
+    }
+    const string MiniOpenScript=@"(async()=>{
+        if(document.pictureInPictureElement)return 'existing';
+        if(!document.pictureInPictureEnabled||document.fullscreenElement)return 'unsupported';
+        const v=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&v.readyState>=2&&v.videoWidth&&!v.disablePictureInPicture&&v.requestPictureInPicture).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
+        if(!v)return 'missing';
+        try{await v.requestPictureInPicture();return 'opened'}catch(e){return 'denied'}
+    })()";
+    const string MiniExistingScript="!!document.pictureInPictureElement";
     async void UpdateMini(){
-        if(miniBusy||IsDisposed)return;
+        if(miniBusy||IsDisposed||Disposing||!ready||shellFailed||!ModeActive)return;
         miniBusy=true;
         try{
-            bool away=MiniCovered();
-            bool enter=away&&!miniAway;
-            miniAway=away;
+            bool away=MiniCovered(),enter=away&&!miniAway;miniAway=away;
+            if(enter&&miniLast>0)QueueMini(miniLast,miniAllowed);
             Page page;
             if(miniTab>0){
-                if(!pages.TryGetValue(miniTab,out page)||page.view.IsDisposed){miniTab=0;return;}
-                var web=page.view.CoreWebView2;
-                if(!away&&miniLast==miniTab){
-                    await web.ExecuteScriptAsync("document.pictureInPictureElement?document.exitPictureInPicture().catch(()=>{}):null");
-                    miniTab=0;
-                }else if(await web.ExecuteScriptAsync("!!document.pictureInPictureElement")!="true")miniTab=0;
+                if(!pages.TryGetValue(miniTab,out page)||!MiniPageValid(page,miniNavigation,miniUri)){ClearMini();}
+                else{
+                    var web=page.view.CoreWebView2;
+                    if(!away&&miniLast==miniTab){
+                        await web.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression="(async()=>{if(document.pictureInPictureElement)await document.exitPictureInPicture();return !document.pictureInPictureElement})()",awaitPromise=true,returnByValue=true}));
+                        if(await web.ExecuteScriptAsync(MiniExistingScript)!="true")ClearMini();
+                    }else if(await web.ExecuteScriptAsync(MiniExistingScript)!="true")ClearMini();
+                    if(miniTab>0)return;
+                }
+            }
+            var request=miniRequest;miniRequest=null;
+            if(request==null||!MiniPageValid(request.page,request.navigation,request.uri))return;
+            if(!away&&miniLast==request.page.id)return;
+            // Do not reopen over either side of a visible split view.
+            if(!away&&foreground.Contains(request.page.id)){
+                // Native layout may still reflect the prior selection. Defer
+                // until the next committed layout; a genuinely visible split
+                // must not open PiP.
+                if(request.page.id!=miniLast&&!layout.ContainsKey(miniLast)&&request.deferCount++<8)miniRequest=request;
+#if TEST
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"--pip-lifecycle-fixture")>=0)Log("PiP blocked foreground "+request.page.id);
+#endif
                 return;
             }
-            if(!enter||!pages.TryGetValue(miniLast,out page)||!page.loaded||page.loading)return;
-            var core=page.view.CoreWebView2;
-            Uri site;
-            if(!Uri.TryCreate(core.Source,UriKind.Absolute,out site)||!(site.Host=="youtube.com"||site.Host.EndsWith(".youtube.com",StringComparison.OrdinalIgnoreCase)))return;
-            var ok=await core.ExecuteScriptAsync(@"(async()=>{
-                if(document.pictureInPictureElement||!document.pictureInPictureEnabled)return false;
-                const v=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&v.readyState>=2&&v.videoWidth&&!v.disablePictureInPicture).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
-                if(!v)return false;
-                try{await v.requestPictureInPicture();return true}catch{return false}
-            })()");
-            if(ok=="true")miniTab=page.id;
-        }catch(Exception){miniTab=0;}finally{miniBusy=false;}
+            var c=request.page.view.CoreWebView2;
+            bool exists=await c.ExecuteScriptAsync(MiniExistingScript)=="true";
+            if(!exists&&request.automatic){
+                // This is the explicitly enabled browser PiP function, invoked
+                // only on a user tab switch or window transition. CDP's user
+                // gesture context allows the supported WebView2 PiP API to run
+                // even after the browser chrome changed active view.
+                var result=await c.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression=MiniOpenScript,awaitPromise=true,returnByValue=true,userGesture=true}));
+#if TEST
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"--pip-lifecycle-fixture")>=0)Log("PiP request "+request.page.id+" "+result);
+#endif
+                exists=await c.ExecuteScriptAsync(MiniExistingScript)=="true";
+            }
+            if(!MiniPageValid(request.page,request.navigation,request.uri))return;
+            if(exists){
+                miniTab=request.page.id;miniNavigation=request.navigation;miniUri=request.uri;request.page.checkVideo=true;
+                // The user may have returned before the asynchronous opening
+                // completed. Do not lose the tracked popup in that race.
+                if(!MiniCovered()&&miniLast==miniTab){
+                    await c.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression="(async()=>{if(document.pictureInPictureElement)await document.exitPictureInPicture()})()",awaitPromise=true,returnByValue=true}));
+                    if(await c.ExecuteScriptAsync(MiniExistingScript)!="true")ClearMini();
+                }
+            }else if(request.automatic&&!away&&miniLast!=request.page.id){
+                // Offer manual opening only for an actually playing, eligible
+                // video, never on a blank or unrelated page.
+                var has=await c.ExecuteScriptAsync("!![...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&v.readyState>=2&&v.videoWidth&&!v.disablePictureInPicture)");
+                if(has=="true"&&MiniPageValid(request.page,request.navigation,request.uri)&&miniLast!=request.page.id)
+                    Send("pipOffer",new{tabId=request.page.id,uri=request.uri});
+            }
+        }catch(Exception){/* Retain tracked identity for the next tick, unless its page becomes invalid. */}
+        finally{miniBusy=false;}
     }
     async void PauseOtherMini(Page source){
         if(!source.view.CoreWebView2.IsDocumentPlayingAudio||source.view.CoreWebView2.IsMuted)return;

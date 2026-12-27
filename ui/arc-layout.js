@@ -3,20 +3,8 @@
 window.glassArc=(()=>{
   let editing=false, moved='', frame=0, widthDrag=null, barAnchor=null, bookAnchor=null;
   const modes=['arc','arctic','compact','classic'], widths=[210,280];
-  const services=Object.freeze({
-    youtube:{name:'YouTube',url:'https://www.youtube.com/',mark:'YT',color:'#e84e55'},
-    telegram:{name:'Telegram',url:'https://web.telegram.org/',mark:'TG',color:'#38a9dd'},
-    vk:{name:'ВКонтакте',url:'https://vk.com/',mark:'VK',color:'#5d9de8'},
-    mail:{name:'Gmail',url:'https://mail.google.com/',mark:'M',color:'#df665c'},
-    calendar:{name:'Google Календарь',url:'https://calendar.google.com/',mark:'31',color:'#5f8ee8'},
-    discord:{name:'Discord',url:'https://discord.com/app',mark:'D',color:'#8b83f0'},
-    notion:{name:'Notion',url:'https://www.notion.so/',mark:'N',color:'#a9a4bb'},
-    github:{name:'GitHub',url:'https://github.com/',mark:'GH',color:'#a5a4ba'}
-  });
-  const defaults=['youtube','telegram','vk'];
   const pc=()=>pref.pc;
   const mode=()=>modes.includes(pc()?.arcMode)?pc().arcMode:'classic';
-  const pins=()=>Array.isArray(pc().arcServices)?[...new Set(pc().arcServices)].filter(k=>Object.hasOwn(services,k)):defaults.slice();
   function prepare(){
     if(!isDesktop)return;
     if(!pref.pc||typeof pref.pc!=='object')pref.pc={};
@@ -56,6 +44,7 @@ window.glassArc=(()=>{
     // renderStrip may have measured before the sidebar toolbar left #strip.
     // Refit once after moving it home so classic tabs reclaim the freed space.
     if(chromeMoved&&!sidebar&&typeof fitStrip==='function')fitStrip();
+    window.topbar?.place();
     measure();if(balanced)alignAddress();queueArcticTitle();position();
   }
   let gripFrame=0;
@@ -85,6 +74,14 @@ window.glassArc=(()=>{
     const label=tab?.home?'Главная':tab?.config?'Настройки':(tab?.title||domain(tab?.uri||'')||'Новая вкладка');
     const values=[room.title||'Личное',String(roomTabs().length),label];
     for(let i=0;i<values.length;i++)if(title.children[i].textContent!==values[i])title.children[i].textContent=values[i];
+    // Center on the window, while retaining actual, unobstructed drag space.
+    const d=$('drag').getBoundingClientRect(),player=$('gtplayer');
+    const reserve=player?.parentElement===title?player.offsetWidth+20:12;
+    const midpoint=Math.max(reserve+40,Math.min(d.width-40,innerWidth/2-d.left));
+    const maxWidth=Math.max(70,Math.min(380,2*Math.min(midpoint-reserve,d.width-midpoint-8)));
+    const left=midpoint+'px',max=maxWidth+'px';
+    if(title.style.left!==left)title.style.left=left;
+    if(title.style.maxWidth!==max)title.style.maxWidth=max;
   }
   let railMotion=null;
   function stopRailMotion(settle=false){
@@ -117,7 +114,7 @@ window.glassArc=(()=>{
     stopRailMotion();
     if(['arc','arctic'].includes(value))pc().arcExpandedMode=value;
     pc().arcMode=value;pc().vertical=value!=='classic';if(!pc().arcServiceRailChoice)pc().arcServiceRail=value!=='classic';
-    save();applyLayout();railLayout();fitWorkspace();renderServices();host('windowLayout',{style:value});
+    save();applyLayout();railLayout();fitWorkspace();renderPins();host('windowLayout',{style:value});
     if(animate){
       // Settle all constraints once at the destination before animating. During
       // the transition the ResizeObserver updates actual page clipping/layout.
@@ -126,51 +123,17 @@ window.glassArc=(()=>{
       position();
     }
   }
-  function serviceButton(key){
-    const s=services[key];
-    return '<button class="arcService" data-act="arcService" data-arg="'+key+'" title="'+h(s.name)+'" aria-label="'+h(s.name)+'"><span class="arcServiceMark" style="--serviceColor:'+s.color+'">'+h(s.mark)+'</span></button>';
-  }
-  function renderServices(){
+  // The home quick links are the only pin source. Use the same action and
+  // index so mouse activation, middle-click and context actions work identically.
+  function renderPins(){
     const list=$('arcServicePins');if(!list)return;
-    list.innerHTML=incognito?'':pins().map(serviceButton).join('');
-  }
-  function activateService(key,foreground=true){
-    if(incognito||!Object.hasOwn(services,key))return;
-    const url=services[key].url;
-    dismiss();closeLibrary(false);
-    if(foreground){
-      const already=roomTabs().find(([,t])=>!t.home&&!t.config&&web(t.uri)&&new URL(t.uri).origin===new URL(url).origin);
-      if(already){switchToTab(already[0]);return}
-    }
-    createNewTab(foreground,url);
-  }
-  function serviceContext(target,e){
-    const key=target.dataset.arg,s=services[key];
-    if(incognito||!s||!pins().includes(key))return;
-    if(e){e.preventDefault();e.stopPropagation()}
-    target.focus({preventScroll:true});
-    const box=target.getBoundingClientRect();
-    const x=Math.max(box.right+5,e?.clientX||0),y=e?.clientY||box.top;
-    anchor={getBoundingClientRect:()=>({right:x+304,bottom:y})};
-    const options=[
-      ['open','external-link','Открыть в новой вкладке'],
-      ['background','panels-top-left','Открыть в фоновой вкладке'],
-      ['copy','link-2','Копировать адрес'],
-      ['remove','trash-2','Открепить сервис'],
-      ['settings','settings','Настроить панель']
-    ];
-    dialog('markMenu',s.name,'globe',options.map(([choice,icon,label])=>'<button class="markCmd" data-service-choice="'+choice+'">'+ico(icon)+'<span>'+h(label)+'</span></button>').join(''));
-    $('dialog').querySelectorAll('[data-service-choice]').forEach(button=>button.onclick=()=>{
-      dismiss();if(!pins().includes(key))return;
-      switch(button.dataset.serviceChoice){
-        case 'open':createNewTab(true,s.url);break;
-        case 'background':createNewTab(false,s.url);break;
-        case 'copy':navigator.clipboard.writeText(s.url).then(()=>toast('Адрес скопирован'),()=>toast('Не удалось скопировать адрес'));break;
-        case 'remove':pc().arcServices=pins().filter(k=>k!==key);save();renderServices();$('arcRail').querySelector('[data-act=arcCustomize]')?.focus();break;
-        case 'settings':editor();break;
-      }
-    });
-    $('dialog').querySelector('[data-service-choice]')?.focus({preventScroll:true});
+    const focused=list.contains(document.activeElement)?document.activeElement.dataset.arg:null;
+    const markup=incognito?'':space().quick.map((link,index)=>web(link.uri)?
+      '<button type="button" class="arcService" data-act="quick" data-arg="'+index+'" title="'+h(link.title)+' · правая кнопка для изменения" aria-label="'+h(link.title)+'">'+site(link)+'</button>':'').join('')+
+      button('addLink','plus','Закрепить ссылку');
+    if(list.pinMarkup===markup)return;
+    list.pinMarkup=markup;list.innerHTML=markup;
+    if(focused!==null)(list.querySelector('[data-act=quick][data-arg="'+focused+'"]')||list.querySelector('[data-act=addLink]'))?.focus({preventScroll:true});
   }
   function drawSpace(){
     if(!$('arcSpace'))return;
@@ -194,11 +157,11 @@ window.glassArc=(()=>{
     if(incognito)return;
     dialog('arcLayoutEditor','Оформление окна','panels-top-left',
       '<p class="arcIntro">GLASS / Выберите компоновку окна</p>'+choices()+
-      '<h3>Панель сервисов</h3><div class="settings"><label class="setting"><span>Показывать слева</span><input id="arcServicesToggle" type="checkbox" '+(pc().arcServiceRail?'checked':'')+'></label>'+
-      Object.entries(services).map(([k,s])=>'<label class="setting"><span class="arcServiceMark" style="--serviceColor:'+s.color+'">'+h(s.mark)+'</span><span>'+h(s.name)+'</span><input type="checkbox" data-arc-pin="'+k+'" '+(pins().includes(k)?'checked':'')+'></label>').join('')+
-      '</div><p>Сервисы открываются как обычные вкладки. Доступ к аккаунтам и данным остаётся у самих сайтов.</p><h3>Панель инструментов</h3><div class="line"><button class="primary" data-act="arcEditTools">Перетаскивать кнопки</button><button class="secondary" data-act="arcResetTools">Сбросить порядок</button></div><p>Сначала включите настройку, затем перетащите расширения, переводчик, загрузки, профиль или ИИ прямо в верхней панели.</p>');
+      '<h3>Закреплённые ссылки</h3><div class="settings"><label class="setting"><span>Показывать панель слева</span><input id="arcServicesToggle" type="checkbox" '+(pc().arcServiceRail?'checked':'')+'></label>'+
+      row('quickList','layout-grid','Управлять закреплёнными ссылками')+row('addLink','plus','Закрепить ссылку')+
+      '</div><p>Здесь и на главной странице показываются одни и те же ссылки текущего пространства.</p><h3>Панель инструментов</h3><div class="line"><button class="primary" data-act="arcEditTools">Перетаскивать кнопки</button><button class="secondary" data-act="arcResetTools">Сбросить порядок</button></div><p>Сначала включите настройку, затем перетащите расширения, переводчик, загрузки, профиль или ИИ прямо в верхней панели.</p>');
     $('arcServicesToggle').onchange=e=>{pc().arcServiceRail=e.target.checked;pc().arcServiceRailChoice=true;save();applyLayout();fitWorkspace()};
-    $$('[data-arc-pin]').forEach(x=>x.onchange=e=>{const key=e.target.dataset.arcPin;pc().arcServices=e.target.checked?[...pins(),key]:pins().filter(k=>k!==key);save();renderServices()});
+
   }
   function editTools(value){
     editing=value&&!incognito;
@@ -221,12 +184,17 @@ window.glassArc=(()=>{
     if(!isDesktop||$('arcRail'))return;
     barAnchor=document.createComment('Glass toolbar home');$('bar').before(barAnchor);bookAnchor=document.createComment('Glass shelf home');$('bookShelf').before(bookAnchor);
     const wall=document.createElement('div');wall.id='arcWallpaper';wall.setAttribute('aria-hidden','true');$('left').prepend(wall);
-    const rail=document.createElement('aside');rail.id='arcRail';rail.setAttribute('aria-label','Панель сервисов');
+    const rail=document.createElement('aside');rail.id='arcRail';rail.setAttribute('aria-label','Боковая панель и закреплённые ссылки');
     rail.innerHTML='<div class="arcRailTop">'+button('home','house','Главная')+button('favorites','bookmark','Закладки')+button('overview','layout-grid','Обзор вкладок')+'</div><div id="arcServicePins"></div><div class="arcRailBottom">'+button('translateNow','languages','Перевести страницу')+(!incognito?'<button type="button" data-act="addons" title="Расширения" aria-label="Расширения">'+puzzle+'</button>':'')+button('history','history','История')+button('recentFiles','download','Загрузки и история')+button('settings','settings','Настройки')+(!incognito?button('arcCustomize','ellipsis','Настроить панель'):'')+'</div>';
     $('main').prepend(rail);
-    rail.addEventListener('auxclick',e=>{const b=e.target.closest('[data-act=arcService]');if(e.button===1&&b){e.preventDefault();activateService(b.dataset.arg,false)}});
-    rail.addEventListener('contextmenu',e=>{const target=e.target.closest('[data-act=arcService]');if(target)serviceContext(target,e)});
-    rail.addEventListener('keydown',e=>{const target=e.target.closest('[data-act=arcService]');if(target&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')))serviceContext(target,e)});
+    rail.addEventListener('keydown',e=>{
+      const target=e.target.closest('#arcServicePins [data-act=quick]');
+      if(target&&(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))){
+        e.preventDefault();e.stopPropagation();
+        target.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+        $('dialog').querySelector('[data-quick-choice]')?.focus({preventScroll:true});
+      }
+    });
     const spaceButton=document.createElement('button');spaceButton.id='arcSpace';spaceButton.dataset.act='spaces';spaceButton.title='Рабочие пространства';spaceButton.setAttribute('aria-label','Рабочие пространства');
     $('rail').prepend(spaceButton);drawSpace();
     $('rail').querySelector('.railHead').insertAdjacentHTML('beforeend',button('arcCompact','panel-left','Свернуть или развернуть панель вкладок'));
@@ -245,7 +213,7 @@ window.glassArc=(()=>{
     $('address').before(grip);
     const toolSize=new ResizeObserver(measure);
     for(const node of [$('strip'),$('address'),$('left')])toolSize.observe(node);
-    const arcticTitle=document.createElement('div');arcticTitle.id='arcArcticTitle';arcticTitle.setAttribute('aria-hidden','true');
+    const arcticTitle=document.createElement('div');arcticTitle.id='arcArcticTitle';
     arcticTitle.innerHTML='<span class="arcArcticSpace"></span><span class="arcArcticCount"></span><span class="arcArcticPage"></span>';
     $('drag').append(arcticTitle);
     const arcticObserver=new MutationObserver(queueArcticTitle);
@@ -261,7 +229,7 @@ window.glassArc=(()=>{
     new ResizeObserver(measure).observe(rail);new ResizeObserver(()=>{measure();if(railMotion){if($('rail').hidden)stopRailMotion(true);else position()}}).observe($('rail'));
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRailMotion(true)});
     new MutationObserver(drawSpace).observe($('space'),{childList:true});
-    renderServices();applyLayout();
+    renderPins();applyLayout();
   }
   function action(act,arg){
     if(!isDesktop)return false;
@@ -271,7 +239,6 @@ window.glassArc=(()=>{
       case 'arcCustomize':editor();return true;
       case 'arcMode':setMode(arg);editor();return true;
       case 'arcCompact':if(!incognito){setMode(mode()==='compact'?(['arc','arctic'].includes(pc().arcExpandedMode)?pc().arcExpandedMode:'arc'):'compact')}return true;
-      case 'arcService':activateService(arg);return true;
       case 'arcEditTools':dismiss();editTools(true);toast('Перетащите кнопки. Нажмите «Готово» для завершения.');return true;
       case 'arcFinishTools':editTools(false);toast('Порядок инструментов сохранён');return true;
       case 'arcResetTools':if(!incognito){delete pc().tools;save();arrangeTools();position();editor()}return true;
@@ -282,7 +249,7 @@ window.glassArc=(()=>{
   function matchLayout(style){
     if(!incognito||!modes.includes(style))return;
     pc().arcMode=style;pc().vertical=style!=='classic';pc().arcServiceRail=pc().vertical;
-    stopRailMotion();applyLayout();railLayout();fitWorkspace();renderServices();
+    stopRailMotion();applyLayout();railLayout();fitWorkspace();renderPins();
   }
-  return Object.freeze({matchLayout,prepare,initialize,settings,action,reorder,measure,drawSpace,placement,choices,chooseStyle:setMode,currentStyle:mode,currentLabel:()=>layouts.find(x=>x[0]===mode())[1]});
+  return Object.freeze({matchLayout,prepare,initialize,settings,action,reorder,measure,drawSpace,placement,choices,chooseStyle:setMode,renderPins,queueTitle:queueArcticTitle,currentStyle:mode,currentLabel:()=>layouts.find(x=>x[0]===mode())[1]});
 })();

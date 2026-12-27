@@ -30,10 +30,15 @@
 .pc04.arcServicesOn #arcRail>div{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%}
 .pc04.arcServicesOn #arcRail button{width:35px;height:35px;min-height:35px;color:var(--ink);border-radius:10px;--sz:18px}
 .pc04.arcServicesOn #arcRail button:hover{background:var(--haze);color:var(--tint)}
-.arcServiceMark{display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--serviceColor) 24%,var(--surface));color:var(--ink);font-size:11px;font-weight:700;letter-spacing:-.3px;min-width:27px;height:27px;border-radius:8px;border:1px solid color-mix(in srgb,var(--serviceColor) 65%,transparent)}
 #arcRail .arcRailTop{flex:none}
 #arcRail .arcRailBottom{flex:none;border-top:1px solid var(--keyline);padding-top:6px}
 #arcRail #arcServicePins{flex:1;justify-content:center;min-height:0;overflow:auto}
+#arcRail #arcServicePins:has(>button:nth-child(5)){justify-content:safe center}
+#arcRail #arcServicePins>button{flex:none}
+#arcRail #arcServicePins .arcService>.logo{--logo:26px;--sz:26px;pointer-events:none}
+#arcRail #arcServicePins .arcService>.logo.generic{border-radius:8px;font-size:15px}
+#arcRail #arcServicePins>[data-act=addLink]{opacity:.75}
+#arcRail #arcServicePins>[data-act=addLink]:hover,#arcRail #arcServicePins>[data-act=addLink]:focus-visible{opacity:1}
 .pc04[data-arc-layout=compact] #rail{width:62px;padding:6px;gap:5px}
 .pc04[data-arc-layout=compact] #railTabs .tab>button:first-child{justify-content:center;padding:0}
 .pc04[data-arc-layout=compact] #railTabs .tab>button:first-child span:last-child:not(.ic),.pc04[data-arc-layout=compact] #railTabs .tab>button:not(:first-child),.pc04[data-arc-layout=compact] #railTabs .groupChip b,.pc04[data-arc-layout=compact] #rail #arcSpace span:not(.arcSpaceDot),.pc04[data-arc-layout=compact] #rail .railHead :is(b,#tabCount),.pc04[data-arc-layout=compact] #rail .railFoot,.pc04[data-arc-layout=compact] #remoteTabsRail{display:none!important}
@@ -149,7 +154,6 @@
 .pc04.arcTopChrome #strip #bar #address input{text-align:center}
 .pc04.arcTopChrome #strip #bar #address input:focus{text-align:left}
 .pc04.arcTopChrome #strip #bar #address:focus-within{background:var(--surface)}
-.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #arcRail .arcServiceMark{border:0;box-shadow:0 1px 3px #0002;background:color-mix(in srgb,var(--serviceColor) 60%,var(--surface));color:white}
 @media(prefers-reduced-motion:no-preference){
  .pc04.living:not(.still,.eco) #arcWallpaper{animation:arcWallpaperFlow 26s ease-in-out infinite alternate;will-change:transform}
  .pc04.motionInactive #arcWallpaper,.pc04.motionBackground #arcWallpaper{animation-play-state:paused}

@@ -101,12 +101,6 @@ function moveToWindow(to){
 }
 function noteActive(){
     if(!active()||activeTabId===lastActive)return;
-    const old=tabs.get(lastActive);
-    if(old&&pref.pc?.pipSuggest!==false&&eligible(lastActive)&&!pref.pc.pipBlocked?.includes(domain(old.uri))&&!pair.includes(lastActive))
-        {
-            const tabId=lastActive;
-            host('checkPlaying',{tabId});
-        }
     if($('videoOffer'))$('videoOffer').hidden=true;
     lastActive=activeTabId;
     recent=[lastActive,...recent.filter(id=>tabs.has(id)&&id!==lastActive)];
@@ -267,11 +261,11 @@ function ideasAction(action,arg){
     }
     case 'reloadAccess':dismiss();act('reload');break;
     case 'resetGrant':if(modal==='access'&&eligible(activeTabId))host('resetAccess',{tabId:activeTabId,uri:active().uri,kind:arg});break;
-    case 'pipToggle':pref.pc.pipSuggest=pref.pc.pipSuggest===false;save();dismiss();toast(pref.pc.pipSuggest?'Предложения видео включены':'Предложения видео выключены');break;
+    case 'pipToggle':pref.pc.pipSuggest=pref.pc.pipSuggest===false;save();window.topbar?.sync();dismiss();toast(pref.pc.pipSuggest?'Предложения видео включены':'Предложения видео выключены');break;
     case 'offerYes':case 'offerNo':case 'offerClose':
         $('videoOffer').hidden=true;position();
         if(t&&action==='offerYes'){switchToTab(id);host('floatVideo',{tabId:id})}
-        if(t&&action==='offerNo'){(pref.pc.pipBlocked??=[]).push(domain(t.uri));save()}break;
+        if(t&&action==='offerNo'){(pref.pc.pipBlocked??=[]).push(domain(t.uri));save();window.topbar?.sync()}break;
     case 'snippet':dismiss();if(eligible(id))host('source',{tabId:id,mode:'snippet'});break;
     case 'notes':openGlassNotes();break;
     case 'noteRemove':{

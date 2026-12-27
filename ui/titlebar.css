@@ -1,0 +1,137 @@
+/* Approved titlebar compositions. Existing rows, native window grips and
+   real toolbar controls are reused in every style. No extra chrome height. */
+.pc04 #arcRail [hidden]{display:none!important}
+.pc04 #gtTabSearch{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;width:32px;height:30px;padding:0;border-radius:8px;--sz:16px}
+.pc04 #gtTabSearch .gtTabsCount{display:none;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pc04[data-arc-layout=compact].arcTopChrome #strip #gtTabSearch{width:auto;padding:0 5px}
+.pc04[data-arc-layout=compact].arcTopChrome #strip #gtTabSearch .gtTabsCount{display:block}
+.pc04 #rail .railHead #gtTabSearch{width:29px;height:29px;min-width:29px;margin:0;padding:0}
+.pc04 #gtTabSearch:hover{background:var(--haze);color:var(--tint)}
+.pc04 #gtTabSearch:focus-visible{outline:2px solid var(--accent)}
+.pc04 #gtTabSearch .ic{pointer-events:none}
+
+/* Compact media control: active waveform is derived from the genuine media scan.
+   Paused/idle playback retains a usable button and its title/accessible label. */
+#gtplayer.gtSide .gtWave{display:none;align-items:center;justify-content:center;gap:2px;height:16px;flex:none}
+#gtplayer.gtSide .gtWave i{width:2px;height:7px;background:var(--tint);border-radius:2px}
+#gtplayer.gtSide .gtWave i:nth-child(2){height:12px}
+#gtplayer.gtSide .gtWave i:nth-child(3){height:16px}
+#gtplayer.gtSide .gtWave i:nth-child(4){height:9px}
+.pc04 :is(#bar,#arcArcticTitle) #gtplayer.gtSide{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;width:31px;height:30px;
+  min-width:31px;border-radius:9px;background:transparent;overflow:visible;flex:none;
+}
+.pc04 :is(#bar,#arcArcticTitle) #gtplayer.gtSide #gtplay{
+  width:21px;height:21px;font-size:9px;box-shadow:none;
+  color:var(--base);background:var(--accent);
+}
+.pc04 :is(#bar,#arcArcticTitle) #gtplayer.gtSide:hover{
+  background:var(--haze);color:var(--tint)
+}
+@media(min-width:1200px){
+  .pc04 :is(#bar,#arcArcticTitle) #gtplayer.gtSide.playing{
+    width:48px;min-width:48px;padding-inline:5px;
+    background:var(--soft);box-shadow:inset 0 0 0 1px var(--keyline);
+  }
+  .pc04 :is(#bar,#arcArcticTitle) #gtplayer.gtSide.playing .gtWave{display:flex}
+}
+.pc04 #bar #gtshelfBtn.gtSide{width:31px;min-width:31px;height:30px;border-radius:9px}
+.pc04 #strip>#gtshelfBtn.gtSide{width:32px;height:31px}
+.pc04 #bar #gtcount,.pc04 #strip>#gtshelfBtn #gtcount{right:1px;top:0}
+
+/* Classic: a coherent horizontal tab strip, with media/management below in the
+   existing address row. Keep the existing overflow, pinned and group behavior. */
+.pc04[data-arc-layout=classic]:not(.vertical) #strip{
+  background:color-mix(in srgb,var(--surface) 96%,var(--accent));border-bottom:0;
+}
+.pc04[data-arc-layout=classic]:not(.vertical) #tabs{
+  align-self:stretch;align-items:flex-end;gap:3px;padding:3px 0 0;
+}
+.pc04[data-arc-layout=classic]:not(.vertical) #tabs>.tab:not(.groupMember){
+  height:calc(var(--chrome) - 5px);
+  border-radius:12px 12px 0 0;background:transparent;border-color:transparent;
+}
+.pc04[data-arc-layout=classic]:not(.vertical) #tabs>.tab:not(.groupMember):is(:hover,:focus-within){
+  background:var(--haze);
+}
+.pc04[data-arc-layout=classic]:not(.vertical) #tabs>.tab.current:not(.groupMember){
+  background:color-mix(in srgb,var(--surface) 87%,var(--accent));
+  border-color:var(--keyline);border-bottom-color:transparent;box-shadow:none;
+}
+.pc04[data-arc-layout=classic]:not(.vertical) #bar{
+  background:color-mix(in srgb,var(--surface) 87%,var(--accent));
+}
+.pc04[data-arc-layout=classic]:not(.vertical) #bar #address{
+  border-radius:11px;background:color-mix(in srgb,var(--surface) 96%,var(--accent));
+}
+.pc04.titlebarClassicWide #strip #drag{min-width:24px}
+.pc04.titlebarClassicWide #bar :is(#privateNew,#shield,#overview,#orientation){
+  width:31px;height:31px;min-width:31px;padding:0;gap:0;display:inline-flex;
+  border-radius:8px;background:transparent;
+}
+.pc04.titlebarClassicWide #bar :is(#privateNew,#shield,#overview,#orientation):hover{background:var(--haze)}
+.pc04.titlebarClassicWide #bar #privateNew span:not(.ic){display:none}
+.pc04.titlebarClassicWide #bar #privateFlag{width:auto;min-width:31px;padding:0 6px}
+.pc04.titlebarClassicWide.private #bar :is(#shield,#orientation){display:none}
+.pc04.titlebarClassicWide #bar [hidden]{display:none!important}
+
+/* Arc and compact: media adjacent to address, remaining tools in the same row.
+   The right and left real grips are not drawn over by click targets. */
+.pc04.arcTopChrome #strip #bar #address{min-width:90px}
+.pc04.arcTopChrome #strip #overview{display:inline-flex}
+.pc04.arcTopChrome #strip #bar #addonButton:not([hidden]),.pc04.arcTopChrome #strip #bar #transfers:not([hidden]){
+  display:inline-flex
+}
+.pc04[data-arc-layout=arc].arcTopChrome #strip #bar #gtplayer.gtSide,
+.pc04[data-arc-layout=arc].arcTopChrome #strip #bar #gtshelfBtn.gtSide{
+  height:30px;min-width:31px;border-radius:9px
+}
+.pc04[data-arc-layout=compact].arcTopChrome #strip #drag{flex:0 0 16px;min-width:16px;cursor:grab}
+.pc04[data-arc-layout=compact].arcTopChrome #arcDragLeft{
+  display:block;flex:0 0 16px;height:100%;min-width:16px;cursor:grab
+}
+.pc04[data-arc-layout=compact].arcTopChrome #strip #bar{min-height:0}
+@media(max-width:1279px){
+  .pc04.arcTopChrome #strip #bar>button:not(#aiTool){width:29px;min-width:29px}
+  .pc04.arcTopChrome #strip #bar #aiTool{width:32px;min-width:32px;font-size:0;padding:0;gap:0}
+  .pc04.arcTopChrome #strip #win button{width:34px}
+}
+
+/* Arctic: the approved lightweight title centered on the window, not a pill.
+   Its text remains transparent to mouse drag; search and player remain real
+   accessible buttons. The media chip is just left of the title. */
+.pc04[data-arc-layout=arctic].vertical #arcArcticTitle{
+  height:28px;padding:0;gap:8px;max-width:calc(100% - 24px);
+  background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;
+  pointer-events:none;white-space:nowrap;
+}
+.pc04[data-arc-layout=arctic].vertical #arcArcticTitle .arcArcticSpace{order:1}
+.pc04[data-arc-layout=arctic].vertical #arcArcticTitle .arcArcticCount{order:2}
+.pc04[data-arc-layout=arctic].vertical #arcArcticTitle .arcArcticPage{order:4;flex:0 1 auto;min-width:0}
+.pc04[data-arc-layout=arctic].vertical #arcArcticTitle #gtTabSearch{
+  order:3;width:26px;height:26px;pointer-events:auto;
+}
+.pc04[data-arc-layout=arctic].vertical #arcArcticTitle #gtplayer.gtSide{
+  position:absolute;right:calc(100% + 15px);top:50%;transform:translateY(-50%);
+  pointer-events:auto;border:1px solid var(--keyline);background:var(--soft);
+}
+.pc04[data-arc-layout=arctic].vertical #arcArcticTitle #gtplayer.gtSide:hover{background:var(--haze)}
+.pc04[data-arc-layout=arctic].vertical #drag:hover #arcArcticTitle{border-color:transparent}
+@media(min-width:820px) and (max-width:1009px){
+  .pc04[data-arc-layout=arctic].vertical #arcArcticTitle .arcArcticPage{max-width:110px}
+}
+@media(forced-colors:active){
+  .pc04[data-arc-layout=classic]:not(.vertical) #tabs>.tab.current:not(.groupMember){border-color:CanvasText}
+  .pc04 #gtplayer.gtSide .gtWave i{background:ButtonText}
+}
+
+
+/* Search occupies one header cell rather than creating a third sidebar row. */
+.pc04[data-arc-layout=arc].arcTopChrome #rail .railHead{grid-template-columns:auto 1fr auto auto}
+.pc04[data-arc-layout=arc].arcTopChrome #rail .railHead #gtTabSearch{grid-column:3;grid-row:1}
+.pc04[data-arc-layout=arc].arcTopChrome #rail .railHead [data-act=arcCompact]{grid-column:4;grid-row:1}
+@media(min-width:1200px){
+  .pc04[data-arc-layout=arc].arcTopChrome #strip #bar #gtplayer.gtSide.playing{
+    width:48px;min-width:48px;
+  }
+}

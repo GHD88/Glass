@@ -19,13 +19,39 @@ jobs:
           app="$RUNNER_TEMP/Build/Build/Products/Release-iphonesimulator/Glass.app"
           test -f "$app/mobile/index.html"
           ditto -c -k --keepParent "$app" Glass-simulator.zip
+          # Cold simulator starts may still show SpringBoard or an empty WKWebView.
+          cat > "$RUNNER_TEMP/check.swift" <<'SWIFT'
+          import AppKit
+          guard let image = NSImage(contentsOfFile: CommandLine.arguments[1]),
+                let data = image.tiffRepresentation,
+                let frame = NSBitmapImageRep(data: data) else { exit(2) }
+          var dark = 0, violet = 0, light = 0
+          for row in 6..<94 {
+              for column in 0..<100 {
+                  guard let c = frame.colorAt(x: frame.pixelsWide * column / 100,
+                                              y: frame.pixelsHigh * row / 100)?.usingColorSpace(.sRGB) else { continue }
+                  if c.greenComponent < 0.22 { dark += 1 }
+                  if c.blueComponent > 0.38 && c.blueComponent - c.greenComponent > 0.19 { violet += 1 }
+                  if c.greenComponent > 0.50 { light += 1 }
+              }
+          }
+          print("Initial Violet screen", dark, violet, light)
+          exit(dark > 6200 && violet > 100 && light > 12 ? 0 : 1)
+          SWIFT
+          xcrun swiftc "$RUNNER_TEMP/check.swift" -o "$RUNNER_TEMP/check"
           for family in iPhone iPad; do
             device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,ds in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in k for d in ds if d["name"].startswith(sys.argv[1])))' "$family")
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$app"
             xcrun simctl launch "$device" app.glass.browser
-            sleep 12
-            xcrun simctl io "$device" screenshot "$family.png"
+            ready=false
+            for attempt in {1..10}; do
+              sleep 6
+              xcrun simctl io "$device" screenshot "$family.png"
+              if "$RUNNER_TEMP/check" "$family.png"; then ready=true; break; fi
+              if [[ "$attempt" == 5 ]]; then xcrun simctl launch "$device" app.glass.browser; fi
+            done
+            test "$ready" = true
             xcrun simctl terminate "$device" app.glass.browser
             xcrun simctl shutdown "$device"
           done

@@ -88,6 +88,18 @@
    }else{
      changed=moveMany([player,shelfButton],strip,node('win'))||changed;
    }
+   // Arctic keeps the four navigation controls untouched. Two existing
+   // tools move into the tab sidebar footer; no duplicate buttons are made.
+   const foot=node('rail')?.querySelector('.railFoot');
+   const footerTools=[node('addonButton'),node('transfers')].filter(Boolean);
+   if(side&&toolbar.parentElement===node('rail')&&foot&&!classes.contains('arcToolEditing')){
+     changed=moveMany(footerTools,foot)||changed;
+   }else if(footerTools.some(el=>el.parentElement===foot)){
+     const menu=toolbar.querySelector('[data-act=menu]');
+     const ordered=toolOrder().map(node).filter(Boolean);
+     if(node('profileButton'))ordered.push(node('profileButton'));
+     changed=moveMany(ordered,toolbar,menu)||changed;
+   }
    updateTabCount();deduplicate();
    if(changed){
      window.glassArc?.queueTitle();

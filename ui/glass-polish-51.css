@@ -35,5 +35,7 @@
 .pc04 #railTabs>.tab.groupMember.groupFirst{border-top-left-radius:9px;border-top-right-radius:9px;margin-block-start:0}
 .pc04 #railTabs>.tab.groupMember.groupLast{border-bottom-left-radius:9px;border-bottom-right-radius:9px;margin-block-end:3px}
 .pc04 #railTabs .tab.groupMember>button:first-child,.pc04 #tabs .tab.groupMember>button:first-child{padding-left:8px}
+/* The compact tab rail shows icons, not indented labels. */
+.pc04[data-arc-layout=compact] #railTabs .tab.groupMember>button:first-child{padding-inline:0;justify-content:center;}
 .pc04 :is(#railTabs,#tabs) .tab.groupDropTarget{box-shadow:inset 0 0 0 2px var(--gc)!important;border-color:var(--gc)!important}
 @media(prefers-reduced-motion:no-preference){.pc04:not(.eco,.still) :is(#tabs,#railTabs) :is(.groupChip,.tab.groupMember){transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}}

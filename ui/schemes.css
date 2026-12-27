@@ -25,3 +25,45 @@ html.daylight .pc04:not(.private) #home #today span{color:var(--ink)}
 html.daylight .pc04:not(.private) :is(#homeAsk,#bumperForm) textarea{color:var(--ink);background:transparent}
 html.daylight .pc04:not(.private)[data-surface=solid] #home :is(.card,#widgets section,.pill,#search,.tool){background:var(--panel)}
 
+
+/* Keep the address and its two tools together as the bar changes parents. */
+
+.pc04 #bar>button.glassCap{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    flex:0 0 auto;width:auto;height:30px;padding:0 11px;border-radius:18px;
+    background:color-mix(in srgb,var(--surface) 78%,transparent);
+    border:1px solid var(--keyline);color:var(--ink);font:inherit;
+    -webkit-app-region:no-drag;white-space:nowrap;
+}
+.pc04 #bar>button.glassCap:hover{background:var(--soft);border-color:var(--accent)}
+.pc04 #bar .mediaCap>span:first-child,.pc04 #capCount{color:var(--accent)}
+.pc04 #bar #capCount{font-size:11px}
+.pc04 #strip #bar #address,.pc04.arcSideChrome #rail #bar #address{
+    border-radius:0 0 17px 17px;border:1px solid var(--keyline);
+    border-top:0;align-self:flex-start;
+    box-shadow:0 4px 15px color-mix(in srgb,var(--accent) 15%,transparent);
+}
+.pc04.arcSideChrome #rail #bar #address{order:-1}
+.pc04.arcSideChrome #rail #bar>button.glassCap{padding:0;width:29px}
+.pc04.arcSideChrome #rail .capText,.pc04.arcSideChrome #rail #capCount{display:none}
+@media (max-width:950px){
+    #bar .glassCap .capText,#bar .glassCap #capCount{display:none}
+    .pc04 #bar>button.glassCap{width:28px;padding:0}
+}
+@media (max-width:630px){
+    .pc04 #bar>button.glassCap{display:none}
+}
+.pc04 #left:has(#home[hidden]):not(:has(#bar:not([hidden]))){
+    border-radius:0!important;border:0!important;box-shadow:none!important;
+}
+.pc04 #tabs .groupChip,.pc04 #railTabs .groupChip{
+    border-radius:10px;background:color-mix(in srgb,var(--gc) 15%,transparent);
+    box-shadow:inset 0 -2px var(--gc);
+}
+.pc04 #railTabs .groupChip{box-shadow:inset 3px 0 var(--gc)}
+.pc04 .groupChip[aria-expanded=false]{background:color-mix(in srgb,var(--gc) 26%,transparent)}
+
+.pc04.arcTopChrome #strip #bar>button.glassCap{display:none}
+@media(min-width:1650px){
+ .pc04.arcTopChrome #strip #bar>button.glassCap{display:inline-flex}
+}

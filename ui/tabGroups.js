@@ -35,9 +35,23 @@ function groupHeader(g,members){
             if(e.shiftKey){
                 for(const [,v] of roomTabs())if(liveGroup(v))v.group.folded=v.group!==g;
             }else g.folded=!g.folded;
+            const items=Array.from(roomTabs());
+            const pos=items.findIndex(([id])=>id===activeTabId);
+            if(pos>=0&&liveGroup(items[pos][1])?.folded){
+                for(let step=1;step<items.length;step++){
+                    const neighbor=[items[pos+step],items[pos-step]].find(entry=>entry&&!liveGroup(entry[1])?.folded);
+                    if(neighbor){switchToTab(neighbor[0]);break}
+                }
+            }
             drawTabs(true);chip.scrollIntoView({block:'nearest',inline:'nearest'});
         };
-        chip.onkeydown=e=>{if(e.key==='F2'){e.preventDefault();editTabGroup(+chip.dataset.member)}};
+        chip.onkeydown=e=>{
+            if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+                e.preventDefault();
+                if(g.folded!==(e.key==="ArrowLeft"))chip.click();
+                return
+            }
+            if(e.key==='F2'){e.preventDefault();editTabGroup(+chip.dataset.member)}};
         chip.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();editTabGroup(+chip.dataset.member)};
         groupChips.set(g,chip);
     }
@@ -68,7 +82,7 @@ function editTabGroup(id,create=false){
         '<div class="clusterList">'+items.map(([k,v])=>'<label><input type="checkbox" value="'+k+'" '+((g?v.group===g:k===id)?'checked':'')+'><span>'+h(v.home?'Новая вкладка':v.title||domain(v.uri))+'<small>'+h(!v.home&&web(v.uri)?domain(v.uri):'')+'</small></span><small>'+h(liveGroup(v)?.title||'')+'</small></label>').join('')+'</div>'+
         (!incognito?'<label class="clusterSave"><input id="clusterSaveHome" type="checkbox"> Сохранить ссылки на главной</label>':'')+
         '<button class="primary" type="submit">'+(g?'Сохранить':'Создать группу')+'</button></form>'+
-        (g?row('clusterNewTab','plus','Новая вкладка в группе',id)+row('splitCluster','layers','Разгруппировать без закрытия',id):''));
+        (g?row('clusterNewTab','plus','Новая вкладка в группе',id)+row('closeClusterTabs','x','Закрыть группу с вкладками',id)+row('splitCluster','layers','Разгруппировать без закрытия',id):''));
     const boxes=$$('.clusterList input');
     const site=v=>!v.home&&web(v.uri)?new URL(v.uri).hostname.replace(/^www\./,''):'';
     const count=()=>{
@@ -124,6 +138,18 @@ function editTabGroup(id,create=false){
 }
 function clusterAction(action,arg){
     const id=+arg,t=tabs.get(id),g=liveGroup(t);
+    if(action==="closeClusterTabs"&&g){
+        const ids=roomTabs().filter(([,v])=>liveGroup(v)===g).map(([key])=>key);
+        dialog("closeClusterTabs","Закрыть группу?","layers",
+            "<p>"+h(g.title)+" · Вкладок к закрытию "+ids.length+"</p><div class=\"line\"><button id=\"keepCluster\">Отмена</button><button id=\"confirmClusterClose\">Закрыть вкладки</button></div>");
+        $("keepCluster").onclick=dismiss;
+        $("keepCluster").focus();
+        $("confirmClusterClose").onclick=()=>{
+            dismiss();
+            for(const key of ids)if(liveGroup(tabs.get(key))===g)closeTab(key);
+        };
+        return true;
+    }
     switch(action){
     case 'editCluster':editTabGroup(id);break;
     case 'newCluster':editTabGroup(id,true);break;

@@ -343,9 +343,18 @@ function finishDrag(event){
             if(pair.includes(d.id)){if(pair[d.slot]!==d.id)pair.reverse();position()}
             else joinPair(d.slot,d.id);
         }else if(event&&d.join&&tabs.has(d.id)){
-            tabs.get(d.id).group=d.join;d.join.folded=false;arrangeGroups();
+            const entries=[...tabs].filter(([key])=>key!==d.id);
+            const last=entries.findLastIndex(([,tab])=>liveGroup(tab)===d.join);
+            const moved=tabs.get(d.id);
+            moved.group=d.join;
+            d.join.folded=false;
+            entries.splice(last+1,0,[d.id,moved]);
+            tabs=new Map(entries);
+            arrangeGroups();
         }else if(event&&d.at&&tabs.has(d.at)&&tabs.has(d.id)){
-            if(liveGroup(tabs.get(d.id))&&liveGroup(tabs.get(d.id))!==liveGroup(tabs.get(d.at)))delete tabs.get(d.id).group;
+            const target=liveGroup(tabs.get(d.at));
+            if(target&&!tabs.get(d.id).pinned)tabs.get(d.id).group=target;
+            else delete tabs.get(d.id).group;
             const ordered=[...tabs],from=ordered.findIndex(x=>x[0]===d.id),to=ordered.findIndex(x=>x[0]===d.at);
             ordered.splice(to,0,ordered.splice(from,1)[0]);tabs=new Map(ordered);
             arrangeGroups();

@@ -67,7 +67,7 @@
     // Read all geometry before writing styles; no interleaved DOM writes/layout reads.
     const tr=tile?.isConnected?tile.getBoundingClientRect():null;
     const mr=mag?.isConnected?mag.getBoundingClientRect():null;
-    if(inHome&&homeActive){
+    if(inHome&&homeActive&&root.classList.contains('living')){
       const mx=(Math.round(((x/Math.max(1,innerWidth)-.5)*-18)*2)/2)+'px';
       const my=(Math.round(((y/Math.max(1,innerHeight)-.5)*-18)*2)/2)+'px';
       if(mx!==wallX){root.style.setProperty('--mx',mx);wallX=mx}

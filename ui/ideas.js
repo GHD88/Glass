@@ -138,6 +138,7 @@ function ideaMenu(){
     ];
 }
 function showShelf(){
+    if($("capCount"))$("capCount").textContent=shelf.length;
     dialog('shelf','Полка ссылок','bookmark',
         '<form id="pushLink" class="line"><input type="text" required placeholder="Вставьте или перетащите ссылку"><button class="primary">Добавить</button></form>'+
         (eligible(activeTabId)?row('shelve','plus','Текущая страница',activeTabId):'')+

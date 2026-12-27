@@ -1,4 +1,4 @@
-﻿#if TEST
+#if TEST
 using System;
 using System.IO;
 using System.Drawing;
@@ -10,6 +10,13 @@ sealed partial class Glass {
         await Eval("dismiss();window.arcErrors=[];addEventListener('error',e=>arcErrors.push(e.message));act('home');");
         await Task.Delay(500);
         await AssertUI("Classic default", "document.body.dataset.arcLayout==='classic'&&!document.body.classList.contains('vertical')&&$('arcRail').offsetWidth===0");
+        await AssertUI("New topbar is compact and leaves home footer visible","(()=>{const t=$('glassTop').getBoundingClientRect(),m=$('main').getBoundingClientRect(),f=document.querySelector('#home footer').getBoundingClientRect();return t.height===36&&m.bottom<=innerHeight+1&&f.bottom<=innerHeight+1&&$('win').parentElement===$('glassTop')})()");
+        await Eval("$('gtisland').click()");
+        await AssertUI("Topbar search opens tab picker","modal==='tablist'&&!!$('tabQuery')");
+        await Eval("dismiss();topbar.addLink('https://sample.invalid/shelf','QA shelf');$('gtshelfBtn').click()");
+        await AssertUI("Topbar shelf and legacy share link","modal==='topShelf'&&$('gtcount').textContent==='1'&&$('gtpanel').textContent.includes('QA shelf')&&shelf.some(v=>v.uri==='https://sample.invalid/shelf')");
+        await Eval("dismiss();topbar.removeLink('https://sample.invalid/shelf')");
+        await AssertUI("Removed shelf item clears both views","$('gtcount').textContent==='0'&&!shelf.length");
         await Snapshot("ClassicHome",ui.CoreWebView2);
         await AssertUI("Classic account button remains visible", "$('profileButton').getBoundingClientRect().width>0");
         await Eval("act('gMenu')");

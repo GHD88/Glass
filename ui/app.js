@@ -248,6 +248,7 @@ function drawHome(){
 }
 let sessionTimer;
 function drawTabs(persistImmediately=false){
+    window.topbar?.sync();
     renderStrip();
     if(isDesktop&&typeof glassCloud!=='undefined')glassCloud.mountRemoteTabs();
     if(isDesktop&&!restoring){
@@ -258,6 +259,7 @@ function drawTabs(persistImmediately=false){
 }
 function updateStar(){$('address').querySelector('button').innerHTML=ico('bookmark');$('address').classList.toggle('marked',active().isFavorite)}
 function updateNavigationUI(){
+    window.topbar?.sync();
     const t=active();
     if(isDesktop)renderFailure(t);
     $('page').hidden=t.home;
@@ -338,7 +340,7 @@ function dismiss(){
     if(isDesktop&&modal)exitPopup();
     closeBranch();
     if(isDesktop&&modal==='article')leaveArticle();
-    if(isDesktop&&modal==='shelf')host('shelfDrop',{on:false});
+    if(isDesktop&&['shelf','topShelf'].includes(modal))host('shelfDrop',{on:false});
     if(isDesktop&&modal==='themes')document.querySelector('[data-act=themeDrawer]')?.focus();
     if(isDesktop)clearMatches();
     if(themeEdit&&!$('config')?.contains($('wallfile'))){themeEdit=null;apply(pref.theme)}
@@ -353,7 +355,7 @@ function dialog(type,title,icon,body,back='dismiss'){
     if(typeof cancelGlassPasskey==='function')cancelGlassPasskey();
     if(typeof cancelGlassIdentity==='function')cancelGlassIdentity();
     closeBranch();
-    if(isDesktop&&modal==='shelf'&&type!=='shelf')host('shelfDrop',{on:false});
+    if(isDesktop&&['shelf','topShelf'].includes(modal)&&type!=='shelf')host('shelfDrop',{on:false});
     if(isDesktop&&embedded(type,title,body))return;
     hidePeek();modal=type;
     $('overlay').hidden=false;

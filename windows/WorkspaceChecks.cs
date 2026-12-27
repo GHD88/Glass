@@ -1,4 +1,4 @@
-﻿#if TEST
+#if TEST
 using System;
 using System.IO;
 using System.Drawing;
@@ -35,7 +35,11 @@ sealed partial class Glass{
 
         await AssertUI("Drag cleanup and reuse","(()=>{const a=$('tab-4'),b=$('tab-3');a.classList.add('carried');b.classList.add('drop');dragTab={moving:true,id:4};finishDrag(null);return a===$('tab-4')&&!a.classList.contains('carried')&&!b.classList.contains('drop')})()");
         await Press(Keys.Control|Keys.K,site);
-        await AssertUI("Menu Ctrl K","modal==='menu'&&document.activeElement.id==='findAction'&&$$('.actionTiles button').length===4");
+        await AssertUI("Tab search Ctrl K","modal==='tablist'&&document.activeElement.id==='tabQuery'");
+        await Press(Keys.Escape);
+        await Eval("act('menu')");
+        await Task.Delay(420);
+        await AssertUI("Command menu","modal==='menu'&&document.activeElement.id==='findAction'&&$$('.actionTiles button').length===4");
         await WindowPreview("Menu096");
         await Eval("$('findAction').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
         await AssertUI("Command navigation","!!document.querySelector('#actions .picked[data-act=history]')");

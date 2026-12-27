@@ -77,6 +77,65 @@ sealed partial class Glass {
         open.focus({preventScroll:true});setTimeout(()=>panel.remove(),30000);
         return 'ready'
     })()";
+    readonly System.Windows.Forms.Timer miniClock=new System.Windows.Forms.Timer {Interval=500};
+    int miniTab,miniLast;
+    bool miniAway,miniBusy;
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetForegroundWindow")]
+    static extern IntPtr MiniForeground();
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowRect")]
+    static extern bool MiniRect(IntPtr hwnd,out System.Drawing.Rectangle rect);
+    bool MiniCovered(){
+        if(Frame.WindowState==FormWindowState.Minimized)return true;
+        var hwnd=MiniForeground();
+        if(hwnd==IntPtr.Zero||hwnd==Frame.Handle||Frame.ContainsFocus)return false;
+        System.Drawing.Rectangle r;
+        if(!MiniRect(hwnd,out r))return false;
+        var screen=Screen.FromHandle(Frame.Handle).Bounds;
+        // GetWindowRect writes left, top, right, bottom.
+        return r.X<=screen.Left&&r.Y<=screen.Top&&r.Width>=screen.Right&&r.Height>=screen.Bottom;
+    }
+    void InitMini(){
+        miniClock.Tick+=delegate{UpdateMini();};
+        FormClosed+=delegate{miniClock.Dispose();};
+        miniClock.Start();
+    }
+    async void UpdateMini(){
+        if(miniBusy||IsDisposed)return;
+        miniBusy=true;
+        try{
+            bool away=MiniCovered();
+            bool enter=away&&!miniAway;
+            miniAway=away;
+            Page page;
+            if(miniTab>0){
+                if(!pages.TryGetValue(miniTab,out page)||page.view.IsDisposed){miniTab=0;return;}
+                var web=page.view.CoreWebView2;
+                if(!away&&miniLast==miniTab){
+                    await web.ExecuteScriptAsync("document.pictureInPictureElement?document.exitPictureInPicture().catch(()=>{}):null");
+                    miniTab=0;
+                }else if(await web.ExecuteScriptAsync("!!document.pictureInPictureElement")!="true")miniTab=0;
+                return;
+            }
+            if(!enter||!pages.TryGetValue(miniLast,out page)||!page.loaded||page.loading)return;
+            var core=page.view.CoreWebView2;
+            Uri site;
+            if(!Uri.TryCreate(core.Source,UriKind.Absolute,out site)||!(site.Host=="youtube.com"||site.Host.EndsWith(".youtube.com",StringComparison.OrdinalIgnoreCase)))return;
+            var ok=await core.ExecuteScriptAsync(@"(async()=>{
+                if(document.pictureInPictureElement||!document.pictureInPictureEnabled)return false;
+                const v=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&v.readyState>=2&&v.videoWidth&&!v.disablePictureInPicture).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
+                if(!v)return false;
+                try{await v.requestPictureInPicture();return true}catch{return false}
+            })()");
+            if(ok=="true")miniTab=page.id;
+        }catch(Exception){miniTab=0;}finally{miniBusy=false;}
+    }
+    async void PauseOtherMini(Page source){
+        if(!source.view.CoreWebView2.IsDocumentPlayingAudio||source.view.CoreWebView2.IsMuted)return;
+        foreach(var page in new List<Page>(pages.Values)){
+            if(page==source||!page.loaded||page.view.IsDisposed)continue;
+            try{await page.view.CoreWebView2.ExecuteScriptAsync("document.pictureInPictureElement?.pause()");}catch(Exception){}
+        }
+    }
     async void FloatVideo(Page p){
         if(p==null||p.id<=0||!p.loaded||p.loading)return;
         try{

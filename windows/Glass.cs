@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Args = System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("GLASS")]
 [assembly:System.Reflection.AssemblyProduct("GLASS Browser")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.41")]
+[assembly:System.Reflection.AssemblyVersion("1.0.0.42")]
 
 sealed partial class Glass : Form {
     readonly string Shell = "https://glass.invalid/index.html";
@@ -135,6 +135,7 @@ sealed partial class Glass : Form {
         Resize += delegate { if(modeHost==null){SyncWebViewVisibility();SyncFrame();} };
         Activated += delegate { if(modeHost==null)RefreshPresentedViews(); };
         LocationChanged += delegate { if(modeHost==null)SyncFrame(); };
+        InitMini();
         FormClosing += delegate { ClearSiteNotices();StopVideoAll();SaveClosedWindowHistory();CancelExternalApp(false);CancelGoogleIdentity();CancelPasskey();StopDockWatch();StopShellReadiness();ClearQuickShot(); HideStartupCover();ready=false;foreach(var task in translations.Values)task.stop.Cancel();DisposeAlternate();timer.Dispose();localClient.Dispose();online.Dispose();gemKey=""; };
     }
     protected override CreateParams CreateParams {
@@ -273,7 +274,7 @@ sealed partial class Glass : Form {
                 case Keys.B: action=e.Shift?"toggleMarks":"favorites"; break;
                 case Keys.Tab: action=e.Shift?"recentBack":"recentNext"; break;
                 case Keys.P: if(e.Shift)action="floatVideo";break;
-                case Keys.K: action=e.Shift?"findWords":"menu"; break;
+                case Keys.K: action=e.Shift?"findWords":"tablist"; break;
                 case Keys.M: if(e.Shift)action="tasks"; break;
                 case Keys.F: action=e.Shift?"focusMode":"pageFind";break;
                 case Keys.Add:case Keys.Oemplus:action="zoomIn";break;

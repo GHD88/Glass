@@ -143,7 +143,7 @@ function showShelf(){
         '<form id="pushLink" class="line"><input type="text" required placeholder="Вставьте или перетащите ссылку"><button class="primary">Добавить</button></form>'+
         (eligible(activeTabId)?row('shelve','plus','Текущая страница',activeTabId):'')+
         shelf.map((v,i)=>`<div class="line stash"><label><input type="checkbox" checked value="${i}"><span>${h(v.title)}<small>${h(domain(v.uri))}</small></span></label>${button('unshelve','x','Убрать',i)}</div>`).join('')+
-        (shelf.length?'<div class="line"><button class="primary" data-act="openShelf">Открыть выбранные</button><button data-act="storeShelf">В группу</button></div>':'<p>Полка хранится до закрытия окна.</p>'));
+        (shelf.length?'<div class="line"><button class="primary" data-act="openShelf">Открыть выбранные</button><button data-act="storeShelf">В группу</button></div>':'<p>Полка ссылок доступна и в верхней панели.</p>'));
     host('shelfDrop',{on:true});
     const form=$('pushLink');
     form.onsubmit=e=>{e.preventDefault();addShelf(address(form.elements[0].value,false))};
@@ -152,6 +152,7 @@ function showShelf(){
 }
 function addShelf(uri,title,favicon){
     if(!web(uri))return toast('Нужна ссылка HTTP или HTTPS');
+    if(window.topbar?.addLink)window.topbar.addLink(uri,title||domain(uri));
     if(!shelf.some(v=>v.uri===uri))shelf.push({uri,title:title||domain(uri),favicon:validTabIcon(favicon)?favicon:''});
     showShelf();
 }
@@ -315,7 +316,7 @@ function ideasAction(action,arg){
     case 'undoSet':undoSet();break;
     case 'shelf':showShelf();break;
     case 'shelve':if(t)addShelf(t.uri,t.title,t.favicon);break;
-    case 'unshelve':shelf.splice(+arg,1);showShelf();break;
+    case 'unshelve':{const v=shelf[+arg];if(v&&window.topbar?.removeLink)window.topbar.removeLink(v.uri);else shelf.splice(+arg,1);showShelf();break;}
     case 'storeShelf':case 'openShelf':{
         const links=$$('.stash input:checked').map(el=>shelf[+el.value]);
         if(!links.length){toast('Выберите ссылки');break}

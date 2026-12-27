@@ -55,8 +55,14 @@
 <script defer src='motion.js'></script>
 <link rel="stylesheet" href="refinements.css">
 <link rel="stylesheet" href="schemes.css">
+<link rel="stylesheet" href="topbar.css"><script defer src="topbar.js"></script>
 </head>
 <body>
+<div id="glassTop" hidden><header>
+  <button class="cap" id="gtplayer"><b id="gtplay">▶</b><span id="gttitle">Ничего не играет</span></button>
+  <div class="gtGrip"></div><button class="cap" id="gtisland"><span id="gtpage">Поиск или адрес</span><small>Ctrl K</small><i id="gtload"></i></button>
+  <div class="gtGrip"></div><button class="cap" id="gtshelfBtn">Полка <b id="gtcount">0</b></button>
+  </header></div>
 <header id="strip">
 <button data-act="home" class="brand" title="Главная"><img src="glass.svg" alt="GLASS"></button>
 <button id="orientation" class="pc" data-act="orientation" data-i="panels-top-left" title="Стиль браузера · Ctrl+Shift+U" aria-label="Выбрать стиль браузера"></button>
@@ -80,9 +86,7 @@
 <nav id="bar" hidden>
 <button data-act="back" data-i="arrow-left" title="Назад"></button><button data-act="forward" data-i="arrow-right" title="Вперёд"></button>
 <button data-act="reload" title="Обновить"></button><button class="extra" data-act="home" data-i="house" title="Главная"></button>
-<button type="button" class="glassCap mediaCap" data-act="gMediaCenter" title="Управление воспроизведением" aria-label="Медиаплеер"><span aria-hidden="true">♫</span><span class="capText">Плеер</span></button>
 <form id="address"><span id="protocol"></span><input id="url" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"><button type="button" data-act="bookmark" title="Закладка · Ctrl+D"></button></form>
-<button type="button" class="glassCap shelfCap" data-act="shelf" title="Полка ссылок" aria-label="Полка ссылок"><span data-i="layers"></span><span class="capText">Полка</span><b id="capCount">0</b></button>
 <button class="pc" data-act="prompt" data-i="file-text-sparkles" title="Обсудить страницу с ИИ · Ctrl+Shift+S"></button>
 <button data-act="ai" data-i="sparkles" title="Спросить ИИ"></button><button data-act="menu" data-i="ellipsis" title="Меню"></button>
 </nav>

@@ -119,7 +119,7 @@ sealed partial class Glass {
                 p.hits++;blocked++;statDirty=true;
             }
         };
-        c.IsDocumentPlayingAudioChanged+=(s,e)=>Media(p);
+        c.IsDocumentPlayingAudioChanged+=(s,e)=>{Media(p);PauseOtherMini(p);};
         c.IsMutedChanged+=(s,e)=>Media(p);
         c.DownloadStarting+=(s,e)=>HandleDownload(p,c,e);
     }
@@ -300,6 +300,7 @@ sealed partial class Glass {
             case "profileLockEnable":case "profileLockDisable":case "profileLockNow":BeginInvoke(new Action(()=>ProfileLockCommand(command)));break;
             case "trayBackground":TrayBackgroundOption(a);break;
             case "trayHide":BeginInvoke(new Action(HideTrayBackground));break;
+            case "miniCurrent":miniLast=p==null?0:p.id;break;
             case "floatVideo":FloatVideo(p);break;
             case "clearForms":if(!incognito)ClearForms((bool)a["passwords"]);break;
             case "searchTint":SetSearchTint(a);break;

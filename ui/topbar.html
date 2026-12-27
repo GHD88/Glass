@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Верхняя строка</title>
+<style>
+body{margin:0;background:#222327;color:#fbe9de;font:13px Georgia,serif}
+header{display:flex;align-items:center;gap:10px;height:48px;padding:0 8px;background:linear-gradient(100deg,#3d231b,#6a3723 45%,#3d231b);-webkit-app-region:drag;app-region:drag}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;-webkit-app-region:no-drag;app-region:no-drag}
+button:focus-visible{outline:2px solid #ffc08a}
+.cap{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:#2a1711;border-radius:14px;white-space:nowrap;min-width:0}
+#player{width:200px}
+#title{overflow:hidden;text-overflow:ellipsis}
+#island{position:relative;align-self:flex-start;flex:0 1 500px;margin:0 auto;height:42px;border:1px solid #c8693c;border-top:0;border-radius:0 0 22px 22px;box-shadow:0 6px 24px #ff7a3c55}
+#island span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+#load{position:absolute;left:22px;bottom:0;height:2px;width:0;background:#ffc08a;transition:width .2s}
+#shelfBtn.over{box-shadow:0 0 0 2px #ffc08a}
+#panel{position:fixed;top:52px;right:130px;width:300px;max-height:360px;overflow:auto;padding:8px;background:#2a1711;border:1px solid #80503a;border-radius:14px}
+#panel[hidden]{display:none}
+.item{display:flex;align-items:center;gap:8px;padding:6px}
+.item img{width:36px;height:36px;object-fit:cover;border-radius:6px}
+.item span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.win{width:36px;height:32px}
+</style>
+</head>
+<body>
+<header>
+  <button class="cap" id="player"><b id="play">▶</b><span id="title">Ничего не играет</span></button>
+  <button class="cap" id="island"><span id="page">Поиск или адрес</span><small>Ctrl K</small><i id="load"></i></button>
+  <button class="cap" id="shelfBtn">Полка <b id="count">0</b></button>
+  <button class="win" data-cmd="minimize" aria-label="Свернуть">—</button>
+  <button class="win" data-cmd="maximize" aria-label="Развернуть">▢</button>
+  <button class="win" data-cmd="close" aria-label="Закрыть">✕</button>
+</header>
+<div id="panel" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Команды браузеру: замените на свой мост (IPC)
+function send(cmd, data) {
+  if (window.chrome?.webview) window.chrome.webview.postMessage({cmd, data});
+  else console.log(cmd, data);
+}
+
+// Вызывайте из браузера
+window.topbar = {
+  setPage(title) { $('page').textContent = title; },
+  setLoading(p) { $('load').style.width = p >= 1 ? '0' : p * 260 + 'px'; },
+  setPlayer(title, playing) { $('title').textContent = title; $('play').textContent = playing ? '❚❚' : '▶'; }
+};
+
+$('player').onclick = () => send('toggle-media');
+$('island').onclick = () => send('open-search');
+document.querySelectorAll('.win').forEach(b => b.onclick = () => send(b.dataset.cmd));
+addEventListener('keydown', e => {
+  if (e.ctrlKey && e.code === 'KeyK') { e.preventDefault(); send('open-search'); }
+  if (e.key === 'Escape') $('panel').hidden = true;
+});
+
+// Полка
+let items = [];
+try { items = JSON.parse(localStorage.getItem('shelf')) || []; } catch {}
+
+function save() {
+  try { localStorage.setItem('shelf', JSON.stringify(items)); }
+  catch { console.warn('Полка переполнена: после перезапуска не всё сохранится'); }
+  render();
+}
+function button(text, fn) {
+  const b = document.createElement('button');
+  b.textContent = text; b.onclick = fn;
+  return b;
+}
+function render() {
+  $('count').textContent = items.length;
+  const panel = $('panel');
+  panel.replaceChildren();
+  if (!items.length) panel.textContent = 'Перетащите сюда ссылку, текст или картинку';
+  items.forEach((it, i) => {
+    const row = document.createElement('div');
+    row.className = 'item'; row.draggable = true;
+    row.ondragstart = e => {
+      e.dataTransfer.setData('text/plain', it.value);
+      if (it.type !== 'text') e.dataTransfer.setData('text/uri-list', it.value);
+    };
+    if (it.type === 'image') {
+      const img = document.createElement('img'); img.src = it.value; row.append(img);
+    }
+    const name = document.createElement('span');
+    name.textContent = it.name || it.value;
+    row.append(name,
+      button('Копировать', () => navigator.clipboard.writeText(it.value)),
+      button('✕', e => { e.stopPropagation(); items.splice(i, 1); save(); }));
+    if (it.type === 'link') name.onclick = () => send('open-url', it.value);
+    panel.append(row);
+  });
+}
+function add(type, value, name) { items.unshift({type, value, name}); save(); }
+
+$('shelfBtn').onclick = () => $('panel').hidden = !$('panel').hidden;
+
+const drop = $('shelfBtn');
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => {
+  e.preventDefault(); drop.classList.remove('over');
+  const data = e.dataTransfer;
+  if (data.files.length) {
+    for (const f of data.files) {
+      if (!f.type.startsWith('image/')) continue; // пока только картинки
+      const r = new FileReader();
+      r.onload = () => add('image', r.result, f.name);
+      r.readAsDataURL(f);
+    }
+    return;
+  }
+  const url = data.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#'));
+  const text = data.getData('text/plain');
+  if (url && /^https?:/.test(url.trim())) {
+    const u = url.trim();
+    add(/\.(png|jpe?g|gif|webp)(\?|$)/i.test(u) ? 'image' : 'link', u);
+  } else if (text) add('text', text);
+};
+render();
+
+// Сообщаем WinForms, где открыт список, чтобы он не обрезался
+new ResizeObserver(() => {
+  const r = $('panel').getBoundingClientRect();
+  const k = window.devicePixelRatio;
+  send('panel', [r.left, r.top, r.width, r.height].map(v => Math.ceil(v * k)).join(','));
+}).observe($('panel'));
+</script>
+</body>
+</html>

@@ -110,7 +110,7 @@ const glassBumper=(()=>{
             '<div id="bumperOfflineHelp"><p><b>Без интернета:</b> команды браузера, локальные выдержки из страниц и PDF, доступные субтитры, OCR и голос Windows. Для свободного чата, перевода и умных планов установите модель Ollama; без модели эти функции недоступны. Обычная навигация по сайтам остаётся доступной.</p></div>'+
             '<div id="bumperGemini" hidden><p>Gemini обрабатывает запросы через официальный API Google. Ключ создаётся в Google AI Studio. Введите его только в защищённом системном окне Glass; ключ не попадает в чат или настройки сайта. Лимиты и стоимость зависят от вашего аккаунта Google.</p>'+
             '<div class="bumperKeyState" id="bumperGeminiState" role="status"></div><div class="bumperKeyActions"><button type="button" id="bumperGeminiConfigure">Настроить ключ</button><button type="button" id="bumperGeminiRemove">Удалить ключ</button></div>'+
-            '<label class="bumperCheck"><input id="bumperGeminiConsent" type="checkbox"> Разрешить Gemini в этом окне. «Пересказ» отправит только ссылку без параметров.</label></div>'+
+            '<label class="bumperCheck"><input id="bumperGeminiConsent" type="checkbox"> Разрешить Gemini в обычных окнах Glass. «Пересказ» отправит только ссылку без параметров.</label></div>'+
             '<div id="bumperGateway" hidden><p>FreeLLMAPI может пересылать запросы и выбранный контент внешнему поставщику. Подключение только по вашему решению. Ключ необязателен, используется только в этом окне и не сохраняется.</p>'+
             '<label>Ключ шлюза (если он требует авторизацию)<input id="bumperGatewayKey" type="password" maxlength="512" autocomplete="off"></label>'+
             '<label class="bumperCheck"><input id="bumperGatewayConsent" type="checkbox"> Я понимаю, что шлюз может передать запрос внешнему ИИ</label></div>'+
@@ -147,9 +147,9 @@ const glassBumper=(()=>{
         }
         tools.append(more);
         const label=$('bumperModelBadge');
-        label.setAttribute('role','button');label.tabIndex=0;label.title='Выбрать модель';
-        label.onclick=()=>{toggleMenu(false);toggleModel(modelPanel.hidden)};
-        label.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();label.click()}};
+        label.tabIndex=-1;
+        label.onclick=null;label.removeAttribute('role');label.removeAttribute('title');
+        label.onkeydown=null;
         function toggleMenu(show){
             if(show)menu.style.setProperty('--tools-bottom',Math.max(46,$('bumperPanel').getBoundingClientRect().bottom-tools.getBoundingClientRect().top+5)+'px');
             menu.hidden=!show;more.setAttribute('aria-expanded',String(show));if(show)menu.querySelector('button')?.focus({preventScroll:true});}
@@ -187,6 +187,7 @@ const glassBumper=(()=>{
         $('bumperGeminiRemove').onclick=()=>{if(!incognito&&s.provider==='gemini'&&!s.pending)host('bumperGeminiRemove',{})};
         $('bumperGeminiConsent').onchange=e=>{s.geminiConsent=e.target.checked===true&&s.geminiConfigured===true&&!incognito&&s.provider==='gemini';
             if(!s.geminiConsent&&s.pending?.provider==='gemini')clearPending();
+            if(!incognito)try{localStorage.setItem(modeKey+'.enabled',String(s.geminiConsent))}catch{}
             s.sessionGemini=s.geminiConsent;host('bumperGeminiAllow',{allowed:geminiReady(s)});drawModels();drawReview();if(geminiReady(s)&&!s.models.length)loadModels()};
         if($('bumperGatewayKey')){$('bumperGatewayKey').value=s.key;$('bumperGatewayKey').oninput=e=>{s.key=e.target.value.slice(0,512)}}
         if($('bumperGatewayConsent')){$('bumperGatewayConsent').checked=!!s.gatewayConsent;$('bumperGatewayConsent').onchange=e=>{s.gatewayConsent=e.target.checked;if(!s.gatewayConsent&&s.pending?.provider==='gateway')clearPending();drawModels();drawReview()}}
@@ -496,11 +497,13 @@ const glassBumper=(()=>{
                 if(fromComposer&&s.context&&s.models.includes(s.model)&&!s.pending&&(s.provider==='ollama'||s.provider==='gemini'&&geminiReady(s)||s.provider==='gateway'&&!incognito&&s.gatewayConsent)){
                     s.context.direct=true;modelSend();
                 }else if(fromComposer){
-                    if(s.model&&s.provider==='ollama'){
+                    if(s.provider==='gemini'&&!incognito&&s.geminiConfigured){
+                        s.context=null;prefill(q);status('Gemini отключён. Откройте ⋯ → Режим ИИ и модель.');
+                    }else if(s.model&&s.provider==='ollama'){
                         s.context.direct=true;loadModels();
                         if(s.pending)s.pending.afterCheck=s.model;
                     }else{
-                        s.context=null;drawReview();prefill(q);showModels();
+                        s.context=null;drawReview();prefill(q);
                         status('Подключите модель и отправьте вопрос. Он остался в строке чата.');
                     }
                 }
@@ -535,10 +538,7 @@ const glassBumper=(()=>{
         status('Читаю выбранный материал локально…');drawModels();
         host('bumperRead',{request:p.id,tabId:p.tabId,uri:p.uri,kind:source});
     }
-    function showModels(){
-        const panel=$('bumperModelPanel');if(!panel)return;
-        panel.hidden=false;panel.open=true;$('bumperModeToggle').setAttribute('aria-expanded','true');
-    }
+
     function summarizeLink(id){
         const s=S();
         if(id!==activeTabId||!eligible())return status('Откройте страницу для пересказа.');
@@ -548,9 +548,9 @@ const glassBumper=(()=>{
         url.search='';url.hash='';
         s.context=null;drawReview();
         if(s.provider!=='gemini'||!geminiReady(s)){
-            showModels();return status('Пересказ по ссылке доступен в Gemini. Выберите его и разрешите подключение в этом окне.');
+            return status('Пересказ по ссылке доступен в Gemini. Выберите его и разрешите подключение в этом окне.');
         }
-        if(!s.model||!s.models.includes(s.model)){showModels();loadModels();return status('Выберите модель Gemini, затем нажмите «Пересказ».')}
+        if(!s.model||!s.models.includes(s.model)){loadModels();return status('Выберите модель Gemini, затем нажмите «Пересказ».')}
         add('user','Перескажи страницу · '+url.hostname);
         s.context={kind:'link',label:'Пересказ',direct:true,prompt:'Кратко перескажи страницу '+url.href,link:url.href,meta:{tabId:id}};
         modelSend();
@@ -683,10 +683,21 @@ const glassBumper=(()=>{
     function event(message,a){
         if(message==='bumperGeminiState'){
             if(incognito)return true;const s=S();s.geminiConfigured=a?.configured===true;
+            if(s.geminiConfigured&&!localStorage.getItem(modeKey)&&!s.pending&&panelOpen()){
+                s.provider='gemini';s.model=previousModel('gemini')||'gemini-3.5-flash-lite';
+                $('bumperProvider').value='gemini';rememberMode(s);
+            }
             if(!s.geminiConfigured){
                 s.geminiConsent=false;s.sessionGemini=false;
                 if(s.provider==='gemini'){if(s.pending?.provider==='gemini')clearPending();s.models=[]}
-            }else if(s.provider==='gemini'&&s.sessionGemini&&!s.geminiConsent&&panelOpen()){
+            }else if(s.provider==='gemini'&&!s.geminiConsent&&panelOpen()){
+                let enabled=false;
+                try{enabled=localStorage.getItem(modeKey+'.enabled')==='true'}catch{}
+                if(!enabled){drawModels();drawReview();return true}
+                s.sessionGemini=true;
+                if(!s.model)s.model='gemini-3.5-flash-lite';
+                s.models=[s.model];
+                rememberMode(s);
                 s.geminiConsent=true;host('bumperGeminiAllow',{allowed:true});
             }
             drawModels();drawReview();return true;

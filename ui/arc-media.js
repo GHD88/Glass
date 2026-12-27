@@ -41,6 +41,7 @@ const glassMedia=(()=>{
  }
  function event(m,a){
    if(m!=='mediaCenterState')return false;
+   if(a.request===1999999){window.topbar?.media(a.rows||[]);return true}
    if(modal==='glassMedia'&&Array.isArray(a.rows)&&a.request<=request&&a.request>0){tabRows=a.rows;render()}return true;
  }
  return {open,event};

@@ -1,4 +1,4 @@
-﻿#if TEST
+#if TEST
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -93,6 +93,7 @@ sealed partial class Glass {
         await Eval("$('bumperGeminiConfigure').click()");
         await WaitBackground("$('bumperGeminiState').textContent==='Ключ настроен'&&!$('bumperGeminiConsent').disabled");
         await AssertUI("Key setup is native-only; the shell receives configured boolean", "!$('bumperGemini').querySelector('input[type=password]')&&bumperGeminiCalls.some(c=>c.message==='bumperGeminiConfigure'&&Object.keys(c.args).length===0)&&$('bumperModels').disabled");
+        await AssertUI("Saved key alone cannot silently enable Gemini","!bumperGeminiAllowed&&!$('bumperGeminiConsent').checked");
         await Eval("$('bumperGeminiConsent').checked=true;$('bumperGeminiConsent').dispatchEvent(new Event('change',{bubbles:true}));$('bumperModels').click()");
         await WaitBackground("$('bumperModel').value==='gemini-fixture'");
         await AssertUI("Model discovery is explicit and sends no text or secret", "bumperGeminiAllowed&&!bumperOffline&&bumperGeminiCalls.some(c=>c.message==='bumperGeminiModels'&&Object.keys(c.args).length===1)&&!bumperGeminiCalls.some(c=>c.message==='bumperGeminiChat')&&!$('bumperModelSend').disabled");

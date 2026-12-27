@@ -7,7 +7,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.Linq;
 [assembly:AssemblyTitle("GLASS — Установка")]
-[assembly:AssemblyVersion("1.0.0.41")]
+[assembly:AssemblyVersion("1.0.0.42")]
 [assembly:AssemblyProduct("Glass 1.0")]
 
 sealed partial class Setup : Form {

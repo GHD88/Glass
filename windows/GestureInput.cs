@@ -16,29 +16,64 @@ sealed partial class Glass {
     static bool GestureModifier(){return GestureKeyDown(0x12)&&!GestureKeyDown(0x11)&&!GestureKeyDown(0x10)&&!GestureKeyDown(0x5B)&&!GestureKeyDown(0x5C);}
     readonly Timer gestureTimer=new Timer{Interval=22};
     Timer chatMonitor;
-    void WatchChatDismissal(bool visible){
-        if(!visible){if(chatMonitor!=null)chatMonitor.Stop();return;}
-        if(chatMonitor==null){
-            chatMonitor=new Timer{Interval=22};
-            bool held=false,startedOnPage=false;
-            chatMonitor.Tick+=delegate{
-                bool down=GestureKeyDown(1)||GestureKeyDown(2)||GestureKeyDown(4);
-                if(down==held)return;
-                held=down;
-                if(!ready||!ModeActive||FrameIconic()||Frame.profileBlocked||DockForegroundWindow()!=Frame.Handle){
-                    startedOnPage=false;return;
-                }
-                if(down){
-                    startedOnPage=false;
-                    var point=Cursor.Position;
-                    foreach(var page in pages.Values)if(GestureOverPage(page,point)){startedOnPage=true;break;}
-                }else if(startedOnPage){
-                    startedOnPage=false;
-                    Send("dismissPageChat",new{});
-                }
-            };
-            Disposed+=delegate{chatMonitor.Dispose();};
+    ContextMouseProc chatOutsideProc;
+    IntPtr chatOutsideHook;
+    bool chatWatched,chatWatchInitialized,chatPressOnPage;
+    int chatWatchGeneration;
+    long chatDownButton;
+    bool ChatPageAt(Point point){
+        if(!ready||!ModeActive||FrameIconic()||Frame.profileBlocked)return false;
+        var hit=GestureWindowAt(point);
+        if(hit==IntPtr.Zero)return false;
+        foreach(var page in pages.Values){
+            var v=page.view;
+            if(page.id>0&&v!=null&&!v.IsDisposed&&v.Visible&&v.IsHandleCreated&&
+                v.RectangleToScreen(v.ClientRectangle).Contains(point)&&(hit==v.Handle||GestureIsChild(v.Handle,hit)))return true;
         }
+        return false;
+    }
+    void ChatPointerReleased(){
+        if(!chatPressOnPage)return;
+        chatPressOnPage=false;
+        int generation=chatWatchGeneration;
+        try{BeginInvoke(new Action(()=>{if(chatWatched&&generation==chatWatchGeneration)Send("dismissPageChat",new{});}));}catch{}
+    }
+    void StopChatWatch(){
+        chatWatched=false;chatPressOnPage=false;chatDownButton=0;chatWatchGeneration++;
+        if(chatMonitor!=null){chatMonitor.Stop();chatMonitor.Dispose();chatMonitor=null;}
+        if(chatOutsideHook!=IntPtr.Zero){ContextUninstallMouse(chatOutsideHook);chatOutsideHook=IntPtr.Zero;}
+    }
+    void WatchChatDismissal(bool visible){
+        if(!visible){if(chatWatched)StopChatWatch();return;}
+        if(chatWatched)return;
+        chatWatched=true;chatWatchGeneration++;
+        if(!chatWatchInitialized){chatWatchInitialized=true;FormClosing+=delegate{StopChatWatch();};Disposed+=delegate{StopChatWatch();};}
+        // Watch only while the ordinary chat is visible. The WebView child
+        // receives actual mouse clicks; do not capture or consume them.
+        chatOutsideProc=(code,message,data)=>{
+            try{
+                long msg=message.ToInt64();
+                if(code>=0&&chatWatched){
+                    if(msg==0x0201||msg==0x0204||msg==0x0207){
+                        chatDownButton=msg;
+                        chatPressOnPage=ChatPageAt(new Point(System.Runtime.InteropServices.Marshal.ReadInt32(data,0),System.Runtime.InteropServices.Marshal.ReadInt32(data,4)));
+                    }else if(chatDownButton!=0&&msg==chatDownButton+1){chatDownButton=0;ChatPointerReleased();}
+                }
+            }catch{}
+            return ContextNextMouse(IntPtr.Zero,code,message,data);
+        };
+        try{chatOutsideHook=ContextInstallMouse(14,chatOutsideProc,ContextModule(null),0);}catch{}
+        if(chatOutsideHook!=IntPtr.Zero)return;
+        // The older polling path remains a fallback if Windows blocks the hook.
+        chatMonitor=new Timer{Interval=16};
+        bool held=GestureKeyDown(1)||GestureKeyDown(2)||GestureKeyDown(4);
+        chatMonitor.Tick+=delegate{
+            bool down=GestureKeyDown(1)||GestureKeyDown(2)||GestureKeyDown(4);
+            if(down==held)return;
+            held=down;
+            if(down)chatPressOnPage=ChatPageAt(Cursor.Position);
+            else ChatPointerReleased();
+        };
         chatMonitor.Start();
     }
     readonly Dictionary<string,string> gestureActions=new Dictionary<string,string>();

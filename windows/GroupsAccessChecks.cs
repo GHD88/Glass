@@ -14,7 +14,7 @@ sealed partial class Glass {
         await Eval("$('clusterSite').click();$('clusterSaveHome').checked=true;$('clusterForm').requestSubmit()");
         await AssertUI("Two related tabs and saved copy","liveGroup(tabs.get(a1))===liveGroup(tabs.get(a2))&&liveGroup(tabs.get(a1)).title==='Документы'&&space().groups.at(-1).links.length===2");
         await Eval("document.querySelector('.groupChip').click()");
-        await AssertUI("Collapse without closing","tabs.has(a1)&&tabs.has(a2)&&$('tab-'+a2).hidden&&JSON.parse(localStorage.getItem(sessionKey)).tabs.some(t=>t.cluster?.folded)");
+        await AssertUI("Collapse without closing or switching the active page","tabs.has(a1)&&tabs.has(a2)&&activeTabId===a1&&!$('tab-'+a1).hidden&&$('tab-'+a2).hidden&&JSON.parse(localStorage.getItem(sessionKey)).tabs.some(t=>t.cluster?.folded)");
         await Eval("switchToTab(a1);editTabGroup(a1);document.querySelector('[data-act=clusterNewTab]').click()");
         await AssertUI("New member and auto expand","!liveGroup(active()).folded&&active().group===tabs.get(a1).group&&active().home");
         await Eval("switchToTab(a1);act('prompt');act('source','summary')");

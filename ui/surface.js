@@ -225,5 +225,5 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>{
     if(!e.matches)return;
     if(pendingLayout){cancelAnimationFrame(pendingLayout);pendingLayout=0;}
     while(closingTabEffects.length)closingTabEffects[0].finish();
-    for(const node of document.querySelectorAll('#tabs > *,#railTabs > *'))node.tabLayoutSlide?.cancel();
+    for(const node of document.querySelectorAll('#tabs > *,#railTabs > *')){node.tabLayoutSlide?.cancel();node.groupReveal?.cancel();node.glassGroupWave?.cancel()}
 });

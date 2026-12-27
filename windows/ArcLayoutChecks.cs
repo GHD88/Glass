@@ -4,6 +4,22 @@ using System.IO;
 using System.Drawing;
 using System.Threading.Tasks;
 sealed partial class Glass {
+    async Task HomeAskFocusFixture(){
+        Check("Disposable profile",DeviceRoot==Path.Combine(Root,"testing"));
+        Size=new Size(1320,850);await Eval("dismiss();act('home');glassArc.chooseStyle('classic')");await Task.Delay(350);
+        foreach(string theme in new[]{"Violet","Clay"}){
+            await Eval("Object.assign(pref.theme,{name:'"+theme+"',bg:'"+theme+"',color:themes."+theme+"[0],mode:'dark'});apply(pref.theme)");
+            await MiddleClick(ui.CoreWebView2,ClickPoint("#search [data-act=ask]"),"left");
+            await WaitBackground("!!$('homeAsk')");
+            await Eval("const askText=$('homeAsk').querySelector('textarea');askText.value='открой ютуб';askText.focus()");
+            await AssertUI(theme+" home search AI field focused without inner border, shadow or square ring","(()=>{const t=$('homeAsk').querySelector('textarea'),s=getComputedStyle(t),outer=getComputedStyle(t.parentElement);return document.activeElement===t&&s.outlineStyle==='none'&&parseFloat(s.borderTopWidth)===0&&s.boxShadow==='none'&&parseFloat(outer.borderTopLeftRadius)>=10&&outer.boxShadow!=='none'})()");
+            var capture=Snapshot("HomeAsk"+theme,ui.CoreWebView2);
+            if(await Task.WhenAny(capture,Task.Delay(5000))==capture)await capture;else Log("Screenshot capture timed out");
+            await Eval("$('homeAsk').closeQuestion()");
+            await Task.Delay(250);
+        }
+        Log("HOME ASK FOCUS PASS");Close();
+    }
     async Task ArcLayoutFixture(){
         Check("Isolated profile",DeviceRoot==Path.Combine(Root,"testing"));
         Size=new Size(1440,920);
@@ -13,6 +29,27 @@ sealed partial class Glass {
         await AssertUI("Classic media and shelf beside window controls, home footer visible","(()=>{const m=$('main').getBoundingClientRect(),f=document.querySelector('#home footer').getBoundingClientRect();return !$('glassTop').offsetHeight&&m.bottom<=innerHeight+1&&f.bottom<=innerHeight+1&&$('win').parentElement===$('strip')&&$('gtplayer').parentElement===$('strip')&&$('gtshelfBtn').offsetWidth>0&&$('win').getBoundingClientRect().left-$('gtshelfBtn').getBoundingClientRect().right<=12})()");
         await Eval("$('gtplayer').click()");
         await AssertUI("Mini player shows controls and stays in viewport","modal==='miniMusic'&&!!$('miniTrack')&&!!$('miniToggle')&&(()=>{const a=$('dialog').getBoundingClientRect();return a.left>=0&&a.top>=0&&a.right<=innerWidth+1&&a.bottom<=innerHeight+1})()");
+        await AssertUI("Mini player artwork and all controls fit without scrolling","(()=>{const a=$('dialog'),c=a.querySelector('.content'),r=a.getBoundingClientRect();return a.scrollHeight<=a.clientHeight+1&&c.scrollHeight<=c.clientHeight+1&&document.querySelector('.miniArt').offsetWidth<=60&&[...a.querySelectorAll('[data-mini]')].every(b=>{const s=b.getBoundingClientRect();return s.height>0&&s.bottom<=r.bottom+1&&s.right<=r.right+1})})()");
+        Size=new Size(480,430);await Task.Delay(350);
+        await AssertUI("Mini player fits minimum Windows window","(()=>{const a=$('dialog'),r=a.getBoundingClientRect(),c=a.querySelector('.content');return r.top>=0&&r.left>=0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1&&a.scrollHeight<=a.clientHeight+1&&c.scrollHeight<=c.clientHeight+1&&[...a.querySelectorAll('[data-mini]')].every(b=>b.getBoundingClientRect().bottom<=r.bottom+1)})()");
+        Size=new Size(1440,920);await Task.Delay(300);await Eval("dismiss()");
+        Check("Native shell drop enabled with shelf closed",ui.AllowExternalDrop);
+        await Eval("window.qaShelfDrop=(target,type,value)=>{const data=new DataTransfer();data.setData(type,value);const event=new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data});target.dispatchEvent(event);return event.defaultPrevented};window.qaShelfBlocked=qaShelfDrop($('home'),'text/uri-list','https://sample.invalid/not-saved')");
+        await AssertUI("Outside shell drop prevents navigation and adds nothing","qaShelfBlocked&&$('gtcount').textContent==='0'&&!modal");
+        await Eval("qaShelfDrop($('gtshelfBtn'),'text/uri-list','# comment\\r\\nhttps://sample.invalid/drop-link')");
+        await AssertUI("Drop on closed shelf icon opens and persists link","modal==='topShelf'&&$('gtcount').textContent==='1'&&JSON.parse(localStorage.getItem('glass.topShelf.v1')).some(v=>v.type==='link'&&v.value==='https://sample.invalid/drop-link')");
+        await Eval("qaShelfDrop($('gtpanel'),'text/plain','Shelf fixture selection');qaShelfDrop($('gtpanel'),'text/plain','Shelf fixture selection');qaShelfDrop($('gtpanel'),'text/uri-list','https://sample.invalid/drop-link');qaShelfDrop($('gtpanel'),'text/uri-list','file:///C:/test.txt')");
+        await AssertUI("Panel accepts text, deduplicates and rejects unsafe URI","$('gtcount').textContent==='2'&&JSON.parse(localStorage.getItem('glass.topShelf.v1')).length===2&&$('gtpanel').textContent.includes('Shelf fixture selection')");
+        await Eval("while($('gtpanel').querySelector('.item button[aria-label=\\\"Убрать с полки\\\"]'))$('gtpanel').querySelector('.item button[aria-label=\\\"Убрать с полки\\\"]').click();dismiss()");
+        await AssertUI("Delete removes persisted items while closing keeps native drop enabled","$('gtcount').textContent==='0'&&JSON.parse(localStorage.getItem('glass.topShelf.v1')).length===0");
+        Check("Native shelf target stays enabled after closing",ui.AllowExternalDrop);
+        File.WriteAllText(Path.Combine(DeviceRoot,"shelf-pointer.html"),"<title>Shelf pointer fixture</title><p>Fixture tab</p>");
+        await Eval("window.qaShelfId=createNewTab(true,'https://sample.invalid/shelf-pointer.html')");
+        await WaitBackground("tabs.get(qaShelfId)?.title==='Shelf pointer fixture'&&!tabs.get(qaShelfId).isLoading&&eligible(qaShelfId)");
+        await Eval("const shelfTab=$('tab-'+qaShelfId).querySelector('[data-act=switch]'),shelfFrom=shelfTab.getBoundingClientRect(),shelfTo=$('gtshelfBtn').getBoundingClientRect();beginDrag({target:shelfTab,clientX:shelfFrom.x+8,clientY:shelfFrom.y+8});window.qaPointerMove=null;try{moveDrag({buttons:1,clientX:shelfTo.x+shelfTo.width/2,clientY:shelfTo.y+shelfTo.height/2});qaPointerMove=!!dragTab?.onShelf;finishDrag({clientX:shelfTo.x+shelfTo.width/2,clientY:shelfTo.y+shelfTo.height/2})}catch(e){qaPointerMove=String(e)}");
+        Log("Pointer shelf drag result: "+await Eval("[qaPointerMove,modal,eligible(qaShelfId),$('gtcount').textContent]"));
+        await AssertUI("Pointer tab drop prioritizes shelf without closing tab","modal==='topShelf'&&tabs.has(qaShelfId)&&activeTabId===qaShelfId&&shelf.some(v=>v.uri==='https://sample.invalid/shelf-pointer.html')&&$('gtcount').textContent==='1'");
+        await Eval("dismiss();topbar.removeLink('https://sample.invalid/shelf-pointer.html');closeTab(qaShelfId);act('home')");
         await Eval("dismiss();topbar.addLink('https://sample.invalid/shelf','QA shelf');$('gtshelfBtn').click()");
         await AssertUI("Topbar shelf and legacy share link","modal==='topShelf'&&$('gtcount').textContent==='1'&&$('gtpanel').textContent.includes('QA shelf')&&shelf.some(v=>v.uri==='https://sample.invalid/shelf')");
         await Eval("dismiss();topbar.removeLink('https://sample.invalid/shelf')");
@@ -70,7 +107,13 @@ sealed partial class Glass {
         await Eval("window.qaDragCalls=[];window.savedHost=host;host=(m,a)=>{if(m==='drag'||m==='maximize')qaDragCalls.push(m)};for(const e of [$('arcDragLeft'),$('drag'),$('strip')])e.dispatchEvent(new MouseEvent('mousedown',{button:0,detail:1,bubbles:true}));$('arcDragLeft').dispatchEvent(new MouseEvent('mousedown',{button:0,detail:2,bubbles:true}));$('url').dispatchEvent(new MouseEvent('mousedown',{button:0,detail:1,bubbles:true}));host=savedHost;");
         await AssertUI("Both title grips and strip drag; double click maximizes; address remains editable","qaDragCalls.join(',')==='drag,drag,drag,maximize'");
         await Snapshot("ArcHome",ui.CoreWebView2);
-        await AssertUI("Space profile and extensions on the right","$('profileButton').offsetWidth>0&&$('addonButton').getBoundingClientRect().left>=$('address').getBoundingClientRect().right");
+        await AssertUI("Space account remains on right; duplicate tools move to visible rail","$('profileButton').offsetWidth>0&&$('profileButton').getBoundingClientRect().left>=$('address').getBoundingClientRect().right&&!$('addonButton').offsetWidth&&document.querySelector('#arcRail [data-act=addons]').offsetWidth>0&&document.querySelector('#arcRail [data-act=recentFiles]').offsetWidth>0");
+        await AssertUI("AI profile menu order","$('aiTool').getBoundingClientRect().right<=$('profileButton').getBoundingClientRect().left+1&&$('profileButton').getBoundingClientRect().right<=document.querySelector('#bar [data-act=menu]').getBoundingClientRect().left+1");
+        await Eval("document.querySelector('#arcRail [data-act=addons]').click()");
+        await AssertUI("Extensions accessible from side rail","modal==='addons'&&$('dialog').getBoundingClientRect().left>=0&&$('dialog').getBoundingClientRect().right<=innerWidth+1");
+        await Eval("dismiss();document.querySelector('#arcRail [data-act=recentFiles]').click()");
+        await AssertUI("Recent downloads and full history reachable from rail","modal==='recentFiles'&&!!$('dialog').querySelector('[data-act=downloads]')");
+        await Eval("dismiss()");
         await Eval("act('gMenu');document.querySelector('[data-category=\"5\"]').click();document.querySelector('#actions [data-act=gProfile]').click()");
         await AssertUI("G menu opens profile settings","!!$('profileSettingsBack')");
         await Eval("$('profileSettingsBack').click()");

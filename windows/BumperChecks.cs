@@ -1,8 +1,81 @@
 #if TEST
 using System;
+using System.Windows.Forms;
+using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
 sealed partial class Glass {
+    async Task ChatDismissFixture(){
+        Check("Disposable profile",DeviceRoot==Path.Combine(Root,"testing"));
+        Size=new Size(1320,850);Frame.Activate();await Task.Delay(350);
+        File.WriteAllText(Path.Combine(DeviceRoot,"chat-dismiss.html"),"<title>Chat outside fixture</title><article style='padding:90px'><p>Safe synthetic text to select for a local operation.</p></article>");
+        await Eval("window.qaChatPage=createNewTab(true,'https://sample.invalid/chat-dismiss.html')");
+        int id=Int32.Parse(await Eval("qaChatPage"));
+        Page page=null;
+        for(int i=0;i<180;i++){
+            if(pages.TryGetValue(id,out page)&&page.loaded&&!page.loading&&page.view.Visible&&page.view.CoreWebView2.DocumentTitle=="Chat outside fixture")break;
+            await Task.Delay(150);
+        }
+        Check("Native test site loaded",page!=null&&page.loaded&&page.view.Visible&&page.view.CoreWebView2.DocumentTitle=="Chat outside fixture");
+        await Eval("glassBumper.open()");
+        await Task.Delay(250);
+        await ClickChatOutsidePage(page);
+        await WaitBackground("$('side').hidden");
+        await AssertUI("Real page click dismisses ordinary chat","$('side').hidden");
+        await Eval("glassBumper.open();setAiPageAccess(true);glassBumper.quick('translate')");
+        await WaitBackground("!$('bumperSend').disabled");
+        await AssertUI("Explicit selection workflow is exempt from auto-dismiss","!$('side').hidden&&!assistantCanAutoDismiss()");
+        await ClickChatOutsidePage(page);
+        await Task.Delay(450);
+        await AssertUI("Real page click retains selection mode","!$('side').hidden&&!assistantCanAutoDismiss()");
+        await Eval("hideAssistant(false,true);glassBumper.open()");
+        await AssertUI("Normal chat restored after explicit close","assistantCanAutoDismiss()");
+        await Eval("assistantView('writer')");
+        await ClickChatOutsidePage(page);
+        await Task.Delay(400);
+        await AssertUI("Page-interaction draft mode stays visible","!$('side').hidden&&viewMode==='writer'");
+        await Eval("hideAssistant(false,true);dismiss();act('home');toggleHomeQuestion();$('homeAsk').querySelector('textarea').value='fixture home draft';$('homeAsk').querySelector('textarea').focus()");
+        await AssertUI("Home composer has no square focus ring","getComputedStyle($('homeAsk').querySelector('textarea')).outlineStyle==='none'&&getComputedStyle($('homeAsk').querySelector('.askLine')).boxShadow!=='none'");
+        await Eval("$('query').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));");
+        await AssertUI("Home composer closes on outside press","!$('homeAsk')");
+        await Eval("toggleHomeQuestion()");
+        await AssertUI("Home unsent question stays available","$('homeAsk').querySelector('textarea').value==='fixture home draft'");
+        await Eval("$('homeAsk').closeQuestion();glassBumper.open();$('bumperInput').value='fixture side draft';$('bumperInput').dispatchEvent(new Event('input',{bubbles:true}));$('bumperInput').click()");
+        await AssertUI("Inside chat click keeps it open","!$('side').hidden&&assistantCanAutoDismiss()");
+        await Eval("$('query').click()");
+        await WaitBackground("$('side').hidden");
+        await Eval("glassBumper.open()");
+        await AssertUI("Outside close preserves side draft","$('bumperInput').value==='fixture side draft'");
+        await Eval("$('tab-'+activeTabId).querySelector('[data-act=switch]').click()");
+        await WaitBackground("$('side').hidden");
+        await AssertUI("Click on current tab closes ordinary chat","$('side').hidden");
+        await Eval("glassBumper.open();act('history');");
+        await WaitBackground("$('side').hidden");
+        await Eval("closeLibrary()");
+        await AssertUI("Opening history closes and does not restore ordinary chat","$('side').hidden");
+        Log("CHAT DISMISS FIXTURE PASS");Close();
+    }
+    async Task ClickChatOutsidePage(Page page){
+        Frame.BringToFront();Frame.Activate();await Task.Delay(350);
+        var b=page.view.RectangleToScreen(page.view.ClientRectangle);
+        var at=Point.Empty;bool found=false;
+        foreach(int x in new[]{b.Left+35,b.Left+b.Width/4,b.Left+b.Width/2,b.Right-35})
+            foreach(int y in new[]{b.Top+35,b.Top+b.Height/2,b.Bottom-35}){
+                var pt=new Point(x,y);IntPtr hit=GestureWindowAt(pt);
+                if(!found&&b.Contains(pt)&&hit!=IntPtr.Zero&&(hit==page.view.Handle||GestureIsChild(page.view.Handle,hit))){at=pt;found=true;}
+            }
+        Log("Chat page bounds "+b+" visible="+page.view.Visible+" foreground="+(DockForegroundWindow()==Frame.Handle));
+        Check("Native click target in disposable page",found);
+        var saved=Cursor.Position;
+        bool pressed=false;
+        try{
+            Cursor.Position=at;
+            ContextFixtureMouse(0x0002,0,0,0,UIntPtr.Zero);pressed=true;
+            await Task.Delay(65);
+            ContextFixtureMouse(0x0004,0,0,0,UIntPtr.Zero);pressed=false;
+        }finally{if(pressed)ContextFixtureMouse(0x0004,0,0,0,UIntPtr.Zero);Cursor.Position=saved;}
+    }
+
     async Task BumperFixture(){
         await Eval("setAiPageAccess(true)");
         Check("Isolated profile",DeviceRoot==Path.Combine(Root,"testing"));

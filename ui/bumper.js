@@ -44,7 +44,7 @@ const glassBumper=(()=>{
         }catch{}
     }
     let seq=-3500000;
-    const newState=()=>({turns:persistedTurns(),provider:preferredMode().provider,geminiConfigured:false,geminiConsent:false,models:[],model:previousModel(preferredMode().provider),key:'',pending:null,context:null,confirm:null,tabChoices:[],plan:null,status:'',draft:'',generation:0});
+    const newState=()=>({turns:persistedTurns(),provider:preferredMode().provider,geminiConfigured:false,geminiConsent:false,models:[],model:previousModel(preferredMode().provider),key:'',pending:null,context:null,confirm:null,tabChoices:[],intentChoices:null,plan:null,status:'',draft:'',generation:0});
     let state=null,modePrivate=null;
     function S(){
         if(!state||modePrivate!==incognito){
@@ -119,7 +119,7 @@ const glassBumper=(()=>{
             '<div id="bumperConversation" class="bumperConversation">'+
             '<div id="bumperWelcome" class="bumperWelcome">'+avatarHtml(a,true)+'<h2>Чем помочь?</h2><p>Напиши, что нужно сделать в браузере.</p><small>Например: открой YouTube, найди рецепт, покажи историю.</small></div>'+
             '<div id="bumperLog" class="bumperLog" role="log" aria-live="polite"></div>'+
-            '<div id="bumperChoices" hidden></div><div id="bumperConfirmation" hidden></div><div id="bumperReview" hidden></div><div id="bumperPlanReview" hidden></div></div>'+
+            '<div id="bumperIntentChoices" role="group" aria-label="Варианты ответа" hidden></div><div id="bumperChoices" hidden></div><div id="bumperConfirmation" hidden></div><div id="bumperReview" hidden></div><div id="bumperPlanReview" hidden></div></div>'+
             '<form id="bumperForm"><label for="bumperInput" class="bumperSr">Сообщение помощнику</label><textarea id="bumperInput" rows="2" maxlength="12000" placeholder="Напиши Бамперу…"></textarea>'+
             '<div class="bumperComposer"><small>Shift + Enter — новая строка</small><span class="grow"></span><button id="bumperCancel" hidden type="button" title="Остановить запрос">'+ico('square')+'</button><button id="bumperSend" class="primary" type="submit" title="Отправить" aria-label="Отправить">'+ico('arrow-up')+'</button></div></form>'+
             '<p id="bumperStatus" role="status"></p><input id="bumperPdfFile" type="file" accept=".pdf,application/pdf" hidden><input id="bumperImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></section>';
@@ -128,7 +128,7 @@ const glassBumper=(()=>{
         S();
         assistantView('bumper',provider(),ui());
         if(!panelOpen())return;
-        bind();drawLog();drawReview();drawConfirm();drawChoices();drawPlan();drawModels();
+        bind();drawLog();drawReview();drawConfirm();drawChoices();drawIntentChoices();drawPlan();drawModels();
         host('bumperOfflineMode',{offline:offline()});
         if(!incognito)host('bumperGeminiStatus',{});
         if(S().provider==='ollama'&&S().model&&!S().models.length)loadModels();
@@ -162,14 +162,14 @@ const glassBumper=(()=>{
         $('bumperSettings').onclick=()=>{toggleMenu(false);personalize()};
         $('bumperClear').onclick=()=>{
             toggleMenu(false);clearPending();stopSpeech();
-            s.turns=[];s.context=null;s.confirm=null;s.tabChoices=[];s.plan=null;s.draft='';s.status='Новый чат';
+            s.turns=[];s.context=null;s.confirm=null;s.tabChoices=[];s.intentChoices=null;s.plan=null;s.pageInteraction=null;s.draft='';s.status='Новый чат';
             if(!incognito)try{localStorage.removeItem(historyKey)}catch{}
-            $('bumperInput').value='';drawLog();drawReview();drawConfirm();drawChoices();drawPlan();status('Новый чат');
+            $('bumperInput').value='';drawLog();drawReview();drawConfirm();drawChoices();drawIntentChoices();drawPlan();status('Новый чат');
         };
-        $('bumperInput').oninput=e=>s.draft=e.target.value;
+        $('bumperInput').oninput=e=>{s.draft=e.target.value;clearIntentChoices()};
         $('bumperInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('bumperForm').requestSubmit()}};
         $('bumperForm').onsubmit=e=>{e.preventDefault();const q=$('bumperInput').value.trim();if(!q)return;$('bumperInput').value='';s.draft='';handle(q,true)};
-        $('bumperCancel').onclick=()=>{clearPending();status('Запрос остановлен');drawModels();drawReview()};
+        $('bumperCancel').onclick=()=>{clearPending();s.pageInteraction=null;status('Запрос остановлен');drawModels();drawReview()};
         $('bumperPlan').onclick=()=>{toggleMenu(false);const q=$('bumperInput').value.trim();if(!q)return status('Введите задачу, затем нажмите «План».');$('bumperInput').value='';s.draft='';handle('спланируй: '+q)};
         $$('[data-bumper-quick]').forEach(b=>b.onclick=()=>{toggleMenu(false);quick(b.dataset.bumperQuick)});
         $('bumperProvider').value=s.provider;
@@ -219,7 +219,7 @@ const glassBumper=(()=>{
         else if(p.kind==='imageChat'||p.kind==='ocr')host('bumperCancel',{request:p.id});
     }
     function clearPending(){
-        const s=S();if(s.pending){cancelRequest(s.pending);s.pending=null}s.generation++;
+        const s=S();if(s.pending){cancelRequest(s.pending);s.pending=null}s.generation++;clearIntentChoices();
     }
     function loadModels(){
         const s=S();
@@ -239,7 +239,7 @@ const glassBumper=(()=>{
         if($('bumperGatewayKey'))$('bumperGatewayKey').value='';
         if($('bumperGatewayConsent'))$('bumperGatewayConsent').checked=false;
         if($('bumperGeminiConsent'))$('bumperGeminiConsent').checked=false;
-        state.context=null;state.confirm=null;state.tabChoices=[];if(!preserveDraft)state.draft='';stopSpeech();
+        state.context=null;state.confirm=null;state.tabChoices=[];state.intentChoices=null;state.pageInteraction=null;if(!preserveDraft)state.draft='';stopSpeech();
     }
     function commandText(raw,displayName=defaultName){
         let q=String(raw||'').trim();
@@ -271,6 +271,29 @@ const glassBumper=(()=>{
     function namedDestination(value){
         const key=String(value||'').trim().toLocaleLowerCase().replace(/ё/g,'е').replace(/[.!?]+$/u,'').trim();
         return Object.hasOwn(namedSites,key)?namedSites[key]:'';
+    }
+    // Fixed local descriptions; no provider is contacted.
+    const siteInfo=Object.freeze({
+        'https://www.youtube.com/':['YouTube','Видеоплатформа: просмотр и публикация видео, трансляций, Shorts и подписки на каналы.'],
+        'https://vk.com/':['ВКонтакте','Социальная сеть для общения, сообществ, публикаций, музыки и видео.'],
+        'https://yandex.ru/':['Яндекс','Интернет-поиск и сервисы Яндекса.'],
+        'https://www.google.com/':['Google','Поисковая система для поиска информации, изображений и сайтов.'],
+        'https://web.telegram.org/':['Telegram','Веб-версия мессенджера Telegram для общения, групп и каналов.'],
+        'https://github.com/':['GitHub','Платформа для хранения Git-репозиториев и совместной разработки программ.'],
+        'https://chatgpt.com/':['ChatGPT','ИИ-помощник OpenAI для вопросов, работы с текстом и других задач.'],
+        'https://gemini.google.com/':['Gemini','ИИ-помощник Google для вопросов, работы с текстом и других задач.'],
+        'https://claude.ai/':['Claude','ИИ-помощник Anthropic для вопросов, анализа текста и других задач.'],
+        'https://rutube.ru/':['Rutube','Видеоплатформа для просмотра и публикации видео и трансляций.'],
+        'https://www.twitch.tv/':['Twitch','Платформа для прямых трансляций, видео и общения со зрителями.'],
+        'https://dzen.ru/':['Дзен','Сервис публикаций, статей и видео.'],
+        'https://mail.google.com/':['Gmail','Почтовый сервис Google для отправки и получения электронной почты.'],
+        'https://mail.yandex.ru/':['Яндекс Почта','Почтовый сервис Яндекса для отправки и получения электронной почты.']
+    });
+    function ambiguousTopic(q){
+        // Short plain topic, not a URL, token, question or explicit request.
+        if(!/^[\p{L}][\p{L} -]{0,59}$/u.test(q)||q.split(/\s+/u).length>4)return false;
+        if(/(?:^| )[\p{L}-]{22,}(?: |$)/u.test(q))return false;
+        return !/(?:^| )(?:как|что|где|когда|почему|зачем|кто|какой|какая|какие|сколько|можно|ли|привет|здравствуй|спасибо|да|нет|не|парол[ьяеи]|секрет|токен|ключ|код|api|password|token|key|secret|открой|открыть|покажи|показать|расскажи|рассказать|объясни|объяснить|переведи|найди|поищи|поиск|загугли|перейди|перейти|зайди|запусти|включи|выключи|сделай|создай|закрой|удали|отправь|купи|оплати|скачай|установи|помоги|напиши|прочитай|озвучь|обнови|переключи|проверь|запомни|придумай|составь|сравни|выбери|посчитай|ответь|open|show|search|explain|tell|find|how|what|why|where|when|who|download|delete)(?: |$)/iu.test(q);
     }
     function normalizeCommand(value){
         return value.replace(/^(?:бампер[, ]+|пожалуйста[, ]+|можешь[ ,]+|можно[ ,]+|не мог бы ты[ ,]+)+/iu,'')
@@ -322,6 +345,12 @@ const glassBumper=(()=>{
             const uri=safeDestination(m[1]);return uri?{type:'navigate',uri}:{type:'unsupportedNavigation'};
         }
         if(/^(?:выполни|запусти|установи|скачай и запусти|удали|отправь|купи|оплати|введи пароль|покажи пароль|скопируй пароль|закрой)(?:\s|$)/iu.test(q))return {type:'denied'};
+        if(m=q.match(/^(?:расскажи о|расскажи про|что такое|объясни, что такое)\s+(.{1,100})$/iu)){
+            const uri=namedDestination(m[1]);if(uri&&Object.hasOwn(siteInfo,uri))return {type:'aboutSite',uri};
+        }
+        const site=namedDestination(q);
+        if(site&&Object.hasOwn(siteInfo,site)&&!/[?]$/.test(q))return {type:'ambiguous',topic:siteInfo[site][0],site};
+        if(ambiguousTopic(q))return {type:'ambiguous',topic:q};
         return {type:'question',text:q};
     }
     // Model data is never a command. Strictly validate the entire proposed list
@@ -415,6 +444,44 @@ const glassBumper=(()=>{
         const q=s.toLocaleLowerCase();
         return items.filter(([id,t])=>[glassArcAI.title(t),t.title,web(t.uri)?domain(t.uri):''].some(x=>String(x).toLocaleLowerCase()===q)).map(([id])=>id);
     }
+    function clearIntentChoices(){
+        const s=S();if(!s.intentChoices)return;
+        s.intentChoices=null;drawIntentChoices();
+    }
+    function drawIntentChoices(){
+        if(!panelOpen())return;
+        const s=S(),p=s.intentChoices,box=$('bumperIntentChoices');
+        box.hidden=!p;box.innerHTML='';
+        if(!p)return;
+        box.innerHTML=p.items.map((item,i)=>'<button type="button" data-bumper-intent="'+i+'">'+ico(item.icon)+'<span>'+h(item.label)+'</span></button>').join('');
+        box.querySelectorAll('[data-bumper-intent]').forEach((b,i)=>b.onclick=()=>{
+            if(!panelOpen()||S()!==s||s.intentChoices!==p||s.generation!==p.generation||s.pending)return;
+            const item=p.items[i];clearIntentChoices();
+            if(item.action==='about'){
+                add('user',item.label);add('assistant',siteInfo[p.site][1]);status('');
+            }else if(item.action==='open'){
+                handle('открой '+(namedDestination(p.topic)===p.site?p.topic:p.site),true);
+            }else if(item.action==='search'){
+                handle('найди '+p.topic,true);
+            }else if(item.action==='explain'){
+                handle('Расскажи о '+p.topic,true);
+            }
+        });
+        const conversation=$('bumperConversation');if(conversation)conversation.scrollTop=conversation.scrollHeight;
+    }
+    function proposeIntent(intent){
+        const s=S(),topic=intent.topic,site=intent.site||'';
+        const items=site?[
+            {action:'open',label:'Открыть '+topic,icon:'globe'},
+            {action:'about',label:'Что такое '+topic+'?',icon:'message-circle'},
+            {action:'search',label:'Найти '+topic,icon:'search'}
+        ]:[
+            {action:'search',label:'Найти в интернете',icon:'search'},
+            {action:'explain',label:'Рассказать подробнее',icon:'message-circle'}
+        ];
+        s.intentChoices={topic,site,items,generation:s.generation};
+        add('assistant','Что сделать с «'+topic+'»?');status('');drawIntentChoices();
+    }
     function drawChoices(){
         if(!panelOpen())return;
         const s=S(),box=$('bumperChoices');box.hidden=!s.tabChoices.length;
@@ -454,7 +521,7 @@ const glassBumper=(()=>{
     }
     function handle(q,fromComposer=false){
         const s=S();if(s.pending){if(fromComposer)prefill(q);return status('Дождитесь окончания операции')}
-        s.generation++;s.confirm=null;s.tabChoices=[];s.context=null;s.plan=null;drawConfirm();drawChoices();drawReview();drawPlan();
+        s.generation++;s.confirm=null;s.tabChoices=[];s.intentChoices=null;s.context=null;s.plan=null;s.pageInteraction=null;drawConfirm();drawChoices();drawIntentChoices();drawReview();drawPlan();
         const intent=parse(q,name());add('user',q);
         switch(intent.type){
             case 'new':createNewTab(true);add('assistant','Открыл новую вкладку.');break;
@@ -492,6 +559,8 @@ const glassBumper=(()=>{
             case 'screen':captureImage();break;
             case 'textTask':prepareText(intent.kind,intent.text,'Введённый текст');break;
             case 'plan':preparePlan(intent.text);break;
+            case 'ambiguous':proposeIntent(intent);break;
+            case 'aboutSite':add('assistant',siteInfo[intent.uri][1]);status('');break;
             case 'question':
                 prepareText('question',intent.text,'Ваш вопрос');
                 if(fromComposer&&s.context&&s.models.includes(s.model)&&!s.pending&&(s.provider==='ollama'||s.provider==='gemini'&&geminiReady(s)||s.provider==='gateway'&&!incognito&&s.gatewayConsent)){
@@ -515,7 +584,7 @@ const glassBumper=(()=>{
     }
     function quick(k){
         const s=S();if(s.pending)return;
-        s.generation++;s.confirm=null;s.tabChoices=[];s.plan=null;drawConfirm();drawChoices();drawPlan();
+        s.generation++;s.confirm=null;s.tabChoices=[];s.intentChoices=null;s.plan=null;s.pageInteraction=null;drawConfirm();drawChoices();drawIntentChoices();drawPlan();
         if(k==='video')return video();
         if(k==='pdf')return $('bumperPdfFile')?.click();
         if(k==='image')return $('bumperImageFile')?.click();
@@ -535,6 +604,7 @@ const glassBumper=(()=>{
         if(!t||fromId!==activeTabId||!eligible())return status('Откройте загруженную веб-страницу. Для PDF используйте выбор документа.');
         const p=s.pending={id:next(),kind:'context',task:kind,tabId:fromId,uri:t.uri};
         const source=['translate','explain','rewrite','speakSelection'].includes(kind)?'selection':kind==='caption'?'caption':'page';
+        s.pageInteraction=source==='selection'?{tabId:fromId,uri:t.uri}:null;
         status('Читаю выбранный материал локально…');drawModels();
         host('bumperRead',{request:p.id,tabId:p.tabId,uri:p.uri,kind:source});
     }
@@ -569,6 +639,7 @@ const glassBumper=(()=>{
     }
     function prepareText(kind,text,label,meta={}){
         const s=S(),content=String(text||'').trim().slice(0,12000);
+        if(meta.tabId&&['translate','rewrite','explain','speakSelection'].includes(kind))s.pageInteraction={tabId:meta.tabId,uri:meta.uri};
         if(!content){status('Доступного текста нет. Выделите текст или включите дорожку субтитров и повторите.');return}
         if(['speakPage','speakSelection'].includes(kind)){
             s.context={kind,label,text:content,prompt:content,meta,voiceOnly:true};drawReview();status('Проверьте текст, затем нажмите «Озвучить».');return;
@@ -603,7 +674,7 @@ const glassBumper=(()=>{
             (s.provider==='gemini'&&!c.voiceOnly?'<p class="bumperWarn">'+(c.image?'Google Gemini получит показанное изображение и текст запроса только после нажатия «Отправить в Gemini». Проверьте отсутствие личных данных.':'Google Gemini получит только проверенный текст запроса после нажатия кнопки отправки.')+'</p>':'')+
             (s.provider==='gateway'&&!c.voiceOnly?'<p class="bumperWarn">'+(c.image?'Изображения в шлюз не отправляются. Сначала распознайте текст, затем проверьте его.':'Этот текст получит шлюз FreeLLMAPI, который может передать его внешнему поставщику. Только после нажатия кнопки отправки.')+'</p>':'');
         const q=$('bumperPrompt');q.value=c.prompt||'';q.oninput=e=>c.prompt=e.target.value;
-        $('bumperDiscardReview').onclick=()=>{if(s.pending)clearPending();s.context=null;drawReview();status('Материал удалён из помощника')};
+        $('bumperDiscardReview').onclick=()=>{if(s.pending)clearPending();s.context=null;s.pageInteraction=null;drawReview();status('Материал удалён из помощника')};
         if(c.image){
             $('bumperImagePreview').src=c.image;
             $('bumperOcr').onclick=()=>{
@@ -784,7 +855,7 @@ const glassBumper=(()=>{
             dismiss();open();toast('Помощник настроен');
         };update();
     }
-    function prefill(q){const s=S();s.draft=String(q||'').slice(0,12000);if(panelOpen())$('bumperInput').value=s.draft;}
+    function prefill(q){const s=S();s.draft=String(q||'').slice(0,12000);clearIntentChoices();if(panelOpen())$('bumperInput').value=s.draft;}
     function action(act,arg){
         if(act==='bumperOpen'){open();return true}
         if(act==='bumperVideo'){video();return true}
@@ -793,8 +864,14 @@ const glassBumper=(()=>{
     function revokePage(){
         if(!state)return;
         if(state.pending?.byLink||['context','imageCapture'].includes(state.pending?.kind))clearPending();
+        state.pageInteraction=null;
         if(state.context?.meta?.tabId)state.context=null;
         if(panelOpen()){drawReview();drawModels();status('Чтение вкладок выключено')}
     }
-    return {action,event,open,leave,name,parse,parsePlan,safeDestination,handle,quick,appearance,prefill,offline,revokePage};
+    function keepOpenForPageInteraction(){
+        if(!state||!aiPageAccess)return false;
+        const p=state.pageInteraction||(['context','imageCapture'].includes(state.pending?.kind)?state.pending:null);
+        return !!p&&p.tabId===activeTabId&&tabs.get(p.tabId)?.uri===p.uri;
+    }
+    return {action,event,open,leave,name,parse,parsePlan,safeDestination,handle,quick,appearance,prefill,offline,revokePage,keepOpenForPageInteraction};
 })();

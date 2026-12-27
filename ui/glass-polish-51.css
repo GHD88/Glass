@@ -1,0 +1,109 @@
+/* Grouped tabs share a subtle color family; active page has its own full border
+   and never disappears when the group is folded. The same rules support dark,
+   light, private and all Glass layout variants without hardcoded panel colors. */
+.pc04 :is(#railTabs,#tabs) .groupChip{
+    box-sizing:border-box;min-width:0;gap:6px;border-radius:10px;
+    background:color-mix(in srgb,var(--gc) 15%,var(--surface));
+    border:1px solid color-mix(in srgb,var(--gc) 26%,var(--keyline));
+    box-shadow:none;color:var(--ink);font-weight:600;--sz:12px;
+}
+.pc04 :is(#railTabs,#tabs) .groupChip::before{
+    width:7px;height:7px;box-shadow:0 0 0 2px color-mix(in srgb,var(--gc) 20%,transparent);
+}
+.pc04 :is(#railTabs,#tabs) .groupChip>.groupTitleText{
+    min-width:0;flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;
+}
+.pc04 :is(#railTabs,#tabs) .groupChip>.groupCount{
+    flex:none;box-sizing:border-box;min-width:18px;max-width:31px;height:18px;line-height:18px;
+    padding:0 4px;margin:0;font:600 10px/18px "Segoe UI",sans-serif;text-align:center;
+    border-radius:8px;color:var(--ink);background:color-mix(in srgb,var(--gc) 21%,var(--surface));
+}
+.pc04 :is(#railTabs,#tabs) .groupChip>.ic{
+    flex:none;opacity:.72;color:var(--ink);--sz:12px;
+}
+.pc04 :is(#railTabs,#tabs) .groupChip[aria-expanded=false]{
+    background:color-mix(in srgb,var(--gc) 20%,var(--surface));
+}
+.pc04 :is(#railTabs,#tabs) .groupChip[aria-expanded=true]{border-bottom-color:color-mix(in srgb,var(--gc) 45%,var(--keyline))}
+.pc04 :is(#railTabs,#tabs) .groupChip.hasCurrent{
+    border-color:color-mix(in srgb,var(--gc) 60%,var(--keyline));
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gc) 20%,transparent);
+}
+.pc04 :is(#railTabs,#tabs) .groupChip:hover{
+    background:color-mix(in srgb,var(--gc) 25%,var(--surface));
+    border-color:color-mix(in srgb,var(--gc) 55%,var(--keyline));
+}
+.pc04 :is(#railTabs,#tabs) .groupChip:focus-visible{
+    outline:none;box-shadow:inset 0 0 0 2px var(--gc);
+}
+.pc04 #railTabs .groupChip{
+    width:100%;height:34px;min-height:34px;padding:0 8px;justify-content:flex-start;
+}
+.pc04 #strip #tabs>.groupChip{height:31px;padding-inline:7px;gap:5px;max-width:152px;flex:0 .35 128px}
+.pc04 :is(#railTabs,#tabs) .tab.groupMember:not(.current){
+    background:color-mix(in srgb,var(--gc) 9%,transparent)!important;
+    border-color:color-mix(in srgb,var(--gc) 15%,transparent);
+    box-shadow:inset 2px 0 color-mix(in srgb,var(--gc) 56%,transparent);
+}
+.pc04 :is(#railTabs,#tabs) .tab.groupMember:not(.current):is(:hover,:focus-within){
+    background:color-mix(in srgb,var(--gc) 18%,transparent)!important;
+    border-color:color-mix(in srgb,var(--gc) 34%,transparent);
+}
+.pc04 :is(#railTabs,#tabs) .tab.groupMember.current{
+    background:linear-gradient(112deg,color-mix(in srgb,var(--gc) 26%,var(--surface)),color-mix(in srgb,var(--gc) 13%,var(--surface)))!important;
+    border-color:color-mix(in srgb,var(--gc) 60%,var(--keyline))!important;
+    box-shadow:inset 3px 0 var(--gc),inset 0 0 0 1px color-mix(in srgb,var(--gc) 14%,transparent)!important;
+}
+.pc04 #strip #tabs .tab.groupMember{
+    box-shadow:inset 0 -2px color-mix(in srgb,var(--gc) 70%,transparent);
+}
+.pc04 #strip #tabs .tab.groupMember.current{
+    box-shadow:inset 0 -2px var(--gc),inset 0 0 0 1px color-mix(in srgb,var(--gc) 14%,transparent)!important;
+}
+.pc04.vertical #railTabs .tab.groupMember{border-radius:8px}
+.pc04.vertical #railTabs .tab.groupMember.groupFirst{border-top-left-radius:11px;border-top-right-radius:11px}
+.pc04.vertical #railTabs .tab.groupMember.groupLast{border-bottom-left-radius:11px;border-bottom-right-radius:11px}
+.pc04 :is(#tabs,#railTabs) .tab.groupFoldedCurrent{border-style:solid}
+.pc04 :is(#tabs,#railTabs) :is(.groupChip.dropOver,.tab.groupDropTarget){
+    background:color-mix(in srgb,var(--gc) 29%,var(--surface))!important;
+    box-shadow:inset 0 0 0 2px var(--gc)!important;
+    border-color:var(--gc)!important;
+}
+.pc04 #railTabs .tab.groupMember>button:first-child{padding-left:19px}
+.pc04 #tabs .tab.groupMember>button:first-child{padding-left:18px}
+.pc04 .tab.groupMember .groupToggle{top:2px;left:2px;width:13px;height:14px}
+.pc04 .tab.groupMember .groupToggle::after{width:6px;height:6px}
+.pc04 .tab.groupMember .groupToggle[aria-expanded=false]::after{
+    width:7px;height:7px;background:transparent;border:1px solid var(--gc);
+}
+@container tabSlot (max-width:62px){
+    .pc04 #tabs .tab.groupMember>button:first-child{padding-left:7px}
+    .pc04 #tabs .tab.groupMember .groupToggle{top:1px;left:1px;width:11px;height:11px}
+    .pc04 #tabs .tab.groupMember .groupToggle::after{width:5px;height:5px}
+}
+@media(max-width:850px){
+    .pc04 #strip #tabs>.groupChip{max-width:83px;padding-inline:4px;gap:4px}
+    .pc04 #tabs .groupChip>.ic{display:none}
+}
+@media(max-width:670px){
+    .pc04 #strip #tabs>.groupChip{max-width:62px;gap:3px}
+    .pc04 #tabs .groupChip::before{width:6px;height:6px}
+    .pc04 #strip #tabs>.groupChip>.groupCount{min-width:16px;padding:0 3px}
+}
+.pc04[data-arc-layout=compact] #railTabs .groupChip{
+    justify-content:center;padding:0 3px;gap:4px;min-height:33px;width:100%;border-radius:9px;
+}
+.pc04[data-arc-layout=compact] #railTabs .groupChip>.groupTitleText{display:none}
+.pc04[data-arc-layout=compact] #railTabs .groupChip>.groupCount{display:inline-block!important;min-width:16px;padding-inline:3px}
+.pc04[data-arc-layout=compact] #railTabs .groupChip>.ic{display:inline-flex!important;--sz:10px}
+.pc04[data-arc-layout=compact] #railTabs .groupChip::before{display:none}
+.pc04[data-arc-layout=compact] #railTabs .tab.groupMember>button:first-child{padding-left:8px}
+@media(prefers-reduced-motion:no-preference){
+ .pc04:not(.eco,.still) :is(#railTabs,#tabs) .groupChip{
+     transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease;
+ }
+ .pc04:not(.eco,.still) :is(#railTabs,#tabs) .groupChip>.ic{
+     transition:transform .19s cubic-bezier(.2,.7,.3,1),opacity .16s;
+ }
+}
+

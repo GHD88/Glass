@@ -42,6 +42,8 @@ function refreshBookmarks(){
 }
 function toggleTarget(target){
     if(target.closest('#overlay'))return null;
+    if(target.closest('#gtplayer'))return 'miniMusic';
+    if(target.closest('#gtshelfBtn'))return 'topShelf';
     const action=target.closest('[data-act]')?.dataset.act;
     return ({split:'splitPicker',themeDrawer:'themes'})[action]||action;
 }
@@ -114,11 +116,20 @@ function fitStrip(){
     let available=room-(nodes.reduce((sum,n)=>sum+cost(n),0)>room?64:0);
     const show=new Set();
     if(current){show.add(current);available-=cost(current)}
+    const activeGroup=liveGroup(active());
+    const activeHeader=activeGroup&&groupChips.get(activeGroup);
+    if(activeHeader&&nodes.includes(activeHeader)&&cost(activeHeader)<=available){show.add(activeHeader);available-=cost(activeHeader)}
     for(const n of nodes){
-        if(n===current)continue;
+        if(show.has(n))continue;
         if(cost(n)<=available){available-=cost(n);show.add(n)}
     }
     for(const n of nodes)n.classList.toggle('overflowed',!show.has(n));
-    const count=nodes.filter(n=>!show.has(n)&&n.classList.contains('tab')).length;
+    const omitted=new Set(nodes.filter(n=>!show.has(n)&&n.classList.contains('tab')).map(n=>+n.dataset.id));
+    for(const n of nodes){
+        if(show.has(n)||!n.classList.contains('groupChip')||n.getAttribute('aria-expanded')!=='false')continue;
+        const group=liveGroup(tabs.get(+n.dataset.member));
+        for(const [id,t] of roomTabs())if(liveGroup(t)===group&&id!==activeTabId)omitted.add(id);
+    }
+    const count=omitted.size;
     more.hidden=!count;more.textContent='+'+count;more.title='Ещё вкладок · '+count;
 }

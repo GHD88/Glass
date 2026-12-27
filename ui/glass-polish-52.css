@@ -1,0 +1,10 @@
+/* Preserve the independent AI hover and sleeping-tab affordances.
+   Group visuals (including compact counts) are consolidated in polish-51. */
+.pc04 .tab.asleep:not(.current){opacity:.70}
+@media(prefers-reduced-motion:no-preference){
+ .pc04:not(.eco,.still) .tab.groupMember .groupToggle::after{transition:transform .15s,box-shadow .15s}
+ .pc04:not(.eco,.still) .tab.groupMember .groupToggle:hover::after{transform:scale(1.25);box-shadow:0 0 0 3px color-mix(in srgb,var(--gc) 25%,transparent)}
+ .pc04:not(.eco,.still) #bar #aiTool{transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+ .pc04:not(.eco,.still) #bar #aiTool:hover{transform:scale(1.06)}
+}
+

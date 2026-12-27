@@ -63,7 +63,10 @@ sealed partial class Glass {
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--arc-custom-fixture")>=0){await ArcCustomFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--arc-ai-fixture")>=0){await ArcAIFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--arc-image-translation-fixture")>=0){await ArcImageTranslationFixture();return;}
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--chat-dismiss-fixture")>=0){await ChatDismissFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bumper-fixture")>=0){await BumperFixture();return;}
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bumper-choices-fixture")>=0){await BumperChoicesFixture();return;}
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--home-ask-focus-fixture")>=0){await HomeAskFocusFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bumper-gateway-fixture")>=0){await BumperGatewayFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bumper-gemini-fixture")>=0){await BumperGeminiFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--video-gemini-native-fixture")>=0){await VideoGeminiNativeFixture();return;}

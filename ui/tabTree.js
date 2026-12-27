@@ -14,9 +14,9 @@ function treeAttach(id,intent){
     const t=tabs.get(id),p=tabs.get(intent.sourceTab);
     if(!t||!p||!web(t.uri)||!web(p.uri)||p.config||t.config)return;
     t.room=p.room;t.treeParent=intent.sourceTab;
-    if(pref.pc.autoChildGroups===true&&!p.pinned&&!t.pinned){
+    if(pref.pc.autoChildGroups!==false&&!p.pinned&&!t.pinned){
         let g=liveGroup(p);
-        if(!g){g={live:true,key:crypto.randomUUID(),title:(p.title||domain(p.uri)||'Связанные вкладки').slice(0,32),color:0,folded:false,autoChild:true};p.group=g}
+        if(!g){g={live:true,key:crypto.randomUUID(),title:(p.title||domain(p.uri)||'Связанные вкладки').slice(0,32),color:nextGroupColor(p.room??0),folded:false,autoChild:true};p.group=g}
         t.group=g;
     }
     moveChildNearParent(id,intent.sourceTab);
@@ -84,8 +84,8 @@ function smartGroupTabs(){
     }
 }
 function treeSettings(){
-    return '<label class="setting">Дерево вкладок в боковой панели<input id="tabTreeSetting" type="checkbox" '+(pref.pc.treeTabs!==false?'checked':'')+'></label>'+
-        '<label class="setting">Автоматически группировать вкладки, открытые из одной страницы<input id="autoChildGroups" type="checkbox" '+(pref.pc.autoChildGroups===true?'checked':'')+'></label>'+
+    return '<label class="setting">Дерево вкладок в боковой панели<input id="tabTreeSetting" type="checkbox" '+(pref.pc.treeTabs===true?'checked':'')+'></label>'+
+        '<label class="setting">Автоматически группировать вкладки, открытые из одной страницы<input id="autoChildGroups" type="checkbox" '+(pref.pc.autoChildGroups!==false?'checked':'')+'></label>'+
         (!incognito?'<label class="setting">Восстанавливать место на странице<input id="pageResumeSetting" type="checkbox" '+(pref.pc.pageResume!==false?'checked':'')+'></label>':'')+
         row('smartGroups','folder','Умная группировка')+row('overview','layout-grid','Обзор вкладок')+(incognito?'':row('closedWindows','history','История закрытых окон'));
 }

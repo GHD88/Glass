@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Args = System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("GLASS")]
 [assembly:System.Reflection.AssemblyProduct("GLASS Browser")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.43")]
+[assembly:System.Reflection.AssemblyVersion("1.0.0.44")]
 
 sealed partial class Glass : Form {
     readonly string Shell = "https://glass.invalid/index.html";
@@ -260,7 +260,8 @@ sealed partial class Glass : Form {
     void Shortcut(object s, KeyEventArgs e) {
         if(Frame.profileBlocked){e.Handled=true;e.SuppressKeyPress=true;return;}
         string action = null;
-        if(e.Control && !e.Alt) {
+        if(e.Control && e.Alt && !e.Shift && e.KeyCode==Keys.G)action="toggleAllGroups";
+        else if(e.Control && !e.Alt) {
             if(!e.Shift && e.KeyCode>=Keys.D1 && e.KeyCode<=Keys.D9)
                 action="tabNumber"+(e.KeyCode-Keys.D0);
             switch(e.KeyCode) {
@@ -601,7 +602,7 @@ sealed partial class Glass : Form {
             FormOptions(c);
             ApplySiteAppearance(c);
             AttachFeatures(p,c,env);DailyAttach(p,c,env);AttachGestures(p,c);AttachGlassContext(p.view,c,p);AttachSiteNotifications(p,c);
-            p.view.GotFocus+=delegate{if(!p.parkedPopup&&layout.ContainsKey(id))Send("contentFocus",new{tabId=id});};
+            p.view.GotFocus+=delegate{if(!p.parkedPopup&&layout.ContainsKey(id))Send("contentFocus",new{tabId=id,mouse=GestureKeyDown(1)||GestureKeyDown(2)||GestureKeyDown(4)});};
             c.NavigationStarting+=(s,e)=>{
 #if TEST
                 if(Array.IndexOf(Environment.GetCommandLineArgs(),"--foreground-popup-fixture")>=0)Log("Nav start "+id+" "+e.NavigationId+" "+e.Uri);

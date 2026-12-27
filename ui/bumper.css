@@ -134,3 +134,11 @@
 #bumperPanel #bumperStatus:empty{display:none}
 @media(max-height:460px){#bumperPanel .bumperWelcome{padding:4px;gap:4px}#bumperPanel .bumperWelcome h2{font-size:15px}#bumperPanel .bumperWelcome .bumperAvatar{display:none}#bumperPanel .bumperWelcome small{display:none}#bumperPanel #bumperInput{min-height:32px}}
 #bumperPanel #bumperInput:focus-visible{outline:none!important}
+
+/* Contextual, single-use suggestions in the conversation, independent of tools. */
+#bumperIntentChoices:not([hidden]){display:flex;flex-flow:row wrap;align-items:flex-start;gap:6px;padding:0 3px 5px}
+#bumperPanel #bumperIntentChoices button{display:inline-flex;align-items:center;text-align:left;gap:6px;max-width:100%;min-width:0;min-height:32px;padding:6px 10px;border-radius:12px;border:1px solid color-mix(in srgb,var(--bumper-accent) 48%,transparent);background:color-mix(in srgb,var(--bumper-accent) 9%,var(--surface));color:var(--ink);font-size:12px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#bumperPanel #bumperIntentChoices button:hover{background:color-mix(in srgb,var(--bumper-accent) 20%,var(--surface));border-color:var(--bumper-accent)}
+#bumperPanel #bumperIntentChoices button:focus-visible{outline:2px solid var(--bumper-accent);outline-offset:2px}
+#bumperPanel #bumperIntentChoices button .ic{flex:0 0 14px;width:14px;height:14px;color:var(--bumper-accent)}
+#bumperPanel #bumperIntentChoices button span:not(.ic){min-width:0;overflow-wrap:anywhere}

@@ -130,7 +130,7 @@ function tabPicker(){
     const old=modal==='tablist'?$('tabQuery')?.value:'';
     dialog('tablist','Все вкладки','panels-top-left',
         '<input type="text" autocomplete="off" id="tabQuery" placeholder="Найти вкладку или группу" aria-label="Поиск по вкладкам"><div id="tabResults"></div><div id="remoteTabsMenu" hidden></div>'+
-        (recentlyClosed.length?row('restore','rotate-ccw','Вернуть закрытую','','Ctrl+Shift+T'):'')+row('overview','layout-grid','Обзор вкладок','','Ctrl+Shift+E')+row('new','plus','Новая вкладка','','Ctrl+T'));
+        (recentlyClosed.length?row('restore','rotate-ccw','Вернуть закрытую','','Ctrl+Shift+T'):'')+row('overview','layout-grid','Обзор вкладок','','Ctrl+Shift+E')+(roomTabs().some(([,v])=>liveGroup(v))?row('toggleAllGroups','layers','Свернуть / развернуть группы','','Ctrl+Alt+G'):'')+row('new','plus','Новая вкладка','','Ctrl+T'));
     const input=$('tabQuery'),list=$('tabResults');
     input.value=old||'';
     const match=()=>{

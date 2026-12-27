@@ -143,6 +143,7 @@ function toolOrder(){
 function arrangeTools(){
     const menu=$('bar').querySelector('[data-act=menu]');
     for(const id of toolOrder())menu.before($(id));
+    if($('profileButton'))menu.before($('profileButton'));
 }
 function toolSettings(){
     return (!incognito?glassArc.settings():'')+'<h3>Верхняя панель</h3><div class="settings"><label class="setting">Панель закладок · Ctrl+Shift+B<input id="markVisible" type="checkbox" '+(pref.pc.hideMarks?'':'checked')+'></label>'+

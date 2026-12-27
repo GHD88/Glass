@@ -1,0 +1,49 @@
+/* Native-aware flyout: only the player is clipped out of the web surface. */
+#overlay:has(#dialog.miniMusic){background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#dialog.miniMusic{box-shadow:0 12px 36px #0005}
+.pc04 #railTabs .groupChip{border-radius:999px;padding-inline:10px;font-size:12px;min-width:0;background:color-mix(in srgb,var(--gc) 18%,var(--surface));border-color:color-mix(in srgb,var(--gc) 55%,var(--keyline))}
+.pc04[data-arc-layout=compact] #railTabs .groupChip{padding-inline:4px}
+/* Consolidate duplicate controls only where the service rail remains visible; keep pinned extensions and Store install. */
+.pc04.vertical.arcServicesOn:not(.arcToolEditing) #bar :is(#addonButton,#translateButton,#transfers){display:none}
+.pc04.arcSideChrome #rail #bar{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pc04.arcSideChrome #rail #bar #address{order:-1}
+.pc04.arcSideChrome #rail #bar #aiTool{order:2}
+.pc04.arcSideChrome #rail #bar #profileButton{order:3}
+.pc04.arcSideChrome #rail #bar [data-act=menu]{order:4}
+
+.pc04 #overlay.floating #dialog.miniMusic{width:min(306px,calc(100vw - 12px));background:var(--panel);border-radius:22px;overflow:auto;box-shadow:0 12px 36px #0005}
+
+
+/* compact, readable mini-player; the controls fit in one row even at the
+   browser's minimum native window size and artwork never drives its height. */
+.pc04 #overlay.floating #dialog.miniMusic{width:min(306px,calc(100vw - 12px));overflow:hidden;border-radius:20px}
+.pc04 #dialog.miniMusic .dialogHead{padding:9px 12px 7px;gap:8px;font-size:15px}
+.pc04 #dialog.miniMusic .dialogHead #modalName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc04 #dialog.miniMusic .content{padding:0 12px 12px;overflow:hidden}
+#miniMusicBody{text-align:left;overflow:hidden}
+.miniSummary{display:flex;align-items:center;gap:11px;min-width:0}
+.miniArt{width:58px;height:58px;aspect-ratio:1;flex:0 0 58px;margin:0;border-radius:12px;font-size:24px;box-shadow:none}
+.miniInfo{min-width:0;flex:1}
+#miniTrack{font-size:14px;line-height:1.28}
+#miniArtist,#miniState{display:block;color:var(--muted);font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 0 0}
+#miniState{font-size:11px;color:var(--tint)}
+#miniMusicBody .miniActions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:10px 0 0;align-items:center}
+#miniMusicBody button,#miniMusicBody #miniToggle{display:grid;place-items:center;min-width:0;width:100%;height:34px;padding:0;margin:0;border-radius:10px;font-size:13px;font-weight:650}
+#miniMusicBody button .ic{width:16px;height:16px}
+#miniMusicBody button:disabled{opacity:.42;cursor:default}
+#miniMusicBody button:focus-visible{outline:2px solid var(--accent)}
+@media(max-height:360px){.miniArt{width:44px;height:44px;flex-basis:44px}.pc04 #dialog.miniMusic .dialogHead{padding-block:6px}.pc04 #dialog.miniMusic .content{padding-bottom:8px}#miniMusicBody .miniActions{margin-top:7px}#miniMusicBody button,#miniMusicBody #miniToggle{height:30px}}
+.pc04 #overlay.floating #dialog.topShelf{width:min(354px,calc(100vw - 12px));overflow:hidden;background:var(--panel);border-radius:18px}
+.pc04 #dialog.topShelf .content{padding:0 10px 10px;overflow:auto}
+#gtpanel{padding:3px;max-height:none;overflow:visible}
+#gtpanel.over{box-shadow:inset 0 0 0 2px var(--accent);border-radius:10px;background:var(--haze)}
+#gtpanel .shelfHint{display:block;padding:8px 7px;color:var(--muted);line-height:1.35}
+#gtpanel .item{min-width:0;border-radius:10px;background:var(--soft);margin:4px 0}
+#gtpanel .item:hover{background:var(--haze)}
+#gtpanel .item .shelfName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:none;padding:4px 0;font:inherit;color:var(--ink);border:0}
+#gtpanel .item button.shelfName:hover{color:var(--tint);background:none}
+#gtpanel .shelfEmblem{display:grid;place-items:center;flex:0 0 27px;width:27px;height:27px;border-radius:8px;color:var(--tint);background:var(--panel)}
+#gtpanel .item img{flex:none}
+#gtpanel .item button:not(.shelfName){flex:0 0 29px;height:29px;display:grid;place-items:center;padding:0}
+#gtpanel .item button .ic,#gtpanel .shelfEmblem .ic{width:15px;height:15px}
+#gtpanel .shelfAdd{width:100%;margin-top:6px;padding:9px;border:1px dashed var(--keyline);border-radius:9px;background:var(--soft);text-align:left}

@@ -2,6 +2,12 @@
 const groupChips=new WeakMap();
 const liveGroup=t=>t?.group?.live===true?t.group:null;
 const groupColors=['var(--accent)','#42bfff','#32cf99','#ff9860','#fb70ad','#bf90ff'];
+// Prefer a color not already used in this workspace; repeat only when needed.
+function nextGroupColor(room=pref.space){
+    const used=new Set([...tabs.values()].filter(t=>(t.room??0)===room).map(t=>liveGroup(t)?.color));
+    const i=groupColors.findIndex((_,index)=>!used.has(index));
+    return i<0?new Set([...tabs.values()].filter(t=>(t.room??0)===room).map(liveGroup).filter(Boolean)).size%groupColors.length:i;
+}
 function restoreTabGroup(groups,v){
     const g=v.cluster;
     if(v.pinned||!g||typeof g.key!=='string'||typeof g.title!=='string')return;
@@ -28,22 +34,17 @@ function arrangeGroups(room=pref.space){
 function groupHeader(g,members){
     let chip=groupChips.get(g);
     if(!chip){
-        chip=document.createElement('button');chip.className='groupChip';
-        chip.innerHTML='<span></span><b></b>'+ico('chevron-down');
+        chip=document.createElement('button');chip.type='button';chip.className='groupChip';
+        chip.innerHTML='<span class="groupTitleText"></span><b class="groupCount"></b>'+ico('chevron-down');
         chip.onclick=e=>{
-            animateTabLayout();
+            // Folding is presentation only: preserve the visible active page even
+            // when it is a member of this group (including a group of one).
             if(e.shiftKey){
-                for(const [,v] of roomTabs())if(liveGroup(v))v.group.folded=v.group!==g;
-            }else g.folded=!g.folded;
-            const items=Array.from(roomTabs());
-            const pos=items.findIndex(([id])=>id===activeTabId);
-            if(pos>=0&&liveGroup(items[pos][1])?.folded){
-                for(let step=1;step<items.length;step++){
-                    const neighbor=[items[pos+step],items[pos-step]].find(entry=>entry&&!liveGroup(entry[1])?.folded);
-                    if(neighbor){switchToTab(neighbor[0]);break}
-                }
-            }
-            drawTabs(true);chip.scrollIntoView({block:'nearest',inline:'nearest'});
+                for(const other of new Set(roomTabs().map(([,v])=>liveGroup(v)).filter(Boolean)))featureFold(other,other!==g);
+            }else featureFold(g,!g.folded);
+            drawTabs(true);
+            chip.focus({preventScroll:true});
+            chip.scrollIntoView({block:'nearest',inline:'nearest'});
         };
         chip.onkeydown=e=>{
             if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
@@ -59,10 +60,11 @@ function groupHeader(g,members){
     chip.style.setProperty('--gc',groupColors[g.color]);
     chip.firstElementChild.textContent=g.title;
     chip.querySelector('b').textContent=members.length;
+    chip.dataset.count=members.length;
     chip.title=g.title+' · '+(g.folded?'Развернуть':'Свернуть')+' · Shift + щелчок — свернуть остальные · ПКМ или F2 — настройки';
-    chip.setAttribute('aria-label',g.title+' · вкладок '+members.length);
+    chip.setAttribute('aria-label',g.title+' · вкладок '+members.length+' · '+(g.folded?'Развернуть группу':'Свернуть группу'));
     chip.setAttribute('aria-expanded',String(!g.folded));
-    chip.classList.toggle('hasCurrent',g.folded&&members.includes(activeTabId));
+    chip.classList.toggle('hasCurrent',members.includes(activeTabId));
     return chip;
 }
 function editTabGroup(id,create=false){

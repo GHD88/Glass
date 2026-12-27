@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Drawing;
@@ -119,6 +119,7 @@ sealed partial class Glass {
                 p.hits++;blocked++;statDirty=true;
             }
         };
+        AttachMediaArtwork(p,c);
         c.IsDocumentPlayingAudioChanged+=(s,e)=>{Media(p);PauseOtherMini(p);};
         c.IsMutedChanged+=(s,e)=>Media(p);
         c.DownloadStarting+=(s,e)=>HandleDownload(p,c,e);

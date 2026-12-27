@@ -19,7 +19,15 @@
 #homeAsk button,#bumperPanel .bumperTools button{border-radius:12px;padding:7px;gap:5px;min-height:32px}
 #homeAsk button[type=submit]{background:var(--ink);color:var(--surface)}
 #homeAsk .askLine:focus-within{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 70%,var(--surface))}
-#homeAsk .askLine textarea:focus-visible{outline:none}
+/* Home search → ИИ: focus belongs to the rounded composer, never to the inner textarea. */
+#homeAsk .askLine>textarea,#homeAsk .askLine>textarea:is(:focus,:focus-visible,:active){
+    appearance:none!important;-webkit-appearance:none!important;border:0!important;
+    outline:0!important;outline-offset:0!important;box-shadow:none!important;
+    background:transparent!important;border-radius:10px;
+}
+#homeAsk .askLine{border:1px solid transparent;box-sizing:border-box}
+#homeAsk .askLine:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent)}
+@media(forced-colors:active){#homeAsk .askLine:focus-within{outline:2px solid Highlight!important;outline-offset:2px}}
 #bumperPanel .bumperTools{flex:none;padding:0 0 5px;flex-wrap:wrap}
 #bumperPanel .bumperTools button{font-size:12px;color:var(--ink);background:var(--soft);border:1px solid var(--keyline);flex:0 1 auto}
 #bumperPanel .bumperTools button:hover,#bumperPanel #bumperMore[aria-expanded=true]{background:var(--lit)}

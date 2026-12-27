@@ -214,14 +214,26 @@ function renderStrip(){
         }
         node.classList.toggle('asleep',!!(t.lazy||t.sleeping));
         node.classList.toggle('fetching',!!t.isLoading);
-        node.hidden=!!g?.folded;
+        const hidden=!!g?.folded&&!current;
+        const reveal=!!g&&!hidden&&node.hidden&&node.isConnected;
+        if(node.hidden!==hidden)changed=true;
+        node.hidden=hidden;
+        if(hidden)node.groupReveal?.cancel();
+        node.classList.toggle('groupFoldedCurrent',!!g?.folded&&current);
         if(g)node.style.setProperty('--gc',groupColors[g.color]);
         else node.style.removeProperty('--gc');
+        const priorGroup=node.glassGroup;
         node.classList.toggle('groupMember',!!g);
-        const depth=vertical&&pref.pc.treeTabs!==false?treeDepth(id):0;
+        node.classList.toggle('groupFirst',!!g&&(g.folded?current:members.get(g)[0]===id));
+        node.classList.toggle('groupLast',!!g&&(g.folded?current:members.get(g).at(-1)===id));
+        node.glassGroup=g;
+        featureGroupDot(node,g,id);
+        if(g&&priorGroup&&priorGroup!==g)featureGroupWave(node);
+        const depth=vertical&&!g&&pref.pc.treeTabs===true?treeDepth(id):0;
         node.classList.toggle('treeChild',depth>0);
         if(depth)node.style.setProperty('--tree-depth',depth);else node.style.removeProperty('--tree-depth');
         place(node);
+        if(reveal&&motionAllowed()&&!restoring)featureRevealMember(node,vertical);
     });
     while(target.childElementCount>index)target.lastElementChild.remove();
     if(changed&&hoverPeekId!==null){
@@ -279,7 +291,9 @@ function moveDrag(e){
     if(!d.moving){hidePeek();source.classList.add('carried')}
     d.moving=true;
     const bar=$('bookShelf'),r=bar.getBoundingClientRect();
-    d.onBar=!incognito&&eligible(d.id)&&r.height>0&&e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom;
+    d.onShelf=eligible(d.id)&&!!window.topbar?.shelfTarget(e.clientX,e.clientY);
+    window.topbar?.shelfOver(d.onShelf);
+    d.onBar=!d.onShelf&&!incognito&&eligible(d.id)&&r.height>0&&e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom;
     bar.classList.toggle('receiving',d.onBar);
     bar.querySelector('.markOver')?.classList.remove('markOver');
     if(d.onBar){
@@ -287,8 +301,8 @@ function moveDrag(e){
         d.mark=markTarget(hit);hit?.closest('#bookLinks button')?.classList.add('markOver');
     }
     const box=d.workspace;
-    const edge=eligible(d.id)&&e.clientY>box.top+40&&e.clientX>box.right-86&&e.clientX<=box.right;
-    const direct=!edge&&eligible(activeTabId)&&eligible(d.id)&&d.id!==activeTabId&&innerWidth>=730&&e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>box.top+85&&e.clientY<box.bottom;
+    const edge=!d.onShelf&&eligible(d.id)&&e.clientY>box.top+40&&e.clientX>box.right-86&&e.clientX<=box.right;
+    const direct=!d.onShelf&&!edge&&eligible(activeTabId)&&eligible(d.id)&&d.id!==activeTabId&&innerWidth>=730&&e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>box.top+85&&e.clientY<box.bottom;
     if(!!d.edge!==edge||!!d.direct!==direct){
         d.direct=direct;
         d.edge=edge;
@@ -298,23 +312,29 @@ function moveDrag(e){
         hint.textContent=direct?'Отпустите для Дуэта  ·  '+tabs.get(d.id).title:'Дуэт  ·  Другое окно';
         position();
     }
-    const slot=eligible(d.id)?d.leaves.findIndex(r=>r.width&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom):-1;
+    const slot=!d.onShelf&&eligible(d.id)?d.leaves.findIndex(r=>r.width&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom):-1;
     if(slot!==d.slot){
         d.slot=slot;
         $$('.leafHead').forEach((el,i)=>el.classList.toggle('drop',d.slot===i));
     }
     // Keep the insertion slot stable across the gap between buttons.
     const gap=Math.max(0,d.step-(d.vertical?d.box.height:d.box.width))/2+.5;
-    const hit=d.targets.find(({rect:r})=>d.vertical
+    const hit=d.onShelf?null:d.targets.find(({rect:r})=>d.vertical
         ?e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top-gap&&e.clientY<=r.bottom+gap
         :e.clientY>=r.top&&e.clientY<=r.bottom&&e.clientX>=r.left-gap&&e.clientX<=r.right+gap)?.node;
-    d.join=hit?.dataset.member&&!tabs.get(d.id)?.pinned?liveGroup(tabs.get(+hit.dataset.member)):null;
+    const moving=tabs.get(d.id);
+    d.join=hit?.dataset.member&&moving&&!moving.pinned&&!moving.config&&!moving.popupIntent?liveGroup(tabs.get(+hit.dataset.member)):null;
+    for(const chip of d.strip.querySelectorAll('.groupChip'))chip.classList.toggle('dropOver',!!d.join&&chip===hit);
     const id=+(hit?.dataset.id||0);
-    if(d.lastHit===id)return;
-    d.lastHit=id;
-    $$('.tab.drop').forEach(el=>el.classList.remove('drop'));
+    if(d.lastHit===hit)return;
+    d.lastHit=hit;
+    $$('.tab.drop,.tab.groupDropTarget').forEach(el=>el.classList.remove('drop','groupDropTarget'));
     d.at=0;
-    if(id&&id!==d.id&&!!tabs.get(id)?.pinned===!!tabs.get(d.id)?.pinned)d.at=id;
+    if(id&&id!==d.id&&!!tabs.get(id)?.pinned===!!tabs.get(d.id)?.pinned){
+        d.at=id;
+        const dest=liveGroup(tabs.get(id));
+        if(dest&&dest!==liveGroup(moving)&&moving&&!moving.pinned&&!moving.config&&!moving.popupIntent)hit.classList.add('groupDropTarget');
+    }
     shiftNeighbors(d);
 }
 function finishDrag(event){
@@ -323,9 +343,10 @@ function finishDrag(event){
     if(event&&Number.isFinite(event.clientX))moveDrag({buttons:1,clientX:event.clientX,clientY:event.clientY});
     else if(event&&d.frame)moveDrag(d.point);
     dragTab=null;
-    const settle=d.ghost&&d.targets&&!d.edge&&!d.direct&&!(d.slot>=0)&&tabMotion();
+    const settle=d.ghost&&d.targets&&!d.onShelf&&!d.edge&&!d.direct&&!(d.slot>=0)&&tabMotion()&&!d.join;
     const before=settle?d.targets.map(({node})=>[node,(+node.dataset.id===d.id?d.ghost:node).getBoundingClientRect()]):[];
     d.ghost?.remove();
+    window.topbar?.shelfOver(false);
     $('bookShelf').classList.remove('receiving');$('bookShelf').querySelector('.markOver')?.classList.remove('markOver');
     if(d.edge||d.direct){$('edgePreview').hidden=true;position()}
     if(d.moving){
@@ -334,8 +355,9 @@ function finishDrag(event){
             node.style.transform='';
         }
         ignoreClick=true;setTimeout(()=>ignoreClick=false,60);
-        $$('.leafHead,.tab.drop,.tab.carried').forEach(el=>el.classList.remove('drop','carried'));
+        $$('.leafHead,.tab.drop,.tab.carried,.groupChip.dropOver,.tab.groupDropTarget').forEach(el=>el.classList.remove('drop','carried','dropOver','groupDropTarget'));
         if(event&&eligible(d.id)&&(event.clientX<0||event.clientX>innerWidth||event.clientY<0||event.clientY>innerHeight))dropAcrossWindows(d.id,event.screenX,event.screenY);
+        else if(event&&d.onShelf)window.topbar?.dropTab(d.id,true);
         else if(event&&d.onBar)dropBookmark(d.id,d.mark);
         else if(event&&d.direct)joinPair(1,d.id,activeTabId);
         else if(event&&d.edge){edgeChoice(d.id)}
@@ -347,13 +369,13 @@ function finishDrag(event){
             const last=entries.findLastIndex(([,tab])=>liveGroup(tab)===d.join);
             const moved=tabs.get(d.id);
             moved.group=d.join;
-            d.join.folded=false;
+            if(d.id===activeTabId)featureFold(d.join,false);
             entries.splice(last+1,0,[d.id,moved]);
             tabs=new Map(entries);
             arrangeGroups();
         }else if(event&&d.at&&tabs.has(d.at)&&tabs.has(d.id)){
             const target=liveGroup(tabs.get(d.at));
-            if(target&&!tabs.get(d.id).pinned)tabs.get(d.id).group=target;
+            if(target&&!tabs.get(d.id).pinned&&!tabs.get(d.id).config&&!tabs.get(d.id).popupIntent)tabs.get(d.id).group=target;
             else delete tabs.get(d.id).group;
             const ordered=[...tabs],from=ordered.findIndex(x=>x[0]===d.id),to=ordered.findIndex(x=>x[0]===d.at);
             ordered.splice(to,0,ordered.splice(from,1)[0]);tabs=new Map(ordered);
@@ -362,6 +384,7 @@ function finishDrag(event){
         
     }
     drawTabs();
+    if(event&&d.moving&&liveGroup(tabs.get(d.id)))featureGroupWave($('tab-'+d.id));
     // Continue from the on-screen positions, even on a quick release mid-slide.
     const landing=before.filter(([node])=>node.isConnected).map(([node,prev])=>{
         const next=node.getBoundingClientRect();

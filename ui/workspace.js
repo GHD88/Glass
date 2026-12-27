@@ -1,6 +1,17 @@
 'use strict';
 let viewMode='writer',sources=[],libraryType='',records=[],keyOrigin=0,libraryFocus,sideFocus,flyFocus;
-let suspendedView=null;
+let suspendedView=null,assistantSession=0;
+const ordinaryChatMode=()=>['bumper','chat','both','gemChat'].includes(viewMode);
+function assistantCanAutoDismiss(){
+    return !$('side').hidden&&ordinaryChatMode()&&
+        !(viewMode==='bumper'&&typeof glassBumper!=='undefined'&&glassBumper.keepOpenForPageInteraction());
+}
+function dismissOutsideChat(){
+    if(assistantCanAutoDismiss())hideAssistant(false,true);
+}
+function assistantOwnsDialogTarget(target){
+    return !!target.closest('#dialog,#sideMenu')&&/^bumper/i.test(modal);
+}
 // This grant belongs to the current shell. Never put it in preferences or cloud sync.
 let aiPageAccess=false;
 function aiAccessSwitch(){
@@ -23,7 +34,7 @@ function setAiPageAccess(on){
     toast(aiPageAccess?'Чтение по запросу разрешено до закрытия окна':'Чтение выключено. Уже созданные черновики сохранены.');
 }
 let section='Внешний вид',libraryVersion=0,anchor,previousConfig=0;
-const isFlyout=()=>isDesktop&&['gMenu','profileMenu','markFolder','markMenu','translateNow','addons','recentFiles','splitPicker','moveRoom','downloads','menu','tabOptions','tablist','guard','groups','group','quickList','spaces','about','arcNotifications'].includes(modal);
+const isFlyout=()=>isDesktop&&['gMenu','profileMenu','markFolder','markMenu','translateNow','addons','recentFiles','splitPicker','moveRoom','downloads','menu','tabOptions','tablist','guard','groups','group','quickList','spaces','about','arcNotifications','miniMusic','topShelf'].includes(modal);
 // Resolve from the button that initiated the action, not the contents of its menu.
 let panelClickSide='',dialogAnchorSide='',panelClickSequence=0,lastLibrarySide='right';
 function elementPanelSide(node){
@@ -33,7 +44,7 @@ function elementPanelSide(node){
 }
 function librarySide(){return $('library')?.dataset.panelSide==='left'?'left':'right'}
 function modalPanelSide(){
-    const id={gMenu:'glassCommandButton',profileMenu:elementPanelSide($('profileButton'))?'profileButton':'glassCommandButton',recentFiles:'transfers',addons:'addonButton',translateNow:'translateButton'}[modal];
+    const id={gMenu:'glassCommandButton',profileMenu:elementPanelSide($('profileButton'))?'profileButton':'glassCommandButton',recentFiles:'transfers',addons:'addonButton',translateNow:'translateButton',miniMusic:'gtplayer',topShelf:'gtshelfBtn'}[modal];
     return (id&&elementPanelSide($(id)))||dialogAnchorSide||elementPanelSide(anchor)||'right';
 }
 function requestedLibrarySide(){
@@ -82,15 +93,17 @@ function initWorkspace(){
     // Do not collapse before the clicked element has received its action. The
     // side panel changes page geometry during dismissal, so a pointerdown
     // collapse would move the intended target underneath the user's pointer.
-    new MutationObserver(()=>host('chatVisible',{visible:!$('side').hidden&&['bumper','chat'].includes(viewMode)}))
+    new MutationObserver(()=>host('chatVisible',{visible:!$('side').hidden&&!$('side').inert&&ordinaryChatMode()}))
         .observe($('side'),{attributes:true,attributeFilter:['hidden','inert']});
     const outsideChat=e=>{
         if(e.button!==0&&e.type!=='contextmenu'&&e.button!==1)return;
         const panel=$('side'),target=e.target;
-        if(!panel||panel.hidden||!['bumper','chat'].includes(viewMode)||!(target instanceof Element))return;
-        if(target.closest('#side,#overlay,#sideMenu,[data-act=ai],[data-act=ask],[data-act=bumperOpen]'))return;
+        if(!panel||!assistantCanAutoDismiss()||!(target instanceof Element))return;
+        if(target.closest('#side,#homeAsk,[data-act=ai],[data-act=ask],[data-act=bumperOpen],[data-act=prompt],[data-act=chatMode]')||
+            assistantOwnsDialogTarget(target))return;
+        const session=assistantSession;
         setTimeout(()=>{
-            if(!panel.hidden&&['bumper','chat'].includes(viewMode))hideAssistant(false,true);
+            if(session===assistantSession)dismissOutsideChat();
         },0);
     };
     document.addEventListener('click',outsideChat,true);
@@ -156,7 +169,7 @@ function assistantView(mode,id=provider(),body=''){
     if($('side').hidden)sideFocus=!active().home&&!active().config&&document.activeElement!==$('url')?{id:activeTabId}:rememberFocus();
     closeLibrary(false);dismiss();
     revealPanel($('side'));
-    viewMode=mode;paired=mode==='both';host('chatVisible',{visible:['bumper','chat'].includes(mode)});
+    assistantSession++;viewMode=mode;paired=mode==='both';host('chatVisible',{visible:ordinaryChatMode()});
     if(pref.ai!==id){pref.ai=id;save()}
     const webMode=paired||mode==='chat';
     $('services').innerHTML=(mode==='bumper'?'<div class="bumperServiceHeader">'+ico('sparkles')+'<span><b>GLASS AI</b><small>Встроенный помощник</small></span></div>':[-1,-2].map(n=>`<button data-act="provider" aria-pressed="${n===id}" data-arg="${n}">${ico(aiIcon(n))}${aiName(n)}</button>`).join(''))+button('hideAI','x','Закрыть панель');
@@ -203,6 +216,7 @@ function hideAssistant(focus=true,preserveDraft=true){
     if(viewMode==='bumper'&&typeof glassBumper!=='undefined')glassBumper.leave(preserveDraft);
     stopRead();
     if($('side').hidden)return;
+    assistantSession++;host('chatVisible',{visible:false});
     concealPanel($('side'));paired=false;batch++;fitWorkspace();if(focus)restoreFocus(sideFocus);
 }
 function closeLibrary(focus=true){
@@ -218,7 +232,10 @@ function beginLibraryPanel(type,{side=requestedLibrarySide()}={}){
     if(!libraryType)libraryFocus=isFlyout()?flyFocus:rememberFocus();
     $('toast').hidden=true;
     dismiss();
-    if(!$('side').hidden){if(viewMode==='bumper'&&typeof glassBumper!=='undefined')glassBumper.leave();suspendedView=viewMode;concealPanel($('side'));paired=false}
+    if(!$('side').hidden){
+        if(assistantCanAutoDismiss()){suspendedView=null;hideAssistant(false,true)}
+        else{if(viewMode==='bumper'&&typeof glassBumper!=='undefined')glassBumper.leave();suspendedView=viewMode;concealPanel($('side'));paired=false}
+    }
     stopTasks();libraryType=type;
     const version=++libraryVersion;
     if(librarySide()!==side){
@@ -279,6 +296,15 @@ function anchorFlyout(){
     const dock=Math.max(0,Math.min(innerHeight-80,parseFloat(getComputedStyle(document.body).getPropertyValue('--dockInset'))||0));
     const bottom=innerHeight-dock;
     const el=$('dialog');
+    if(modal==='miniMusic'||modal==='topShelf'){
+        const button=$(modal==='miniMusic'?'gtplayer':'gtshelfBtn'),rect=button?.getBoundingClientRect();
+        if(!rect)return;
+        const w=el.offsetWidth,h=el.offsetHeight;
+        const x=rect.left<innerWidth/2?rect.right+9:rect.left-w-9;
+        const top=Math.max(6,Math.min(rect.top,bottom-h-6));
+        el.style.cssText='top:'+top+'px;left:'+Math.max(6,Math.min(x,innerWidth-w-6))+'px;max-height:'+Math.max(80,bottom-top-6)+'px';
+        position();return;
+    }
     if(modal==='arcNotifications'){
         const button=document.querySelector('[data-act=arcNotifications].arcBell');
         const rect=button?.getBoundingClientRect();
@@ -286,7 +312,8 @@ function anchorFlyout(){
         el.style.cssText='top:'+top+'px;left:'+Math.max(6,innerWidth-el.offsetWidth-12)+'px;max-height:'+Math.min(460,Math.max(100,bottom-top-8))+'px;';
         position();return;
     }
-    const r=(modal==='gMenu'?$('glassCommandButton'):modal==='profileMenu'?(elementPanelSide($('profileButton'))?$('profileButton'):$('glassCommandButton')):modal==='translateNow'?$('translateButton'):modal==='recentFiles'?$('transfers'):modal==='addons'?$('addonButton'):modal==='menu'?document.querySelector('#bar [data-act=menu]'):modal==='tablist'?document.querySelector('#strip [data-act=tablist]'):anchor)?.getBoundingClientRect();
+    const visibleTool=(id,act)=>elementPanelSide($(id))?$(id):document.querySelector('#arcRail [data-act='+act+']')||anchor;
+    const r=(modal==='gMenu'?$('glassCommandButton'):modal==='profileMenu'?(elementPanelSide($('profileButton'))?$('profileButton'):$('glassCommandButton')):modal==='translateNow'?visibleTool('translateButton','translateNow'):modal==='recentFiles'?visibleTool('transfers','recentFiles'):modal==='addons'?visibleTool('addonButton','addons'):modal==='menu'?document.querySelector('#bar [data-act=menu]'):modal==='tablist'?document.querySelector('#strip [data-act=tablist]'):anchor)?.getBoundingClientRect();
     if(modal==='splitPicker'&&!$('page').hidden&&$('left').clientWidth>=730&&!pair.includes(activeTabId)){
         const box=$('page').getBoundingClientRect(),width=$('left').getBoundingClientRect().right-box.right-14;
         const height=Math.min(box.height,bottom-box.top-8);
@@ -533,7 +560,7 @@ function toggleHomeQuestion(){
         if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();box.closeQuestion();query.focus()}
         else if(e.target===input&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();box.requestSubmit()}
     },{signal,capture:true});
-    document.addEventListener('pointerdown',e=>{if(!box.contains(e.target))box.closeQuestion()},{signal,capture:true});
+    document.addEventListener('pointerdown',e=>{if(!box.contains(e.target)&&!e.target.closest?.('[data-act=ask]'))box.closeQuestion()},{signal,capture:true});
     window.addEventListener('resize',place,{signal});
     $('home').addEventListener('scroll',place,{signal});
     place();input.focus();

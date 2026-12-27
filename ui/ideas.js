@@ -151,8 +151,8 @@ function showShelf(){
 }
 function addShelf(uri,title,favicon){
     if(!web(uri))return toast('Нужна ссылка HTTP или HTTPS');
-    if(window.topbar?.addLink)window.topbar.addLink(uri,title||domain(uri));
-    if(!shelf.some(v=>v.uri===uri))shelf.push({uri,title:title||domain(uri),favicon:validTabIcon(favicon)?favicon:''});
+    if(window.topbar?.addLink){if(!window.topbar.addLink(uri,title||domain(uri)))return;}
+    else if(!shelf.some(v=>v.uri===uri))shelf.push({uri,title:title||domain(uri),favicon:validTabIcon(favicon)?favicon:''});
     showShelf();
 }
 function namedSet(title,callback){

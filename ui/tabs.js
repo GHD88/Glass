@@ -56,7 +56,7 @@ function dropTab(id,source,rail){
         ],{duration:380,easing:'cubic-bezier(.27,.71,.26,1)'});
         fall.onfinish=fall.oncancel=()=>drop.remove();
         node.arrival=node.animate([
-            {opacity:0,clipPath:'inset(22% 43% round 20px)'},{opacity:0,offset:.19},
+            {opacity:0,clipPath:rail?'inset(0 0 84% 0 round 10px)':'inset(22% 43% round 20px)'},{opacity:0,offset:.19},
             {opacity:1,clipPath:'inset(0 0 round 10px)',offset:.8},{opacity:1,clipPath:'inset(0 round 9px)'}
         ],{duration:385,easing:'cubic-bezier(.25,.68,.29,1)'});
 
@@ -68,7 +68,8 @@ function switchToTab(id,updateOnHost=true){
     if(isDesktop){
         if(id!==activeTabId)capturePagePosition(activeTabId);
         clearMatches();
-        const g=liveGroup(tabs.get(id));if(g&&!restoring)g.folded=false;
+        if(id!==activeTabId&&!restoring)featureSelectGroup(tabs.get(id));
+        const g=liveGroup(tabs.get(id));if(g&&!restoring)featureFold(g,false);
         if(tabs.get(id).config&&active()&&!active().config)previousConfig=activeTabId;
         if(!inRoom(tabs.get(id))){pref.space=tabs.get(id).room;save();drawHome();pair=[]}
     }

@@ -1,0 +1,5 @@
+/* User-supplied polish: accessible tooltip layers and capsule address. */
+#glassHoverTip{z-index:2147483000}
+.pc04 #bar #address{border-radius:999px;padding-inline:12px 8px}
+.pc04 #bar #address input{padding-inline:2px}
+.pc04.arcTopChrome #strip #bar #address,.pc04.arcSideChrome #rail #bar #address{border-radius:999px}

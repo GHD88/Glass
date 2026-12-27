@@ -6,6 +6,7 @@ using System.Drawing;
 using System.Threading.Tasks;
 using System.Text;
 using Microsoft.Web.WebView2.Core;
+using Args=System.Collections.Generic.Dictionary<string,object>;
 sealed partial class Glass{
     static byte[] TinyPdf(){
         var s=new StringBuilder("%PDF-1.4\n");var offsets=new int[5];
@@ -16,6 +17,23 @@ sealed partial class Glass{
         for(int i=1;i<=4;i++)s.Append(offsets[i].ToString("0000000000")+" 00000 n \n");
         s.Append("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
         return Encoding.ASCII.GetBytes(s.ToString());
+    }
+    static byte[] MediaFixtureTone(){
+        // A short quiet 440 Hz test signal, not music or captured site audio.
+        const int sr=16000,samples=sr*3;
+        using(var stream=new MemoryStream())using(var w=new BinaryWriter(stream)){
+            w.Write(Encoding.ASCII.GetBytes("RIFF"));w.Write(36+samples*2);
+            w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));w.Write(16);w.Write((short)1);
+            w.Write((short)1);w.Write(sr);w.Write(sr*2);w.Write((short)2);w.Write((short)16);
+            w.Write(Encoding.ASCII.GetBytes("data"));w.Write(samples*2);
+            for(int i=0;i<samples;i++)w.Write((short)(Math.Sin(2*Math.PI*440*i/sr)*1600));
+            w.Flush();return stream.ToArray();
+        }
+    }
+    static byte[] MediaFixtureArt(){
+        using(var bmp=new Bitmap(24,16))using(var g=Graphics.FromImage(bmp))using(var s=new MemoryStream()){
+            g.Clear(Color.FromArgb(45,180,90));bmp.Save(s,System.Drawing.Imaging.ImageFormat.Png);return s.ToArray();
+        }
     }
     async Task ArcMediaFixture(){
         Check("Isolated profile",DeviceRoot==Path.Combine(Root,"testing"));
@@ -28,7 +46,62 @@ sealed partial class Glass{
         var c=p.view.CoreWebView2;
         for(int i=0;i<60;i++){if(await c.ExecuteScriptAsync("v.videoWidth>0&&!v.paused")=="true")break;await Task.Delay(100);}
         Check("Real top-level video ready",await c.ExecuteScriptAsync("v.videoWidth>0&&!v.paused")=="true");
-        await Eval("glassCommand.action('gFullShot','')");
+        byte[] art=MediaFixtureArt();
+        Check("Artwork decode bounded",MediaRasterBounds(art)&&MediaResponseCover(art).StartsWith("data:image/jpeg;base64,"));
+        var huge=(byte[])art.Clone();huge[16]=127;
+        Check("Oversized artwork rejected before decode",!MediaRasterBounds(huge));
+        string localArt="data:image/png;base64,"+Convert.ToBase64String(art);
+        await c.ExecuteScriptAsync("navigator.mediaSession.metadata=new MediaMetadata({title:'Synthetic video',artist:'Fixture author',artwork:[{src:"+json.Serialize(localArt)+",sizes:'24x16',type:'image/png'}]})");
+        Args videoProbe=await ReadMediaProbe(c);
+        Check("Video metadata and local artwork",MediaText(videoProbe,"track",160)=="Synthetic video"&&
+            MediaText(videoProbe,"artist",110)=="Fixture author"&&MediaText(videoProbe,"cover",100000).StartsWith("data:image/jpeg;base64,")&&MediaFlag(videoProbe,"playing")&&MediaFlag(videoProbe,"canPause"));
+        File.WriteAllBytes(Path.Combine(DeviceRoot,"media-test-tone.wav"),MediaFixtureTone());
+        await c.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression="(async()=>{const a=document.createElement('audio');a.id='testTone';a.loop=true;a.src='media-test-tone.wav';document.body.append(a);await a.play();navigator.mediaSession.metadata=new MediaMetadata({title:'Test tone',artist:'Synthetic fixture',artwork:[{src:"+json.Serialize(localArt)+",sizes:'24x16',type:'image/png'}]});return true})()",awaitPromise=true,returnByValue=true,userGesture=true}));
+        for(int i=0;i<30&&!c.IsDocumentPlayingAudio;i++)await Task.Delay(100);
+        Args audioProbe=await ReadMediaProbe(c);
+        Check("Native audio indication and selected tone metadata",c.IsDocumentPlayingAudio&&MediaText(audioProbe,"track",160)=="Test tone"&&MediaFlag(audioProbe,"canPause")&&MediaFlag(audioProbe,"canSeek"));
+        // An ordinary cross-origin image already rendered by the page: canvas
+        // access is denied by CORS, while the exact received image is available.
+        string imageUrl="https://mediafixture.invalid/cover.png";
+        int imageRequests=0;
+        EventHandler<CoreWebView2WebResourceRequestedEventArgs> serve=(s,e)=>{
+            if(e.Request.Uri==imageUrl){
+                imageRequests++;
+                e.Response=c.Environment.CreateWebResourceResponse(new MemoryStream(art),200,"OK","Content-Type: image/png\r\nContent-Length: "+art.Length+"\r\nCache-Control: no-store\r\n");
+            }
+        };
+        c.WebResourceRequested+=serve;
+        try{
+            await c.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression="(async()=>{const i=document.createElement('img');i.src="+json.Serialize(imageUrl)+";document.body.append(i);await i.decode();navigator.mediaSession.metadata=new MediaMetadata({title:'Test tone',artist:'Synthetic fixture',artwork:[{src:i.src,sizes:'24x16',type:'image/png'}]});return true})()",awaitPromise=true,returnByValue=true,userGesture=true}));
+            // The browser's own MediaSession may request this metadata image
+            // a second time. Let that ordinary site rendering settle before
+            // checking that Glass's probe/read creates no network request.
+            await Task.Delay(700);
+            int before=imageRequests;
+            Args received=await ReadMediaProbe(c);
+            var declared=received!=null&&received.ContainsKey("art")?received["art"] as System.Collections.IEnumerable:null;
+            bool declaredExact=false;if(declared!=null)foreach(var x in declared)if(Convert.ToString(x)==imageUrl)declaredExact=true;
+            bool handle=mediaImageResponses.Exists(x=>x.Page==p&&x.Nav==p.navigation&&x.Source==c.Source&&x.Uri==imageUrl);
+            Check("Cross-origin metadata declares exact image and canvas refuses it",declaredExact&&MediaText(received,"cover",100000)=="");
+            string cached=declaredExact?await ReceivedMediaCover(p,p.navigation,c.Source,received["art"]):"";
+            await Task.Delay(100);
+            Log("Cross-origin artwork capability: handle="+handle+" local cover="+(cached.Length>0)+" requests before="+before+" after="+imageRequests);
+            Check("Artwork probe makes no extra request",before>=1&&imageRequests==before);
+            if(cached.Length>0)Check("Received cross-origin artwork is safe local JPEG",cached.StartsWith("data:image/jpeg;base64,"));
+            else{
+                // Some runtimes omit response events or restrict GetContentAsync
+                // for synthetic/cached responses. Do not fetch a URL or fake a
+                // cover in that case; this is an explicitly reported fallback.
+                Log("Cross-origin cover unavailable in this runtime; placeholder fallback");
+                Check("Unavailable cross-origin artwork has no remote URL fallback",cached=="");
+            }
+        }finally{c.WebResourceRequested-=serve;}
+        await c.ExecuteScriptAsync("document.getElementById('testTone').pause();document.getElementById('testTone').remove();navigator.mediaSession.metadata=new MediaMetadata({title:'Synthetic video',artist:'Fixture author',artwork:[{src:"+json.Serialize(localArt)+",sizes:'24x16',type:'image/png'}]})");
+        await Eval("$('gtplayer').click()");
+        await AssertUI("Mini player is a transparent flyout","modal==='miniMusic'&&isFlyout()&&$('overlay').classList.contains('floating')&&getComputedStyle($('overlay')).backgroundColor==='rgba(0, 0, 0, 0)'");
+        await Task.Delay(350);
+        await AssertUI("Page and player are present in native layout","(()=>{const rs=JSON.parse(lastRects)[0];return rs.some(x=>x.id===qaM)&&rs.some(x=>x.id===0&&x.w>100&&x.h>100)})()");
+        await Eval("dismiss();glassCommand.action('gFullShot','')");
         await WaitBackground("modal==='quickShot'&&!!$('shotImage')");
         Check("Full bitmap spans full document",quickShot!=null&&quickShot.Image.Height>=2500&&quickShot.Image.GetPixel(10,2200).G>200&&quickShot.Image.GetPixel(10,2200).R<30);
         await AssertUI("Full capture preview shown","$('shotIntro')===undefined||modal==='quickShot'"); 

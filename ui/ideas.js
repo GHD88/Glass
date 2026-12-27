@@ -138,12 +138,11 @@ function ideaMenu(){
     ];
 }
 function showShelf(){
-    if($("capCount"))$("capCount").textContent=shelf.length;
     dialog('shelf','Полка ссылок','bookmark',
         '<form id="pushLink" class="line"><input type="text" required placeholder="Вставьте или перетащите ссылку"><button class="primary">Добавить</button></form>'+
         (eligible(activeTabId)?row('shelve','plus','Текущая страница',activeTabId):'')+
         shelf.map((v,i)=>`<div class="line stash"><label><input type="checkbox" checked value="${i}"><span>${h(v.title)}<small>${h(domain(v.uri))}</small></span></label>${button('unshelve','x','Убрать',i)}</div>`).join('')+
-        (shelf.length?'<div class="line"><button class="primary" data-act="openShelf">Открыть выбранные</button><button data-act="storeShelf">В группу</button></div>':'<p>Полка ссылок доступна и в верхней панели.</p>'));
+        (shelf.length?'<div class="line"><button class="primary" data-act="openShelf">Открыть выбранные</button><button data-act="storeShelf">В группу</button></div>':'<p>Полка ссылок доступна и в боковой панели.</p>'));
     host('shelfDrop',{on:true});
     const form=$('pushLink');
     form.onsubmit=e=>{e.preventDefault();addShelf(address(form.elements[0].value,false))};

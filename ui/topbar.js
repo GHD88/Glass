@@ -4,13 +4,34 @@
  const bar=node('glassTop'),panel=document.createElement('div');
  panel.id='gtpanel';
  const $=id=>id==='panel'?panel:node('gt'+id);
- bar.hidden=false;
- bar.append(node('win'));
+ // Верхняя строка скрыта: плеер и полка живут в боковой панели
+
+ const player=node('gtplayer'),shelfButton=node('gtshelfBtn');
+ player.className=shelfButton.className='gtSide';
+ player.setAttribute('aria-label','Плеер');shelfButton.setAttribute('aria-label','Полка');
+ player.title='Ничего не играет';shelfButton.title='Полка';
+ shelfButton.firstChild.remove();
+ shelfButton.insertAdjacentHTML('afterbegin',ico('layers'));
+ // Если боковая панель скрыта (узкое окно, режим фокуса), кнопки переезжают к кнопкам окна
+ function place(){
+   const rail=node('arcRail'),shown=rail&&rail.getClientRects().length>0&&getComputedStyle(rail).visibility!=='hidden';
+   const parent=shown?rail:node('strip'),before=shown?rail.querySelector(':scope > .arcRailBottom'):node('win');
+   if(player.parentNode!==parent||shelfButton.nextSibling!==before){parent.insertBefore(player,before);parent.insertBefore(shelfButton,before)}
+ }
+ new MutationObserver(place).observe(document.body,{attributes:true,attributeFilter:['class','data-arc-layout']});
+ new MutationObserver(place).observe(node('main'),{childList:true});
+ addEventListener('resize',place);
+ place();
  function closeShelf(){if(modal==='topShelf')dismiss()}
  function openShelf(){
    dialog('topShelf','Полка','layers','<div id="gtDock"></div>');
    if(modal!=='topShelf')return;
    node('gtDock').append(panel);
+   // Окно полки открывается рядом с кнопкой, с какой бы стороны она ни стояла
+   const r=shelfButton.getBoundingClientRect(),width=Math.min(360,innerWidth-16);
+   const x=r.left<innerWidth/2?r.right+10:r.left-width-10;
+   document.body.style.setProperty('--gtx',Math.max(8,Math.min(x,innerWidth-width-8))+'px');
+   document.body.style.setProperty('--gty',Math.max(8,Math.min(r.top,innerHeight-320))+'px');
    host('shelfDrop',{on:true});
    render();
  }
@@ -29,19 +50,51 @@
     case 'close':host(14);break;
    }
  }
- bar.onmousedown=e=>{
-   if(e.button===0&&!e.target.closest('button'))host(e.detail===2?'maximize':'drag');
- };
  function scan(){if(!document.hidden&&modal!=='glassMedia')host('mediaCenterScan',{request:1999999})}
 window.topbar = {
   setPage(title) { $('page').textContent = title; },
   setLoading(p) { $('load').style.width = p >= 1 ? '0' : p * 260 + 'px'; },
-  setPlayer(title, playing) { $('title').textContent = title; $('play').textContent = playing ? '❚❚' : '▶'; }
+  setPlayer(title, playing) { player.title = title; $('title').textContent = title; $('play').textContent = playing ? '❚❚' : '▶'; }
 };
 
-$('player').onclick = () => send('toggle-media');
+function positionPlayer(){
+    const rect=player.getBoundingClientRect();
+    const card=node('dialog');
+    const x=rect.left<innerWidth/2?rect.right+9:rect.left-card.offsetWidth-9;
+    card.style.setProperty('--mini-x',Math.max(6,Math.min(x,innerWidth-card.offsetWidth-6))+'px');
+    card.style.setProperty('--mini-y',Math.max(6,Math.min(rect.top,innerHeight-card.offsetHeight-6))+'px');
+}
+function paintMini(){
+    if(modal!=='miniMusic'||!node('miniTrack'))return;
+    const m=current;
+    node('miniTrack').textContent=m?.track||tabs.get(m?.id)?.title||'Ничего не играет';
+    node('miniArtist').textContent=m?.artist||'Запустите музыку или видео во вкладке';
+    const img=node('miniCover');
+    const src=/^data:image\/jpeg;base64,/i.test(m?.cover||'')?m.cover:'';
+    img.hidden=!src;
+    if(src&&img.getAttribute('src')!==src)img.src=src;
+    node('miniToggle').textContent=m?.playing?'❚❚':'▶';
+    node('miniToggle').title=m?.playing?'Пауза':'Играть';
+    node('miniSound').textContent=m?.muted?'Включить звук':'Без звука';
+    for(const b of node('miniMusicBody').querySelectorAll('button'))b.disabled=!m;
+    positionPlayer();
+}
+player.onclick=()=>{
+    if(modal==='miniMusic'){dismiss();return}
+    dialog('miniMusic','Плеер','music','<div id="miniMusicBody"><div class="miniArt">♫<img id="miniCover" hidden alt=""></div><strong id="miniTrack"></strong><small id="miniArtist"></small><div class="miniActions"><button data-mini="rewind" title="Назад на 10 секунд">−10</button><button id="miniToggle" data-mini="toggle"></button><button data-mini="forward" title="Вперёд на 10 секунд">+10</button></div><button id="miniSound" data-mini="mute"></button><button data-mini="visit">К вкладке ↗</button></div>');
+    if(modal!=='miniMusic')return;
+    node('miniMusicBody').onclick=e=>{
+        const cmd=e.target.closest('[data-mini]')?.dataset.mini;
+        if(!cmd||!current||tabs.get(current.id)?.uri!==current.uri)return;
+        if(cmd==='visit'){dismiss();switchToTab(current.id);return}
+        if(cmd==='toggle')send('toggle-media');
+        else host('mediaCenterControl',{tabId:current.id,command:cmd,uri:current.uri});
+        setTimeout(scan,350);
+    };
+    paintMini();scan();
+};
+window.addEventListener('resize',()=>{if(modal==='miniMusic')positionPlayer()});
 $('island').onclick = () => send('open-search');
-document.querySelectorAll('.win').forEach(b => b.onclick = () => send(b.dataset.cmd));
 addEventListener('keydown', e => {
   if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyK') { e.preventDefault(); e.stopImmediatePropagation(); send('open-search'); }
   if (e.key === 'Escape') closeShelf();
@@ -125,6 +178,7 @@ render();
  top.removeLink=uri=>{items=items.filter(v=>v.type!=='link'||v.value!==uri);save()};
  top.media=rows=>{
     current=rows.find(v=>v.playing||v.audio)||rows.find(v=>v.id===current?.id&&v.available)||rows.find(v=>v.available);
+    paintMini();
     top.setPlayer(current?tabs.get(current.id)?.title||'Медиа':'Ничего не играет',!!current?.playing);
  };
  top.sync=()=>{

@@ -10,7 +10,7 @@ function initToolbar(){
         '<button id="translateButton" data-act="translateNow" title="Перевести страницу">'+ico('languages')+'</button>');
     const ai=$('bar').querySelector('[data-act=ai]');
     ai.before($('transfers'));
-    $('shield').insertAdjacentHTML('beforebegin','<button id="profileButton" data-act="profileMenu" title="Аккаунт Glass">'+ico('user-round')+'</button>');
+    $('bar').querySelector('[data-act=menu]').insertAdjacentHTML('beforebegin','<button id="profileButton" data-act="profileMenu" title="Аккаунт Glass">'+ico('user-round')+'</button>');
     updateProfileButton();
     $('bar').insertAdjacentHTML('afterend','<nav id="bookShelf" aria-label="Панель закладок"><div id="bookLinks"></div><button data-act="favorites">'+ico('folder')+'Все закладки</button></nav>');
     $('tabs').insertAdjacentHTML('afterend','<button hidden id="tabMore" data-act="tablist"></button>');

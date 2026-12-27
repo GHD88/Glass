@@ -67,3 +67,32 @@ body:has(>#glassTop:not([hidden])) > #main{height:calc(100% - var(--chrome) - 36
 #gtpanel button{background:var(--soft);color:var(--ink)}
 #gtpanel button:hover,#gtpanel .item:hover{background:var(--haze)}
 #glassTop #win button:not(:last-child):hover{background:var(--haze);color:var(--ink)}
+
+/* Плеер и полка в боковой панели */
+.gtSide{position:relative;display:grid;place-items:center;flex:none;width:35px;height:35px;padding:0;border:0;border-radius:10px;background:none;color:var(--ink);cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag;--sz:18px}
+.gtSide:hover{background:var(--haze);color:var(--tint)}
+.gtSide:focus-visible{outline:2px solid var(--accent)}
+#gttitle{display:none}
+#gtplay{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:9px;background:linear-gradient(135deg,var(--accent),var(--tint));color:var(--base)}
+#gtcount{position:absolute;right:0;top:0;min-width:14px;height:14px;border-radius:7px;font-size:9px;line-height:14px;background:var(--accent);color:var(--base)}
+#gtshelfBtn.over{box-shadow:0 0 0 2px var(--accent);background:var(--haze)}
+#dialog.topShelf{inset:var(--gty,48px) auto auto var(--gtx,56px);width:min(360px,calc(100vw - 16px));max-height:calc(100vh - var(--gty,48px) - 8px)}
+#glassTop{display:none!important}
+
+#dialog.miniMusic{position:fixed;inset:auto;margin:0;width:min(306px,96vw);max-height:96vh;overflow:auto;transform:none;border:1px solid var(--keyline);border-radius:22px;background:var(--panel);color:var(--ink);box-shadow:0 12px 42px #0005}
+#miniMusicBody{text-align:center;overflow-wrap:anywhere}
+.miniArt{width:min(170px,35vh);aspect-ratio:1;margin:0 auto 15px;position:relative;display:grid;place-items:center;background:linear-gradient(145deg,var(--accent),var(--tint));border-radius:18px;font-size:54px;color:var(--base);box-shadow:0 8px 26px var(--haze)}
+#miniCover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+#miniArtist,#miniTrack{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#miniArtist{color:var(--muted);margin:5px 0}
+.miniActions{display:flex;align-items:center;justify-content:center;gap:14px;margin:14px auto}
+#miniMusicBody button{padding:9px 13px;background:var(--soft);border-radius:24px;color:inherit;margin:2px}
+#miniMusicBody button:hover{background:var(--haze)}
+#miniMusicBody #miniToggle{width:50px;height:50px;background:var(--accent);color:var(--base);font-size:18px}
+
+/* Controls have moved outside the grid: discard its old offsets. */
+#gtplayer.gtSide,#gtshelfBtn.gtSide{grid-column:auto;justify-self:auto;margin:0;padding:0;max-width:none;flex:none}
+#gtshelfBtn.gtSide .ic{width:18px;height:18px}
+#dialog.miniMusic{inset:var(--mini-y,6px) auto auto var(--mini-x,6px)}
+
+#strip:has(>#gtshelfBtn.gtSide) #win{margin-left:2px}

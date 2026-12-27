@@ -7,7 +7,16 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Args=System.Collections.Generic.Dictionary<string,object>;
 sealed partial class Glass{
-    const string MediaProbe=@"(()=>{const a=[...document.querySelectorAll('audio,video')].filter(v=>v.readyState>0);const v=a.find(v=>!v.paused&&!v.ended)||a[0];return {available:!!v,playing:!!v&&!v.paused&&!v.ended,video:a.some(v=>v.tagName==='VIDEO'&&v.videoWidth>0&&!v.disablePictureInPicture),pip:!!document.pictureInPictureElement}})()";
+    const string MediaProbe=@"(()=>{const a=[...document.querySelectorAll('audio,video')].filter(v=>v.readyState>0);const v=a.find(v=>!v.paused&&!v.ended)||a[0];const m=navigator.mediaSession?.metadata;
+        let cover='';
+        try{
+            const art=m?.artwork?.slice(-1)[0]?.src||v?.poster||document.querySelector('meta[property=og:image]')?.content;
+            if(art){const u=new URL(art,location.href);const img=[...document.images].find(i=>i.complete&&i.naturalWidth&&i.currentSrc===u.href);
+            const canvas=document.createElement('canvas');canvas.width=canvas.height=144;
+            const ctx=canvas.getContext('2d');
+            if(img||v?.videoWidth){ctx.drawImage(img||v,0,0,144,144);cover=canvas.toDataURL('image/jpeg',.78)}}
+        }catch{}
+        return {cover,track:String(m?.title||document.title).slice(0,160),artist:String(m?.artist||location.hostname).slice(0,110),available:!!v,playing:!!v&&!v.paused&&!v.ended,video:a.some(v=>v.tagName==='VIDEO'&&v.videoWidth>0&&!v.disablePictureInPicture),pip:!!document.pictureInPictureElement}})()";
     bool centerScanning;
     bool MediaPage(Page p){
         return p!=null&&ModeActive&&!resetting&&p.id>0&&p.loaded&&!p.loading&&!p.view.IsDisposed&&p.view.CoreWebView2!=null&&!p.view.CoreWebView2.IsSuspended&&IsWeb(p.view.CoreWebView2.Source);
@@ -20,12 +29,14 @@ sealed partial class Glass{
             foreach(var p in candidates){
                 if(!MediaPage(p))continue;
                 var c=p.view.CoreWebView2;var nav=p.navigation;var uri=c.Source;
+                string cover="",track="",artist="";
                 bool available=false,playing=false,video=false,pip=false;
                 try{
                     var task=c.ExecuteScriptAsync(MediaProbe);
                     if(await System.Threading.Tasks.Task.WhenAny(task,System.Threading.Tasks.Task.Delay(350))==task){
                         var data=json.Deserialize<Args>(await task);
                         if(data!=null){
+                            cover=Convert.ToString(data["cover"]);track=Convert.ToString(data["track"]);artist=Convert.ToString(data["artist"]);
                             available=data.ContainsKey("available")&&Convert.ToBoolean(data["available"]);
                             playing=data.ContainsKey("playing")&&Convert.ToBoolean(data["playing"]);
                             video=data.ContainsKey("video")&&Convert.ToBoolean(data["video"]);
@@ -35,7 +46,7 @@ sealed partial class Glass{
                 }catch{}
                 if(!MediaPage(p)||p.navigation!=nav||c.Source!=uri)continue;
                 bool audio=c.IsDocumentPlayingAudio,muted=c.IsMuted;
-                if(audio||available||pip||muted)rows.Add(new{id=p.id,uri,available,playing,video,pip,audio,muted});
+                if(audio||available||pip||muted)rows.Add(new{id=p.id,uri,cover,track,artist,available,playing,video,pip,audio,muted});
             }
             Send("mediaCenterState",new{request,rows=rows.ToArray()});
         }catch{Send("mediaCenterState",new{request,rows=rows.ToArray()});}finally{centerScanning=false;}
@@ -44,7 +55,11 @@ sealed partial class Glass{
         if(!MediaPage(p)||!String.Equals(uri,p.view.CoreWebView2.Source,StringComparison.Ordinal))return;
         if(cmd=="pip"){if(foreground.Contains(p.id))FloatVideo(p);return;}
         if(cmd=="mute"){p.view.CoreWebView2.IsMuted=!p.view.CoreWebView2.IsMuted;return;}
-        if(cmd!="pause"&&cmd!="play")return;
+        if(cmd=="rewind"||cmd=="forward"){
+            try{await p.view.CoreWebView2.ExecuteScriptAsync("(()=>{const list=[...document.querySelectorAll('audio,video')].filter(v=>v.readyState>0);const v=list.find(v=>!v.paused)||list[0];if(v&&Number.isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+"+(cmd=="rewind"?"(-10)":"10")+"))})()");}catch{}
+            return;
+        }
+        if(cmd!="pause" &&cmd!="play")return;
         try{
             var c=p.view.CoreWebView2;var nav=p.navigation;
             string command=cmd=="pause"?"(()=>{const v=[...document.querySelectorAll('audio,video')].find(v=>!v.paused&&!v.ended);if(!v)return 'none';v.pause();return 'ok'})()":

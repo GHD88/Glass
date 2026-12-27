@@ -1,3 +1,4 @@
+﻿using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -62,6 +63,7 @@ sealed partial class Glass {
             if(box.Width<1||box.Height<1)return;
             var smooth=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
             using(var path=PeekRound(box,10))using(var b=new SolidBrush(hover))e.Graphics.FillPath(b,path);
+            using(var b=new SolidBrush(accent))e.Graphics.FillRectangle(b,3f,e.Item.Height*.28f,3f,e.Item.Height*.44f);
             e.Graphics.SmoothingMode=smooth;
         }
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){
@@ -84,6 +86,35 @@ sealed partial class Glass {
         }
     }
     sealed class RoundedGlassMenu:ContextMenuStrip{
+        internal ToolStripControlHost quickHost;
+        internal bool NavigateRow(Keys key){
+            if(quickHost==null)return false;
+            var buttons=quickHost.Control.Controls.Cast<Button>().Where(b=>b.Enabled).OrderBy(b=>b.Left).ToList();
+            if(buttons.Count==0)return false;
+            int index=buttons.FindIndex(b=>b.Focused);
+            if(index<0){
+                if(key!=Keys.Up&&key!=Keys.Down)return false;
+                var links=Items.OfType<ToolStripMenuItem>().Where(i=>i.Enabled&&i.Available).ToList();
+                if(links.Count==0)return false;
+                if(!(key==Keys.Up?links.First():links.Last()).Selected)return false;
+                quickHost.Select();
+                buttons[0].Focus();return true;
+            }
+            if(key==Keys.Escape){Close();return true;}
+            if(key==Keys.Enter){buttons[index].PerformClick();return true;}
+            if(key==Keys.Left||key==Keys.Right){
+                buttons[(index+(key==Keys.Right?1:-1)+buttons.Count)%buttons.Count].Focus();return true;
+            }
+            if(key==Keys.Down||key==Keys.Up){
+                var links=Items.OfType<ToolStripMenuItem>().Where(i=>i.Enabled&&i.Available).ToList();
+                if(links.Count>0){Focus();(key==Keys.Down?links.First():links.Last()).Select();}
+                return true;
+            }
+            return false;
+        }
+        protected override bool ProcessCmdKey(ref Message msg,Keys key){
+            return NavigateRow(key)||base.ProcessCmdKey(ref msg,key);
+        }
         internal RoundedGlassMenu(){
             Padding=new Padding(5,6,5,6);
             ShowCheckMargin=false;ShowImageMargin=true;
@@ -155,18 +186,87 @@ sealed partial class Glass {
         try{current.menu.Close();}catch{}
         CompleteContext(current);
     }
+    // Значки Segoe MDL2 Assets (есть в Windows 10 и 11) по внутренним именам команд WebView2
+    static string ContextGlyph(string name){
+        switch(name){
+            case "back":return "\uE72B";case "forward":return "\uE72A";case "reload":return "\uE72C";
+            case "saveAs":case "saveImageAs":case "saveLinkAs":return "\uE74E";
+            case "print":return "\uE749";case "copy":case "copyImage":return "\uE8C8";case "cut":return "\uE8C6";
+            case "paste":case "pasteAndMatchStyle":return "\uE77F";case "selectAll":return "\uE8B3";
+            case "undo":return "\uE7A7";case "redo":return "\uE7A6";
+            case "copyLinkLocation":case "copyImageLocation":return "\uE71B";
+            case "openLinkInNewWindow":return "\uE8A7";case "share":return "\uE72D";case "inspectElement":return "\uE943";
+            default:return "\uE734";
+        }
+    }
+    static Bitmap GlyphImage(string glyph,Color color,int size){
+        var image=new Bitmap(size,size);
+        using(var g=Graphics.FromImage(image))
+        using(var font=new Font("Segoe MDL2 Assets",size*.8f,GraphicsUnit.Pixel))
+        using(var brush=new SolidBrush(color))
+        using(var format=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center}){
+            g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.DrawString(glyph,font,brush,new RectangleF(0,0,size,size),format);
+        }
+        return image;
+    }
+    // Ряд крупных кнопок «назад, вперёд, обновить, сохранить, печать» вверху меню
+    List<CoreWebView2ContextMenuItem> AddQuickRow(NativeContext current,IList<CoreWebView2ContextMenuItem> input){
+        var rest=new List<CoreWebView2ContextMenuItem>();var quick=new List<CoreWebView2ContextMenuItem>();
+        foreach(var item in input){
+            var n=item.Name;
+            if(item.Kind==CoreWebView2ContextMenuItemKind.Command&&(n=="back"||n=="forward"||n=="reload"||n=="saveAs"||n=="print"))quick.Add(item);
+            else rest.Add(item);
+        }
+        var renderer=current.menu.Renderer as GlassMenuRenderer;
+        if(quick.Count<2||renderer==null)return new List<CoreWebView2ContextMenuItem>(input);
+        float k=current.menu.DeviceDpi/96f;int w=(int)(46*k),h=(int)(38*k),icon=(int)(20*k);
+        quick.Sort((x,y)=>Array.IndexOf(new[]{"back","forward","reload","saveAs","print"},x.Name).CompareTo(Array.IndexOf(new[]{"back","forward","reload","saveAs","print"},y.Name)));
+        var row=new Panel{BackColor=renderer.background,Size=new Size(w*quick.Count,h)};
+        var tips=new ToolTip();row.Disposed+=delegate{tips.Dispose();};
+        for(int i=0;i<quick.Count;i++){
+            var item=quick[i];int id=item.CommandId;
+            var label=(item.Label??"").Replace("&","");
+            var image=GlyphImage(ContextGlyph(item.Name),item.IsEnabled?renderer.foreground:renderer.muted,icon);
+            var b=new Button{FlatStyle=FlatStyle.Flat,Bounds=new Rectangle(i*w,0,w,h),Image=image,Enabled=item.IsEnabled,AccessibleName=label,BackColor=renderer.background};
+            b.FlatAppearance.BorderSize=0;b.FlatAppearance.MouseOverBackColor=renderer.hover;
+            b.Disposed+=delegate{image.Dispose();};
+            tips.SetToolTip(b,label);
+            b.Click+=delegate{if(ContextValid(current))current.picked=id;current.menu.Close();};
+            b.Name=item.Name;
+            b.PreviewKeyDown+=(sender,key)=>{if(key.KeyCode==Keys.Left||key.KeyCode==Keys.Right||key.KeyCode==Keys.Up||key.KeyCode==Keys.Down)key.IsInputKey=true;};
+            b.KeyDown+=(sender,key)=>{if(((RoundedGlassMenu)current.menu).NavigateRow(key.KeyData))key.SuppressKeyPress=true;};
+            b.Enter+=delegate{b.BackColor=renderer.hover;};
+            b.Leave+=delegate{b.BackColor=renderer.background;};
+#if TEST
+            current.names.Add(item.Name);
+#endif
+            row.Controls.Add(b);
+#if TEST
+            current.names.Add(item.Name);
+#endif
+        }
+        var host=new ToolStripControlHost(row){AutoSize=false,Size=row.Size,Margin=Padding.Empty,Padding=Padding.Empty,Name="quickRow"};
+        ((RoundedGlassMenu)current.menu).quickHost=host;
+        current.menu.Items.Add(host);
+        current.menu.Items.Add(new ToolStripSeparator());
+        return rest;
+    }
     void PopulateContext(NativeContext current,ToolStripItemCollection output,IList<CoreWebView2ContextMenuItem> input){
+        ToolStripMenuItem aiGroup=null;
         bool separator=false;
         foreach(var item in input){
             if(item.Kind==CoreWebView2ContextMenuItemKind.Separator){if(output.Count>0)separator=true;continue;}
             if(separator){output.Add(new ToolStripSeparator());separator=false;}
-            var button=new ToolStripMenuItem(item.Label??""){Enabled=item.IsEnabled,Padding=new Padding(5,3,7,3),Name=item.Name??""};
+            var button=new ToolStripMenuItem(item.Label??""){Enabled=item.IsEnabled,Padding=new Padding(5,6,12,6),Name=item.Name??""};
             if(item.Kind==CoreWebView2ContextMenuItemKind.CheckBox||item.Kind==CoreWebView2ContextMenuItemKind.Radio){
                 button.Checked=item.IsChecked;
                 button.Tag=item.Kind==CoreWebView2ContextMenuItemKind.Radio?"radio":"check";
             }
             try{button.ShortcutKeyDisplayString=item.ShortcutKeyDescription??"";}catch{}
             try{using(var stream=item.Icon){if(stream!=null)using(var image=Image.FromStream(stream,false,true)){button.Image=new Bitmap(image);}}}catch{}
+            var look=current.menu.Renderer as GlassMenuRenderer;
+            if(button.Image==null&&look!=null&&button.Tag==null)button.Image=GlyphImage(ContextGlyph(item.Name),item.IsEnabled?look.foreground:look.muted,(int)(18*current.menu.DeviceDpi/96f));
             if(button.Image!=null){var image=button.Image;button.Disposed+=delegate{image.Dispose();};}
             if(item.Kind==CoreWebView2ContextMenuItemKind.Submenu){
                 var submenu=new RoundedGlassMenu();StyleContext(submenu);button.DropDown=submenu;
@@ -178,7 +278,21 @@ sealed partial class Glass {
 #if TEST
             current.names.Add(button.Name);
 #endif
-            output.Add(button);
+            if(button.Text.Replace("&","").TrimStart().StartsWith("Glass AI",StringComparison.OrdinalIgnoreCase)){
+                if(aiGroup==null){
+                    aiGroup=new ToolStripMenuItem("Glass AI"){Name="glassAIGroup",Padding=button.Padding};
+                    var popup=new RoundedGlassMenu();StyleContext(popup);aiGroup.DropDown=popup;
+                    var palette=current.menu.Renderer as GlassMenuRenderer;
+                    if(palette!=null){
+                        var star=GlyphImage(ContextGlyph("glassAI"),palette.accent,Math.Max(16,current.menu.DeviceDpi*18/96));
+                        aiGroup.Image=star;aiGroup.Disposed+=delegate{star.Dispose();};
+                    }
+                    output.Add(aiGroup);
+                }
+                var caption=button.Text.TrimStart().Substring(8).TrimStart(' ',':','—','-','·');
+                if(caption.Length>0)button.Text=caption;
+                aiGroup.DropDownItems.Add(button);
+            }else output.Add(button);
         }
     }
     void AttachGlassContext(WebView2 view,CoreWebView2 core,Page page=null){
@@ -199,7 +313,8 @@ sealed partial class Glass {
             try{
                 current=new NativeContext{owner=view,core=core,page=page,source=core.Source,navigation=page==null?0:page.navigation,menu=new RoundedGlassMenu(),args=e};
                 StyleContext(current.menu);
-                PopulateContext(current,current.menu.Items,e.MenuItems);
+                int icons=(int)(18*current.menu.DeviceDpi/96f);current.menu.ImageScalingSize=new Size(icons,icons);
+                PopulateContext(current,current.menu.Items,AddQuickRow(current,e.MenuItems));
                 if(current.menu.Items.Count==0){current.menu.Dispose();return;}
                 current.deferral=e.GetDeferral();
                 e.Handled=true;

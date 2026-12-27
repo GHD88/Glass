@@ -10,15 +10,15 @@ sealed partial class Glass {
         await Eval("dismiss();window.arcErrors=[];addEventListener('error',e=>arcErrors.push(e.message));act('home');");
         await Task.Delay(500);
         await AssertUI("Classic default", "document.body.dataset.arcLayout==='classic'&&!document.body.classList.contains('vertical')&&$('arcRail').offsetWidth===0");
-        await AssertUI("New topbar is compact and leaves home footer visible","(()=>{const t=$('glassTop').getBoundingClientRect(),m=$('main').getBoundingClientRect(),f=document.querySelector('#home footer').getBoundingClientRect();return t.height===36&&m.bottom<=innerHeight+1&&f.bottom<=innerHeight+1&&$('win').parentElement===$('glassTop')})()");
-        await Eval("$('gtisland').click()");
-        await AssertUI("Topbar search opens tab picker","modal==='tablist'&&!!$('tabQuery')");
+        await AssertUI("Classic media and shelf beside window controls, home footer visible","(()=>{const m=$('main').getBoundingClientRect(),f=document.querySelector('#home footer').getBoundingClientRect();return !$('glassTop').offsetHeight&&m.bottom<=innerHeight+1&&f.bottom<=innerHeight+1&&$('win').parentElement===$('strip')&&$('gtplayer').parentElement===$('strip')&&$('gtshelfBtn').offsetWidth>0&&$('win').getBoundingClientRect().left-$('gtshelfBtn').getBoundingClientRect().right<=12})()");
+        await Eval("$('gtplayer').click()");
+        await AssertUI("Mini player shows controls and stays in viewport","modal==='miniMusic'&&!!$('miniTrack')&&!!$('miniToggle')&&(()=>{const a=$('dialog').getBoundingClientRect();return a.left>=0&&a.top>=0&&a.right<=innerWidth+1&&a.bottom<=innerHeight+1})()");
         await Eval("dismiss();topbar.addLink('https://sample.invalid/shelf','QA shelf');$('gtshelfBtn').click()");
         await AssertUI("Topbar shelf and legacy share link","modal==='topShelf'&&$('gtcount').textContent==='1'&&$('gtpanel').textContent.includes('QA shelf')&&shelf.some(v=>v.uri==='https://sample.invalid/shelf')");
         await Eval("dismiss();topbar.removeLink('https://sample.invalid/shelf')");
         await AssertUI("Removed shelf item clears both views","$('gtcount').textContent==='0'&&!shelf.length");
         await Snapshot("ClassicHome",ui.CoreWebView2);
-        await AssertUI("Classic account button remains visible", "$('profileButton').getBoundingClientRect().width>0");
+        await AssertUI("Classic account button below tabs, remains visible", "$('profileButton').parentElement===$('bar')&&$('bar').parentElement===$('left')&&$('profileButton').getBoundingClientRect().width>0&&$('profileButton').getBoundingClientRect().top>=$('strip').getBoundingClientRect().bottom-1");
         await Eval("act('gMenu')");
         await AssertUI("G menu grouped with six categories and four equal personal shortcuts","modal==='gMenu'&&$$('.glassGCategory').length===6&&$$('.glassGTools .row').length===4&&(()=>{const a=$$('#actions .glassGTools .row').map(b=>b.getBoundingClientRect());return a.every(b=>Math.abs(b.width-a[0].width)<2&&Math.abs(b.height-a[0].height)<2)&&$$('#actions .ic').every(i=>i.getBoundingClientRect().width<24&&i.getBoundingClientRect().height<24)})()");
         await Snapshot("GGrouped",ui.CoreWebView2);
@@ -59,6 +59,7 @@ sealed partial class Glass {
         await Eval("dismiss()");
         await Task.Delay(500);
         await AssertUI("Arc with sidebar", "document.body.dataset.arcLayout==='arc'&&document.body.classList.contains('vertical')&&$('arcRail').offsetWidth===48&&$('rail').offsetWidth>210");
+        await AssertUI("Side panel media and shelf visible","(()=>{const a=$('arcRail').getBoundingClientRect(),p=$('gtplayer').getBoundingClientRect(),s=$('gtshelfBtn').getBoundingClientRect();return $('gtplayer').parentElement===$('arcRail')&&$('gtshelfBtn').parentElement===$('arcRail')&&p.width>0&&s.width>0&&p.left>=a.left&&p.right<=a.right&&s.left>=a.left&&s.right<=a.right&&s.bottom<=a.bottom&&!!$('gtshelfBtn').querySelector('svg')})()");
         await AssertUI("Theme wallpaper visible layer", "getComputedStyle($('arcWallpaper')).display==='block'&&getComputedStyle($('arcWallpaper')).backgroundImage.includes('Violet.webp')&&$('arcWallpaper').getBoundingClientRect().width>600");
         await AssertUI("Unified chrome material", "getComputedStyle($('strip')).backgroundImage===getComputedStyle($('main')).backgroundImage&&getComputedStyle($('arcRail')).backgroundColor==='rgba(0, 0, 0, 0)'");
 

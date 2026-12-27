@@ -1,4 +1,4 @@
-#if TEST
+﻿#if TEST
 using System;
 using System.Drawing;
 using System.IO;
@@ -59,8 +59,44 @@ sealed partial class Glass{
         await core.ExecuteScriptAsync("(()=>{let r=document.createRange();r.selectNodeContents(document.querySelector('#qaText'));let s=getSelection();s.removeAllRanges();s.addRange(r)})()");
         await MiddleClick(core,ClickPoint("#qaText"),"right");await WaitContext();
         Check("Selected text keeps copy and a Glass AI command",contextMenu.names.Contains("copy")&&contextMenu.menu.Items.Cast<ToolStripItem>().Any(item=>item.Text.StartsWith("Glass AI")));
+        var root=contextMenu.menu;
+        var ai=root.Items.OfType<ToolStripMenuItem>().Single(i=>i.Name=="glassAIGroup");
+        Check("One Glass AI submenu with commands",ai.Text=="Glass AI"&&ai.DropDownItems.Count>0&&root.Items.OfType<ToolStripMenuItem>().Count(i=>i.Text.StartsWith("Glass AI"))==1);
+        ai.ShowDropDown();
+        Check("AI submenu opens",ai.DropDown.Visible);
+        ai.HideDropDown();
         var nav=contextMenu;CancelNativeContext();
         Check("Repeated menu cleanup works",nav.finished&&contextMenu==null);
+        await core.ExecuteScriptAsync("getSelection().removeAllRanges();document.body.insertAdjacentHTML('beforeend','<div id=qaPlain style=position:fixed;bottom:15px;left:25px;width:120px;height:40px>Glass</div>')");
+        await MiddleClick(core,ClickPoint("#qaPlain"),"right");await WaitContext();
+        var popup=contextMenu.menu;
+        Check("Quick commands exist",popup.quickHost!=null);
+        var buttons=popup.quickHost.Control.Controls.Cast<Button>().OrderBy(x=>x.Left).ToArray();
+        Log("Quick commands "+String.Join(",",buttons.Select(b=>b.Name)));
+        Check("Five commands in order",buttons.Select(b=>b.Name).SequenceEqual(new[]{"back","forward","reload","saveAs","print"}));
+        Check("Icons fit row",buttons.All(b=>b.Image!=null&&b.Right<=popup.quickHost.Width));
+        ContextScreenshot("QuickRow");
+        var first=buttons.First(b=>b.Enabled);
+        first.Focus();
+        Check("Right arrow",popup.NavigateRow(Keys.Right)&&!first.Focused);
+        Check("Left arrow",popup.NavigateRow(Keys.Left)&&first.Focused);
+        var cancelRow=contextMenu;
+        Check("Escape handled",popup.NavigateRow(Keys.Escape));
+        await Task.Delay(150);
+        Check("Escape cancels row",cancelRow.finished&&cancelRow.picked==-1&&contextMenu==null);
+        await Task.Delay(350);
+        p.view.Focus();
+        await core.ExecuteScriptAsync("document.getElementById('qaPlain').style.left='190px'");
+        await MiddleClick(core,ClickPoint("#qaPlain"),"right");await WaitContext();
+        var enterRow=contextMenu;
+        var print=enterRow.menu.quickHost.Control.Controls.Cast<Button>().Single(b=>b.Name=="print");
+        print.Focus();
+        Check("Up to menu end",enterRow.menu.NavigateRow(Keys.Up));
+        Check("Down returns to row",enterRow.menu.NavigateRow(Keys.Down));
+        enterRow.menu.quickHost.Control.Controls.Cast<Button>().Single(b=>b.Name=="reload").Focus();
+        Check("Enter invokes command",enterRow.menu.NavigateRow(Keys.Enter));
+        await Task.Delay(250);
+        Check("Enter completed selection",enterRow.finished&&enterRow.picked>=0);
         Log("Glass context fixture done");Close();
     }
 }

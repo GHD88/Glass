@@ -7,7 +7,7 @@ function validTabIcon(value){
 }
 
 const configPages=[
-    ['Внешний вид','palette','тема фон стиль цвет светлый тёмный тёмная светлая обои прозрачность стекло анимация скругление'],
+    ['Внешний вид','palette','тема фон стиль цвет светлый тёмный тёмная светлая обои прозрачность стекло анимация скругление шрифт типографика clay georgia стиль компоновка arc arctic панель'],
     ['Главная','house','стартовая страница часы виджеты док отступ задачи быстрые ссылки группы таймер'],
     ['Вкладки','panels-top-left','ширина плотность размер положение слева сверху вертикальные восстановление запуск сон память диспетчер задач энергосбережение'],
     ['Поиск','search','поисковик адрес подсказки google яндекс duckduckgo bing'],
@@ -15,14 +15,20 @@ const configPages=[
     ['ИИ','sparkles','чат chatgpt gemini ollama черновик искусственный интеллект'],
     ['Сайты','lock-keyhole','масштаб зум перевод язык разрешения пароли формы хранение фильтры'],
     ['Резервные копии','history','копия восстановить настройки сбросить очистка профиль'],
-    ['Перенос данных','file-up','импорт экспорт закладки история устройства синхронизация'],
+    ['Облачная синхронизация','monitor','аккаунт вход облако устройства закладки история пароли синхронизация'],
+    ['Перенос данных','file-up','импорт экспорт закладки история файл html json'],
     ['Расширения','layers','дополнения плагины chrome'],
     ['О Glass','info','версия обновления диагностика браузер по умолчанию']
 ];
 const settingTargets=[
+    ['Внешний вид','Оформление окна и панели','[data-act=arcCustomize]','компоновка стиль arc arctic боковая панель'],
+    ['Внешний вид','Шрифт интерфейса','[data-key=font]','шрифт буквы georgia typography'],
+    ['Внешний вид','Тема Clay','[data-act=preset][data-arg=Clay]','claude clay кремовая терракота тема'],
     ['Главная','Отступ кнопок над нижним доком','#dockSize','док отступ над доком высота'],
     ['Вкладки','Ширина вкладок','#tabDensity','плотность вкладок размер вкладки'],
     ['Вкладки','Сон вкладок','#rest','спящие вкладки пауза'],
+    ['Вкладки','Жесты мышью','#gestureEnabled','жесты мышь команды обучение alt мышью'],
+    ['Приватность','Опасные сайты','#glassDomainReputationToggle','фишинг опасные поддельные сайты домены защита'],
     ['Внешний вид','Цвет темы в поиске','[data-key=searchTint]','цвет поиска акцент'],
     ['Сайты','Предлагать перевод','#autoOffer','язык переводчик'],
     ['Главная','Настроить кнопки','#toolOrder button','панель порядок кнопки положение'],
@@ -39,7 +45,7 @@ function configFrame(){
     if(!pages.some(([name])=>name===section))section=pages[0][0];
     const menu=pages.map(([name,icon])=>'<button data-act="section" data-arg="'+name+'" aria-pressed="'+(section===name)+'">'+ico(icon)+'<span>'+name+'</span></button>').join('');
     $('config').scrollTop=0;
-    $('config').innerHTML='<article><div class="configTitle"><button id="configBack" data-act="back">'+ico('arrow-left')+'Назад</button><h2>Настройки</h2>'+
+    $('config').innerHTML='<article><div class="configTitle">'+(section==='О Glass'?'':'<button id="configBack" data-act="back">'+ico('arrow-left')+'Назад</button>')+'<h2>Настройки</h2>'+
         '<label class="configSearch">'+ico('search')+'<input type="search" id="findSetting" aria-label="Найти раздел настроек" placeholder="Поиск по настройкам"></label></div>'+
         '<div id="configLayout"><nav id="sections" aria-label="Настройки">'+menu+'<p id="noSection" hidden>Ничего не найдено</p></nav>'+
         '<section id="sectionBody" aria-label="'+section+'"></section></div></article>';
@@ -123,7 +129,7 @@ function densitySetting(){
 function tabPicker(){
     const old=modal==='tablist'?$('tabQuery')?.value:'';
     dialog('tablist','Все вкладки','panels-top-left',
-        '<input type="text" autocomplete="off" id="tabQuery" placeholder="Найти вкладку или группу" aria-label="Поиск по вкладкам"><div id="tabResults"></div>'+
+        '<input type="text" autocomplete="off" id="tabQuery" placeholder="Найти вкладку или группу" aria-label="Поиск по вкладкам"><div id="tabResults"></div><div id="remoteTabsMenu" hidden></div>'+
         (recentlyClosed.length?row('restore','rotate-ccw','Вернуть закрытую','','Ctrl+Shift+T'):'')+row('overview','layout-grid','Обзор вкладок','','Ctrl+Shift+E')+row('new','plus','Новая вкладка','','Ctrl+T'));
     const input=$('tabQuery'),list=$('tabResults');
     input.value=old||'';
@@ -131,9 +137,9 @@ function tabPicker(){
         const q=input.value.trim().toLowerCase();
         list.innerHTML=[...tabs].map(([key,t])=>{
             const title=t.home?'Новая вкладка':t.title;
-            const info=[liveGroup(t)?.title,!inRoom(t)?pref.spaces[t.room]?.title:null,t.home?'':domain(t.uri)].filter(Boolean).join(' · ');
+            const info=[liveGroup(t)?.title,!inRoom(t)?pref.spaces[t.room]?.title:null,t.home?'':compactUrl(t.uri)].filter(Boolean).join(' · ');
             if(!(title+' '+info+' '+(t.home?'':t.uri)).toLowerCase().includes(q))return '';
-            return '<div class="line tabResult"><button data-act="switch" data-arg="'+key+'" aria-current="'+(key===activeTabId)+'">'+tabIcon(t)+'<span>'+h(title)+(info?'<small>'+h(info)+'</small>':'')+'</span>'+(key===activeTabId?ico('check'):'')+'</button>'+button('closeOne','x','Закрыть вкладку',key)+'</div>';
+            return '<div class="line tabResult"><button data-act="switch" data-arg="'+key+'" aria-current="'+(key===activeTabId)+'" title="'+h(t.home?'':t.uri)+'">'+tabIcon(t)+'<span>'+h(t.home?title:compactLinkTitle(title,t.uri))+(info?'<small>'+h(info)+'</small>':'')+'</span>'+(key===activeTabId?ico('check'):'')+'</button>'+button('closeOne','x','Закрыть вкладку',key)+'</div>';
         }).join('')||'<p>Вкладок не найдено</p>';
         anchorFlyout();
     };
@@ -142,6 +148,7 @@ function tabPicker(){
         if(e.key==='Enter'&&!e.isComposing){e.preventDefault();list.querySelector('[data-act=switch]')?.click()}
         if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}
     };
+    glassCloud.mountRemoteTabs();
     match();
 }
 function tabBatch(id,right){
@@ -169,9 +176,10 @@ function navigationAction(action,arg){
     const id=+arg||activeTabId,t=tabs.get(id);
     switch(action){
     case 'tablist':tabPicker();break;
-    case 'copyAddress':
-        if(t&&web(t.uri)&&!t.home){navigator.clipboard.writeText(t.uri).then(()=>toast('Адрес скопирован'),()=>toast('Не удалось скопировать адрес'));dismiss()}
-        break;
+    case 'copyAddress':{
+        const uri=t?.pending||t?.uri;
+        if(t&&!t.home&&!t.config&&web(uri)){navigator.clipboard.writeText(uri).then(()=>toast('Адрес скопирован'),()=>toast('Не удалось скопировать адрес'));dismiss()}
+        break;}
     case 'closeAfter':case 'closeOthers':tabBatch(id,action==='closeAfter');break;
     case 'extensionsPage':openConfig('Расширения');break;
     case 'configPage':openConfig(arg);break;

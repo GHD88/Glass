@@ -27,7 +27,8 @@ sealed partial class Glass {
         WebView2 browser;
         readonly int tabId;
         public bool waiting;
-        public GoogleSession(Glass host,int tabId){this.host=host;this.tabId=tabId;}
+        readonly bool interactive;
+        public GoogleSession(Glass host,int tabId,bool interactive=true){this.host=host;this.tabId=tabId;this.interactive=interactive;}
         public void Place(){
             if(browser==null||browser.IsDisposed)return;
             Rectangle area;
@@ -50,6 +51,7 @@ sealed partial class Glass {
                        !(redirect.Host=="consent.google.com"||redirect.Host=="www.google.com"&&redirect.AbsolutePath.StartsWith("/sorry/")))
                         throw new IOException("Translation unavailable");
                 }
+                if(!interactive)throw new IOException("Google requires confirmation");
                 var env=await host.content;
                 cancel.ThrowIfCancellationRequested();
                 browser=new WebView2{Visible=false,Size=new Size(640,480)};
@@ -159,13 +161,15 @@ sealed partial class Glass {
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--inline-check")>=0)
             return lines.Select(x=>x=="Good morning"?"Доброе утро":x=="New paragraph"?"Новый абзац":x).ToArray();
 #endif
+        var output=(await GoogleText(client,lines,language,cancel)).Trim().Replace("\r","").Split('\n');
+        if(output.Length!=lines.Length)throw new InvalidDataException();
+        return output;
+    }
+    async Task<string> GoogleText(GoogleSession client,string[] lines,string language,CancellationToken cancel){
         var url="https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl="+language+"&dt=t&q="+Uri.EscapeDataString(String.Join("\n",lines));
-        var data=json.Deserialize<object[]>(await client.Fetch(url,cancel));
-            var result=new StringBuilder();
-            foreach(IList item in (IList)data[0])if(item.Count>0)result.Append(item[0] as string);
-            var output=result.ToString().Trim().Replace("\r","").Split('\n');
-            if(output.Length!=lines.Length)throw new InvalidDataException();
-            return output;
+        var data=json.Deserialize<object[]>(await client.Fetch(url,cancel));var result=new StringBuilder();
+        foreach(IList item in (IList)data[0])if(item.Count>0)result.Append(item[0] as string);
+        return result.ToString();
     }
     async void TranslatePage(Page page,Args args){
         if(page==null||page.id<=0||!page.loaded||!page.view.Visible||!ModeActive)return;

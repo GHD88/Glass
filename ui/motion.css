@@ -1,0 +1,194 @@
+/* Glass browser: launch-time entrance for the quick-launch row.
+   Applies only while body.qFirst is set (first second after start),
+   so re-renders later do not replay it. Off under .still, .eco and reduced motion. */
+@keyframes glassQuickIn{from{opacity:0;transform:translate3d(0,14px,0) scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:no-preference){
+  body.qFirst:not(.still):not(.eco) #quick .quick{animation:glassQuickIn .55s cubic-bezier(.18,.8,.25,1) backwards;animation-delay:calc(var(--i,0) * 45ms)}
+}
+
+/* ---------- Living browser: wordmark, toast, pointer depth, pills ---------- */
+@keyframes glassWordDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes glassGlowPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent,#8b5cf6) 12%,transparent),0 0 22px -4px color-mix(in srgb,var(--accent,#8b5cf6) 67%,transparent)}}
+
+body:not(.still):not(.eco) .word path{stroke-dasharray:1;stroke-dashoffset:0;animation:glassWordDraw 1.5s cubic-bezier(.45,.05,.25,1) backwards;animation-delay:calc(var(--i,0) * 170ms + 120ms)}
+
+
+body:not(.still):not(.eco) .glass.pill:not(:disabled),
+body:not(.still):not(.eco) .glass.circle:not(:disabled),
+body:not(.still):not(.eco) .glass.tool:not(:disabled){transition:transform .35s cubic-bezier(.34,1.56,.64,1),box-shadow .3s,border-color .3s}
+body:not(.still):not(.eco) .glass.pill:not(:disabled):hover,
+body:not(.still):not(.eco) .glass.circle:not(:disabled):hover,
+body:not(.still):not(.eco) .glass.tool:not(:disabled):hover{transform:translateY(-2px)}
+body:not(.still):not(.eco) #home .glass.glow{animation:glassGlowPulse 3.2s ease-in-out infinite}
+
+body.pc04:not(.still):not(.eco):before{translate:var(--mx,0px) var(--my,0px);transition:translate 1.1s var(--ease,cubic-bezier(.18,.75,.22,1))}
+
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--accent,#8b5cf6) 30%,transparent) transparent}
+::selection{background:color-mix(in srgb,var(--accent,#8b5cf6) 30%,transparent)}
+
+@media (prefers-reduced-motion:reduce){
+  .word path{animation:none!important;stroke-dasharray:none!important;stroke-dashoffset:0!important}
+  body:not(.still):not(.eco) #toast:not([hidden]),body:not(.still):not(.eco) .glass.glow{animation:none!important}
+  body.pc04:before{translate:none!important;transition:none!important}
+}
+
+/* ---------- Depth pass: film grain, vignette, tab and card tactility ---------- */
+#fx-vignette,#fx-grain{position:fixed;inset:0;pointer-events:none}
+#fx-vignette{z-index:238;background:radial-gradient(ellipse at 50% 42%,transparent 58%,#03020a8c 100%)}
+#fx-grain{z-index:239;opacity:.055;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+
+.tab{transition:background .3s,transform .35s cubic-bezier(.34,1.56,.64,1),box-shadow .35s,border-color .3s}
+body:not(.still):not(.eco) .tab:not(.current):hover{transform:translateY(-1px);background:#ffffff0f}
+body .tab.current{box-shadow:inset 0 1px 0 #ffffff26,0 8px 22px -12px var(--tint,#8b5cf6)}
+
+body:not(.still):not(.eco) .card{transition:transform .4s cubic-bezier(.34,1.56,.64,1),border-color .3s,box-shadow .3s}
+body:not(.still):not(.eco) .card:hover{transform:translateY(-2px)}
+
+@media (prefers-reduced-motion:reduce){
+  .tab,.card{transition-property:background,border-color,box-shadow!important}
+  body:not(.still):not(.eco) .tab:not(.current):hover,body:not(.still):not(.eco) .card:hover{transform:none}
+}
+
+/* =====================================================================
+   Living layer: launch choreography, hover and press, menus, tabs,
+   ambient light. Everything is gated by body:not(.still):not(.eco) and
+   reduced-motion. Selectors that match nothing on a given screen are inert.
+   ===================================================================== */
+@property --gang{syntax:'<angle>';inherits:false;initial-value:0deg}
+
+@keyframes gFadeUp{from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:none}}
+@keyframes gPopIn{from{opacity:0;transform:scale(.4) rotate(-40deg)}to{opacity:1;transform:none}}
+@keyframes gSlideIn{from{opacity:0;transform:translate3d(-14px,0,0)}to{opacity:1;transform:none}}
+@keyframes gFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes gSpin{to{--gang:360deg}}
+@keyframes gBreathe{50%{box-shadow:0 0 0 0 transparent,0 0 26px -6px color-mix(in srgb,var(--accent,#8b5cf6) 70%,transparent)}}
+@keyframes gSheen{0%{transform:translateX(-120%) skewX(-18deg)}100%{transform:translateX(260%) skewX(-18deg)}}
+@keyframes gSpinOnce{to{transform:rotate(360deg)}}
+@keyframes gBlink{50%{opacity:.35}}
+@keyframes gBounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-4px)}70%{transform:translateY(-1px)}}
+@keyframes gBloom{from{opacity:0;scale:.9}to{opacity:1;scale:1}}
+@keyframes gRipple{to{transform:scale(1);opacity:0}}
+
+/* 1. Launch choreography on first show */
+body.qFirst:not(.still):not(.eco) #home .top>*{animation:gFadeUp .6s cubic-bezier(.18,.8,.25,1) backwards;animation-delay:calc(var(--i,0) * 70ms)}
+body.qFirst:not(.still):not(.eco) #search{animation:gFadeUp .8s cubic-bezier(.18,.8,.25,1) .15s backwards}
+body.qFirst:not(.still):not(.eco) .card{animation:gFadeUp .7s cubic-bezier(.18,.8,.25,1) backwards;animation-delay:calc(var(--i,0) * 90ms + 300ms)}
+body.qFirst:not(.still):not(.eco) #home .glass.pill,body.qFirst:not(.still):not(.eco) #home .glass.circle{animation:gPopIn .6s cubic-bezier(.34,1.56,.64,1) backwards;animation-delay:calc(var(--i,0) * 60ms + 500ms)}
+body.qFirst:not(.still):not(.eco) #home .glass.tool{animation:gPopIn .5s cubic-bezier(.34,1.56,.64,1) backwards;animation-delay:calc(var(--i,0) * 50ms + 700ms)}
+body.qFirst:not(.still):not(.eco) #strip{animation:gFadeIn .8s ease backwards}
+body.qFirst:not(.still):not(.eco) .word{animation:gFadeIn 1s ease .1s backwards}
+
+/* 2. Quick launch tiles: icon bounce and label slide */
+body:not(.still):not(.eco) .quick:hover>span:last-child{transform:translateY(1px)}
+body:not(.still):not(.eco) .quick>span:last-child{transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+body:not(.still):not(.eco) .quick:hover .tile svg,body:not(.still):not(.eco) .quick:hover .tile img{animation:gBounce .6s ease}
+
+/* 3. Search bar: rotating gradient border on focus, icon nudges */
+#search{position:relative}
+body:not(.still):not(.eco) #search:focus-within::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;background:conic-gradient(from var(--gang),transparent 0 30%,#c4a7ff 42%,transparent 56%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:gSpin 2.8s linear infinite}
+body:not(.still):not(.eco) #search:focus-within>svg,body:not(.still):not(.eco) #search:focus-within>span.ic{transition:transform .5s cubic-bezier(.34,1.56,.64,1);transform:scale(1.12) rotate(-8deg)}
+body:not(.still):not(.eco) #search .go:hover{transform:translateX(3px)}
+body:not(.still):not(.eco) #search .go{transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+
+/* 4. AI pill: sparkle spin on hover and a slow sheen */
+body:not(.still):not(.eco) .glass.miniAI button:hover .ic,body:not(.still):not(.eco) [data-act=ai]:hover svg{animation:gSpinOnce .7s cubic-bezier(.34,1.56,.64,1)}
+body:not(.still):not(.eco) #home .glass.glow{animation:gBreathe 3.6s ease-in-out infinite}
+body:not(.still):not(.eco) #home .glass.glow{position:relative}
+body:not(.still):not(.eco) #home .glass.glow:after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,#ffffff2b,transparent);pointer-events:none;animation:gSheen 5.5s ease-in-out infinite}
+
+/* 5. Toolbar and dock: press spring, hover lift, separator glow */
+body:not(.still):not(.eco) #home button:active:not(:disabled,.quickRemove){scale:.95}
+body:not(.still):not(.eco) #home button:not(.quickRemove){transition:background .16s,box-shadow .16s,border-color .16s,color .18s,opacity .25s,transform .25s cubic-bezier(.34,1.56,.64,1)}
+body:not(.still):not(.eco) .sep{transition:opacity .4s,background .4s}
+body:not(.still):not(.eco) #strip .sep:hover{background:var(--tint,#8b5cf6)}
+body:not(.still):not(.eco) #strip button:hover{filter:brightness(1.15)}
+
+/* 6. Tabs: favicon wiggle, close spin, loading shimmer, edge fades */
+body:not(.still):not(.eco) .tab:hover .house,body:not(.still):not(.eco) .tab:hover img{animation:gBounce .55s ease}
+body:not(.still):not(.eco) .tab button:last-child:hover svg{animation:gSpinOnce .45s cubic-bezier(.34,1.56,.64,1)}
+body:not(.still):not(.eco) .tab.loading,body:not(.still):not(.eco) .tab[data-loading]{position:relative;overflow:hidden}
+/* Existing tab overflow affordances remain intact; never mask tab close controls. */
+
+/* 7. Menus and dialogs: staggered rows, spring entrance, backdrop fade */
+body:not(.still):not(.eco) #dialog.menu .row,body:not(.still):not(.eco) #dialog.gMenu .row,body:not(.still):not(.eco) #overlay .row{animation:gSlideIn .42s cubic-bezier(.18,.8,.25,1) backwards;animation-delay:calc(var(--i,0) * 26ms + 40ms)}
+body:not(.still):not(.eco) .row{transition:background .25s,transform .3s cubic-bezier(.34,1.56,.64,1)}
+body:not(.still):not(.eco) .row:hover{transform:translateX(3px)}
+body:not(.still):not(.eco) .row:active{transform:scale(.98)}
+
+/* 8. Checkboxes and toggles: spring on change */
+
+/* 9. Scrollbars glow on hover, selection, tab-group dots */
+body:not(.still):not(.eco) ::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--accent,#8b5cf6) 67%,transparent)}
+body:not(.still):not(.eco) .groupDot,body:not(.still):not(.eco) .group-dot{animation:gBreathe 3s ease-in-out infinite}
+
+/* 10. Ambient light behind the wordmark */
+
+@media (prefers-reduced-motion:reduce){
+  .quick:hover .tile,.quick:hover>span:last-child,.row:hover,.row:active,#search .go:hover,button:active:not(:disabled){transform:none!important}
+  #home .top>*,#search,.card,.glass.pill,.glass.circle,.glass.tool,#strip,.word,#dialog,#toast span,#toast svg,.row,#overlay,.glass.glow,.glass.glow:after,#search:focus-within::before,.glass.miniAI button .ic{animation:none!important}
+}
+.ripple{position:absolute;border-radius:50%;background:#ffffff4d;transform:scale(0);pointer-events:none;z-index:2}
+body:not(.still):not(.eco) .ripple{animation:gRipple .7s ease-out forwards}
+
+/* Sheen sweep on cards and quick tiles (open-ui style hover shine) */
+body:not(.still):not(.eco) .card:after,body:not(.still):not(.eco) .quick .tile:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(105deg,transparent 40%,#ffffff1f 50%,transparent 60%);transform:translateX(-120%);transition:transform .9s cubic-bezier(.18,.8,.25,1)}
+body:not(.still):not(.eco) .card:hover:after,body:not(.still):not(.eco) .quick:hover .tile:after{transform:translateX(120%)}
+@media (prefers-reduced-motion:reduce){.card:after,.quick .tile:after{transition:none!important}}
+
+/* Integrated safeguards: decoration is confined to the start screen. */
+#home{isolation:isolate}
+#home #fx-vignette,#home #fx-grain{position:absolute;inset:0;z-index:-1}
+#home #fx-grain{mix-blend-mode:normal;opacity:.035}
+#home .glass.glow:after,#home .quick .tile:after,#home .card:after{pointer-events:none}
+#home .quick .tile,#home .card{position:relative}
+#home .ripple{pointer-events:none;position:absolute;max-width:none;max-height:none}
+body.motionInactive #home .glass.glow,body.motionInactive #home .glass.glow:after,body.motionInactive #home #search:focus-within::before,body.motionInactive .groupDot,body.motionInactive .group-dot{animation-play-state:paused!important}
+body.still #home :is(#fx-grain),body.eco #home :is(#fx-grain){display:none}
+body:is(.still,.eco) #home :is(.quick,.glass,.word path,.card){animation:none!important;transition:none!important}
+body:is(.still,.eco) #home :is(.glass.glow:after,.quick .tile:after,.card:after){display:none}
+@media(prefers-reduced-motion:reduce){
+ #home :is(#fx-grain,.ripple){display:none!important}
+ #home .glass.glow:after,#home .quick .tile:after,#home .card:after{display:none!important}
+ #home .word path{stroke-dasharray:none!important;stroke-dashoffset:0!important}
+}
+
+/* Highlights sweep INSIDE the glass only, never paint bands outside a control. */
+@keyframes glassContainedSheen{0%,20%{background-position:180% 0}65%,100%{background-position:-80% 0}}
+body:not(.still):not(.eco) #home .glass.glow:after{inset:0;width:auto;border-radius:inherit;transform:none;background:linear-gradient(105deg,transparent 35%,#ffffff24 50%,transparent 65%) 180% 0/250% 100% no-repeat;animation:glassContainedSheen 5.5s ease-in-out infinite}
+body:not(.still):not(.eco) #home .card:after,body:not(.still):not(.eco) #home .quick .tile:after{transform:none;background:linear-gradient(105deg,transparent 40%,#ffffff1f 50%,transparent 60%) 180% 0/250% 100% no-repeat;transition:background-position .9s var(--ease)}
+body:not(.still):not(.eco) #home .card:hover:after,body:not(.still):not(.eco) #home .quick:hover .tile:after{transform:none;background-position:-80% 0}
+body:not(.still):not(.eco):not(.motionDraw) .word path{animation:none;stroke-dashoffset:0}
+
+body.qFirst:not(.still):not(.eco) #quick .quickSlot:focus-within{animation:none;opacity:1;transform:none}
+body:not(.still):not(.eco) #home .quickSlot .quickRemove{transition:opacity .15s,background .15s,color .15s;transform:none;scale:1}
+
+/* .31: preserve movement but keep repaint-heavy glow and wallpaper motion on separate surfaces. */
+#home{position:relative}
+#motionAmbient{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:-1;display:none}
+#motionAmbient>span{display:block;position:absolute;inset:0 auto auto 0;width:150%;height:150%;pointer-events:none}
+.motionAmbientFirst{background:radial-gradient(ellipse at 18% 24%,var(--haze),transparent 40%);transform:translate3d(0,0,0)}
+.motionAmbientSecond{background:radial-gradient(ellipse at 78% 66%,var(--haze),transparent 42%);transform:translate3d(-33.333%,-33.333%,0)}
+@keyframes glassAmbientA{from{transform:translate3d(0,0,0)}to{transform:translate3d(-31.667%,-20%,0)}}
+@keyframes glassAmbientB{from{transform:translate3d(-33.333%,-33.333%,0)}to{transform:translate3d(0,-3.333%,0)}}
+@media(prefers-reduced-motion:no-preference){
+ .pc04.living:not(.eco,.still) #home{background-image:none;animation:none}
+ .pc04.living:not(.eco,.still) #motionAmbient{display:block}
+ .pc04.living:not(.eco,.still) .motionAmbientFirst{animation:glassAmbientA 14s ease-in-out infinite alternate}
+ .pc04.living:not(.eco,.still) .motionAmbientSecond{animation:glassAmbientB 14s ease-in-out infinite alternate}
+}
+#home .motionHalo,#home .motionSheenClip{position:absolute;inset:0;display:block;pointer-events:none;border-radius:inherit;min-width:0;min-height:0;flex:none}
+#home .motionHalo{box-shadow:0 0 26px -6px color-mix(in srgb,var(--accent,#8b5cf6) 70%,transparent);opacity:0}
+#home .motionSheenClip{overflow:hidden;isolation:isolate}
+#home .motionSheenBeam{position:absolute;top:0;bottom:0;left:-80%;width:65%;pointer-events:none;background:linear-gradient(105deg,transparent 35%,#ffffff24 50%,transparent 65%);transform:translate3d(0,0,0)}
+@keyframes glassHaloOpacity{0%,100%{opacity:0}50%{opacity:1}}
+@keyframes glassComposedSheen{0%,20%{transform:translate3d(0,0,0)}65%,100%{transform:translate3d(310%,0,0)}}
+body:not(.still,.eco) #home .glass.glow:after{display:none}
+body:not(.still,.eco):not(.qFirst) #home .glass.glow{animation:none}
+body:not(.still,.eco).qFirst #home .glass.glow:not(#search){animation:none}
+body:not(.still,.eco) #home .motionHalo{animation:glassHaloOpacity 3.6s ease-in-out infinite}
+body:not(.still,.eco) #home .motionSheenBeam{animation:glassComposedSheen 5.5s ease-in-out infinite}
+body:is(.motionInactive,.motionBackground,.quietWall,.frozen) #motionAmbient>span,
+body:is(.motionInactive,.motionBackground) #home :is(.motionHalo,.motionSheenBeam){animation-play-state:paused!important}
+body.motionBackground::before,body.motionBackground #home,body.motionBackground .groupDot,body.motionBackground .group-dot{animation-play-state:paused!important}
+body:is(.still,.eco) #home :is(.motionHalo,.motionSheenClip){display:none}
+@media(prefers-reduced-motion:reduce){#home :is(#motionAmbient,.motionHalo,.motionSheenClip){display:none!important}}

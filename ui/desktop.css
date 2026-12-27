@@ -95,3 +95,22 @@
 #bar [data-act=prompt]{display:none}
 }
 @container(max-width:470px){#bar [data-act=prompt]{display:none}}
+
+#dialog.sessionRecovery{box-sizing:border-box;width:min(470px,calc(100vw - 32px));color:#f8f3ff;background:radial-gradient(ellipse at 10% -30%,#783eac 0%,transparent 66%),linear-gradient(148deg,#291b44,#191325 72%);border:1px solid #b68aeb66;box-shadow:0 24px 75px #10071dbb,inset 0 1px #fff2}
+.sessionRecovery .recoveryTag{font-size:.72rem;letter-spacing:.14em;color:#e4bfff;font-weight:650;margin:0 0 .65rem}
+.sessionRecovery .recoveryCopy>p:not(.recoveryTag){margin:0;color:#e6dcf3;line-height:1.55}
+.sessionRecovery .recoveryActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:1.25rem}
+.sessionRecovery .recoveryActions button{padding:9px 13px;border:1px solid #d5ace455;border-radius:10px}
+.sessionRecovery .recoveryActions .muted{color:#f4e8ff;background:#ffffff13}
+.sessionRecovery .recoveryActions .primary{background:#e2c6fc;color:#2c1448;font-weight:650}
+.sessionRecovery .recoveryActions button:focus-visible{outline:2px solid #f1dfff;outline-offset:3px}
+
+/* Hover preview fallback for desktop shell demos without a native bridge. */
+#peek{width:280px;padding:10px;border-radius:20px;box-shadow:0 12px 34px #0007;border:1px solid color-mix(in srgb,var(--accent,#a458ff) 45%,var(--line));background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 90%,var(--accent,#a458ff)),var(--panel))}
+#peek.compact{height:auto;padding:10px;border-radius:16px}
+#peek .thumb{width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;border-radius:12px;overflow:hidden}
+#peek .peekMeta{display:flex;align-items:flex-start;gap:8px;margin-top:8px;min-width:0}
+#peek .peekMeta>span{display:block;flex:1;min-width:0}
+#peek .peekMeta b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+#peek .peekMeta .siteMark,#peek .peekMeta>svg{width:24px;height:24px;flex:none}
+#peek .peekStatus{margin-top:5px;color:var(--accent,#a458ff);font-size:10px;overflow:hidden;text-overflow:ellipsis}

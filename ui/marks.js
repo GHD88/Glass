@@ -2,7 +2,7 @@
 // Bookmarks stay in IndexedDB. Only the arrangement of the bar is stored here.
 const markKey='glass.bookbar.1';
 let folders=[],barOrder=[],membership=new Map(),movingMark='';
-const toolsOnBar={addonButton:'Расширения',translateButton:'Переводчик',transfers:'Загрузки',profileButton:'Аккаунт Glass',aiTool:'ИИ'};
+const toolsOnBar={addonButton:'Расширения',translateButton:'Переводчик',transfers:'Загрузки',aiTool:'ИИ'};
 function loadArrangement(){
     try{
         const data=JSON.parse(localStorage.getItem(markKey)||'{}');
@@ -145,12 +145,11 @@ function arrangeTools(){
     for(const id of toolOrder())menu.before($(id));
 }
 function toolSettings(){
-    return '<h3>Верхняя панель</h3><div class="settings"><label class="setting">Панель закладок · Ctrl+Shift+B<input id="markVisible" type="checkbox" '+(pref.pc.hideMarks?'':'checked')+'></label>'+
-        '<label class="setting">Превью вкладок<input id="previewVisible" type="checkbox" '+(pref.pc.noPeek?'':'checked')+'></label><div id="toolOrder"></div></div>';
+    return (!incognito?glassArc.settings():'')+'<h3>Верхняя панель</h3><div class="settings"><label class="setting">Панель закладок · Ctrl+Shift+B<input id="markVisible" type="checkbox" '+(pref.pc.hideMarks?'':'checked')+'></label>'+
+        '<div id="toolOrder"></div></div>';
 }
 function bindToolSettings(){
     $('markVisible').onchange=toggleMarkBar;
-    $('previewVisible').onchange=e=>{pref.pc.noPeek=!e.target.checked;hidePeek();save()};
     const order=toolOrder(),list=$('toolOrder');
     list.innerHTML=order.map((id,i)=>'<div class="setting"><span>'+toolsOnBar[id]+'</span><button aria-label="Левее" data-step="-1" '+(!i?'disabled':'')+'>'+ico('arrow-left')+'</button><button aria-label="Правее" data-step="1" '+(i===order.length-1?'disabled':'')+'>'+ico('arrow-right')+'</button></div>').join('');
     [...list.children].forEach((row,i)=>row.onclick=e=>{

@@ -56,10 +56,10 @@ function devicesPage(){
     if(incognito)return;
     $('sectionBody').innerHTML=`<div id="devicePage">
       <div class="line"><button data-act="section" data-arg="Перенос данных">${ico('arrow-left')} Перенос данных</button></div>
-      <header>${ico('monitor')}<div><h2>Мои устройства</h2><small>Профиль на этом компьютере</small></div></header>
+      <header>${ico('monitor')}<div><h2>Обмен через общую папку</h2><small>Ручной перенос, не синхронизация аккаунта</small></div></header>
       <label class="deviceLabel">Имя устройства<input id="deviceAlias" maxlength="40" value="${h(pref.deviceAlias||'Мой компьютер')}" autocomplete="off"></label>
       <h3>Общая папка</h3>
-      <p>Выберите одну и ту же папку на двух компьютерах, например в OneDrive. Обмен запускается вручную. На обоих устройствах используйте одинаковую парольную фразу.</p>
+      <p>Выберите одну и ту же папку на двух компьютерах, например в OneDrive. Обмен запускается вручную и не использует облако Glass. На обоих устройствах используйте одинаковую парольную фразу.</p>
       <div class="settings">${row('chooseSync','folder-open',deviceFolder?'Сменить папку':'Выбрать папку')}${deviceFolder?row('forgetSync','x','Отключить папку') :''}</div>
       <small id="folderLabel">${h(deviceFolder)}</small>
       <form id="exchangeForm" ${deviceFolder?'':'hidden'}>
@@ -99,6 +99,12 @@ function showPeers(peers){
     box.innerHTML=peers.map((x,i)=>`<section class="settings"><b>${h(x.name)}</b><small>${h(new Date(x.time).toLocaleString('ru-RU'))}</small>
         ${x.favorites.length?row('receiveMarks','bookmark','Добавить закладки',i,x.favorites.length+' шт.') :''}
         ${x.tabs.map((t,j)=>row('receiveTab','globe',t.title,i+'-'+j,domain(t.uri))).join('')}</section>`).join('');
+    box.onauxclick=e=>{
+        if(e.button!==1||incognito)return;
+        const target=e.target.closest('[data-act=receiveTab]');if(!target)return;
+        const [i,j]=target.dataset.arg.split('-').map(Number),uri=peers[i]?.tabs[j]?.uri;
+        if(web(uri||'')){e.preventDefault();createNewTab(false,uri)}
+    };
     box.onclick=async e=>{
         const target=e.target.closest('button');if(!target)return;
         const [i,j]=target.dataset.arg.split('-').map(Number),peer=peers[i];

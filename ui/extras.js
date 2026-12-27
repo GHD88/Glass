@@ -1,5 +1,6 @@
 'use strict';
 let profileToken=0;
+let extensionError='';
 let extensions=[],setupReport='',onlineUpdate={status:'Проверяем наличие обновлений…',version:'1.0',busy:false};
 function transferPanel(){return `<h3>Chrome, Edge и Яндекс Браузер</h3><p>Выберите профиль и проверьте закладки или историю перед импортом. Пароли не переносятся.</p><p>Закладки из папок будут объединены в один список. Структура папок не переносится.</p>
         <div id="autoProfiles"></div>
@@ -9,17 +10,31 @@ function transferPanel(){return `<h3>Chrome, Edge и Яндекс Браузер
 function renderExtras(){
     profileToken++;
     let body='';
-    if(section==='Перенос данных')body=`
-        <div class="settings">${row('connect','monitor','Мои устройства','','Синхронизация')}</div>
-        ${transferPanel()}`;
-    else if(section==='Расширения')body=`<h3>Расширения</h3>
-        <div class="settings">${row('store','globe','Интернет-магазин Chrome','','Открыть ↗')}</div>
-        <p>Откройте карточку расширения в магазине и нажмите «Установить в Glass» на странице расширения. Поддерживаются совместимые расширения Manifest V3. Обновления вручную.</p>
-        <div id="chromeProfiles"></div><div id="chromeApps"></div>
-        <div class="settings">${row('extAdd','plus','Добавить из папки')}</div>
-        <h3>Мои расширения</h3><input id="extensionSearch" type="search" aria-label="Поиск расширений" placeholder="Поиск расширений">
-        <div id="addonList">Загрузка…</div>
-        `;
+    if(section==='Облачная синхронизация'){
+        $('sectionBody').innerHTML=`<div class="extraPage"><h3>Облачная синхронизация</h3>
+        <p>Войдите в один и тот же аккаунт Glass на каждом устройстве. После подключения данные обновляются через сервер Glass автоматически, без файлов и общих папок.</p>
+        <p id="settingsCloudState" role="status">${h(glassLogin?glassCloud.statusText():'Вы не вошли в аккаунт Glass.')}</p>
+        <div class="settings">${row('glassAccount','user-round',glassLogin?'Управлять синхронизацией':'Войти или создать аккаунт')}</div>
+        <p>Пароли WebView2, cookies и данные инкогнито не синхронизируются.</p></div>`;
+        return;
+    }
+    if(section==='Перенос данных')body=transferPanel();
+    else if(section==='Расширения')body=`<section class="extensionManager" aria-label="Управление расширениями">
+        <header class="extensionHero"><div><small>GLASS · ДОПОЛНЕНИЯ</small><h3>Мои расширения</h3><p>Управляйте расширениями, разрешениями и кнопками на панели.</p></div><div class="extensionEmblem">${ico('layers')}</div></header>
+        <div class="extensionControls">
+            <label class="extensionSearchBox">${ico('search')}<input id="extensionSearch" type="search" aria-label="Поиск установленных расширений" placeholder="Поиск по названию"></label>
+            <div class="extensionFilters" role="group" aria-label="Показывать расширения">
+                <button type="button" aria-pressed="true" data-extension-filter="all">Все</button><button type="button" aria-pressed="false" data-extension-filter="on">Включены</button><button type="button" aria-pressed="false" data-extension-filter="off">Выключены</button>
+            </div>
+        </div>
+        <p id="extensionCount" role="status"></p><div id="addonList" class="extensionCards" aria-busy="true"><div class="extensionEmpty">Загрузка…</div></div>
+        <details class="extensionSources">
+            <summary>Добавить расширение</summary>
+            <p>Glass поддерживает совместимые расширения Manifest V3. Не все расширения Chrome работают в Glass. Расширения из магазина обновляются вручную через «Сведения».</p>
+            <div class="settings">${row('store','globe','Интернет-магазин Chrome','','Открыть ↗')}${row('extAdd','plus','Добавить из папки')}</div>
+            <h4>Импорт из Chrome</h4><div id="chromeProfiles"></div><div id="chromeApps"></div>
+        </details>
+        </section>`;
     else body=`<h3>Glass 1.0</h3><div class="settings">${row('about','info','О браузере')}${row('feedback','message-circle','Обратная связь')}${row('diagnostics','monitor','Диагностика запуска')}${incognito?'':row('defaultBrowser','monitor','Браузер по умолчанию')}</div>
         <h3>Обновление Glass</h3>
         <div class="settings"><div class="setting"><span>Версия <strong id="onlineVersion">${h(onlineUpdate.version)}</strong></span></div>
@@ -31,7 +46,17 @@ function renderExtras(){
     $('sectionBody').innerHTML='<div class="extraPage">'+body+'</div>';
     if($('transferFile'))$('transferFile').onchange=e=>previewTransfer(e.target.files[0]);
     if(section==='О Glass'){drawWatch();showOnlineUpdate();host('onlineUpdateStatus')}
-    else {host('profiles');if(section==='Расширения')host('extList')}
+    else {
+        host('profiles');
+        if(section==='Расширения'){
+            $('extensionSearch').oninput=renderExtensionCards;
+            document.querySelectorAll('[data-extension-filter]').forEach(button=>button.addEventListener('click',()=>{
+                document.querySelectorAll('[data-extension-filter]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+                renderExtensionCards();
+            }));
+            host('extList');
+        }
+    }
 }
 function extrasEvent(message,a){
     if(message==='onlineUpdateState'){onlineUpdate=a;showOnlineUpdate();return true}
@@ -69,24 +94,43 @@ function extrasEvent(message,a){
     }
     if(message!=='addons')return false;
     extensions=a.items||[];
-    drawAddons(a.error);
-    if(a.error)toast(a.error);
-    if($('addonList')){
-        const input=$('extensionSearch');
-        input.oninput=()=>{
-            const q=input.value.trim().toLowerCase();
-            $('addonList').innerHTML=extensions.map((x,i)=>!x.name.toLowerCase().includes(q)?'':`<article class="addonCard">
-                <b>${h(x.name)} ${h(x.version||"")}</b><div class="addonQuick">
-                <button data-act="addonInfo" data-arg="${i}">Сведения</button>
-                <button data-act="pinAddon" data-arg="${i}" title="Закрепить или открепить">${ico((pref.pc.extensionPins||[]).includes(x.id)?'pin-off':'pin')}</button>
-                <button data-act="dropAddon" data-arg="${i}">Удалить</button>
-                <button role="switch" aria-label="${h(x.name)}" aria-checked="${x.enabled}" data-act="extToggle" data-arg="${i}"></button>
-                </div></article>`).join('')||'<p>'+h(a.error||(q?'Ничего не найдено':'Нет установленных расширений'))+'</p>';
-        };
-        input.oninput();
-    }
+    extensionError=a.error||'';
+    drawAddons(extensionError);
+    if(extensionError&&!$('addonList')&&!$('addonShort'))toast(extensionError);
+    renderExtensionCards();
     return true;
 }
+function renderExtensionCards(){
+    const list=$('addonList'),search=$('extensionSearch');
+    if(!list||!search)return;
+    const mode=document.querySelector('[data-extension-filter][aria-pressed=true]')?.dataset.extensionFilter||'all';
+    const query=search.value.trim().toLocaleLowerCase();
+    const matches=extensions.map((x,i)=>({x,i})).filter(({x})=>
+        (mode==='all'||Boolean(x.enabled)===(mode==='on'))&&[x.name,x.id].some(value=>String(value||'').toLocaleLowerCase().includes(query)));
+    const focused=document.activeElement;
+    const focusCard=focused?.closest('#addonList [data-addon-id]');
+    const focusAction=focused?.dataset.act;
+    const pins=pref.pc.extensionPins||[];
+    $('extensionCount').textContent=extensions.length?`Показано: ${matches.length} из ${extensions.length}`:'';
+    list.setAttribute('aria-busy','false');
+    list.innerHTML=(extensionError?'<p class="extensionNotice" role="alert">'+h(extensionError)+'</p>':'')+matches.map(({x,i})=>{
+        const pinned=pins.includes(x.id), pinText=(pinned?'Открепить от панели: ':'Закрепить на панели: ')+x.name;
+        return `<article class="extensionCard" data-addon-id="${h(x.id)}">
+            <div class="extensionCardHead"><div class="extensionEmblem">${ico('layers')}</div><div class="extensionCardTitle"><h4>${h(x.name)}</h4><small>${h(x.version||'Версия не указана')}</small></div>
+                <button type="button" role="switch" aria-label="${h('Расширение «'+x.name+'»')}" aria-checked="${!!x.enabled}" data-act="extToggle" data-arg="${i}"></button>
+            </div>
+            <p class="extensionCardMeta"><span class="extensionState${x.enabled?' is-enabled':''}">${x.enabled?'Включено':'Выключено'}</span><span>${x.store?'Магазин Chrome':'Добавлено локально'}</span></p>
+            <div class="extensionActions"><button type="button" data-act="addonInfo" data-arg="${i}">Сведения</button>
+                <button type="button" data-act="dropAddon" data-arg="${i}">Удалить</button>
+                <button type="button" data-act="pinAddon" data-arg="${i}" title="${h(pinText)}" aria-label="${h('Закрепить на панели: '+x.name)}" aria-pressed="${pinned}">${ico(pinned?'pin-off':'pin')}</button>
+            </div></article>`;
+    }).join('')+(!matches.length&&!extensionError?`<div class="extensionEmpty">${extensions.length?'Нет расширений по этому запросу.':'Пока нет расширений. Добавьте совместимое расширение через магазин Chrome или из папки.'}</div>`:'');
+    if(focusCard&&focusAction){
+        const replacement=[...list.querySelectorAll('[data-addon-id]')].find(card=>card.dataset.addonId===focusCard.dataset.addonId);
+        (replacement&&[...replacement.querySelectorAll('button')].find(button=>button.dataset.act===focusAction)||search).focus({preventScroll:true});
+    }
+}
+
 function showOnlineUpdate(){
     if(!$('onlineUpdateStatus'))return;
     $('onlineUpdateStatus').textContent=onlineUpdate.status;
@@ -114,8 +158,8 @@ function extrasAction(action,arg){
         if(!x)break;
         dialog('addonInfo',x.name,'layers','<p>'+h(x.version||'')+' · '+h(x.id)+'</p><h3>Разрешения</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+h(x.rights||(x.store?'Не указаны':'Проверьте manifest.json в папке расширения'))+'</p>'+row('extToggle','shield-check',x.enabled?'Выключить расширение':'Включить расширение',arg)+(x.store?row('extUpdate','refresh-cw','Проверить обновления',arg):''));break;
     }
-    case 'extToggle':{const x=extensions[arg];if(modal==='addonInfo')dismiss();host('extEnable',{id:x.id,enabled:!x.enabled});break}
-    case 'dropAddon':{const x=extensions[arg];confirmAction('Удалить расширение?',x.name,()=>host('extRemove',{id:x.id}));break}
+    case 'extToggle':{const x=extensions[arg];if(!x)break;if(modal==='addonInfo')dismiss();host('extEnable',{id:x.id,enabled:!x.enabled});break}
+    case 'dropAddon':{const x=extensions[arg];if(!x)break;confirmAction('Удалить расширение?',x.name,()=>host('extRemove',{id:x.id}));break}
     default:return false;
     }
     return true;

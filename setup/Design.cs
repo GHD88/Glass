@@ -113,11 +113,13 @@ sealed partial class Setup {
         Text="Установщик Glass";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle=FormBorderStyle.None;AutoScaleMode=AutoScaleMode.None;
-        MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
+        MaximizeBox=false;StartPosition=FormStartPosition.Manual;
         BackColor=Paper;DoubleBuffered=true;
-        var area=Screen.FromPoint(Cursor.Position).WorkingArea;
-        using(var g=CreateGraphics())scale=Math.Min(g.DpiX/96f,Math.Min((area.Width-16f)/W,(area.Height-18f)/H));
+        var pointer=Cursor.Position;
+        var area=Screen.FromPoint(pointer).WorkingArea;
+        scale=FitTo(area,MonitorScale(pointer),W,H);
         ClientSize=new Size(Px(W),Px(H));
+        Location=CenterIn(area,Size);
         using(var r=Box(0,0,Width,Height,Px(20)))Region=new Region(r);
         folder.Text=target;folder.AccessibleName="Папка установки";folder.ReadOnly=prior!=null;folder.BorderStyle=BorderStyle.None;
         folder.Font=new Font("Segoe UI",Px(15),GraphicsUnit.Pixel);folder.ForeColor=Ink;folder.BackColor=Color.White;

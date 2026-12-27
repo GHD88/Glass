@@ -1,0 +1,191 @@
+/* Motion layer v2. Patterns studied in 21ar/open-ui (stagger, spring release,
+   parallax, glow, sheen, ticker, count-up, spotlight, ripple, tilt).
+   Written from scratch for this page. Hidden starting states are gated by .js.
+   Reduced motion: style.css global rule + the checks in motion.js. */
+
+@keyframes rise{from{opacity:0;transform:translate3d(0,26px,0)}to{opacity:1;transform:none}}
+@keyframes drift{50%{transform:translate3d(var(--dx,30px),var(--dy,-40px),0) scale(1.08)}}
+@keyframes marq{to{transform:translate3d(-50%,0,0)}}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+@keyframes breathe{50%{opacity:.85;filter:brightness(1.08)}}
+
+/* Keep the download heading legible even when background graphics are disabled. */
+.finish h2 em{display:inline-block;background:none;color:#7132dd;-webkit-text-fill-color:currentColor}
+@media(forced-colors:active){.finish h2 em{color:CanvasText}}
+/* Scroll progress */
+#progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none;transform-origin:0 50%;transform:scaleX(var(--p,0));background:linear-gradient(90deg,#5121c3,#7736f7,#b168ff);box-shadow:0 0 12px #8b5cf6aa}
+
+/* Cursor spotlight */
+
+/* Hero starfield and floating orbs */
+#stars{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.orb{position:absolute;border-radius:50%;filter:blur(40px);opacity:.5;pointer-events:none;z-index:-1;animation:drift 16s ease-in-out infinite;transition:translate 1.4s var(--ease)}
+
+/* Ticker strip */
+.ticker{overflow:hidden;position:relative;padding:22px 0;background:linear-gradient(90deg,#f1ecff,#fbfaff 50%,#f1ecff);border-block:1px solid #6936ee1f}
+.ticker-track{display:flex;width:max-content;animation:marq 38s linear infinite}
+.ticker:hover .ticker-track{animation-play-state:paused}
+.ticker span{display:flex;align-items:center;gap:28px;padding-right:28px;font-weight:740;font-size:clamp(22px,2.6vw,34px);line-height:1;letter-spacing:-.03em;color:var(--ink);white-space:nowrap}
+.ticker span:after{content:"";width:10px;height:10px;border-radius:50%;flex:none;background:linear-gradient(135deg,#8043fc,#b168ff)}
+
+/* Headings: words rise in one by one */
+.w{display:inline-block;transition:opacity .8s var(--ease),transform .9s var(--ease),filter .8s var(--ease);transition-delay:calc(var(--i,0) * 42ms)}
+.js .reveal:not(.in) .w{opacity:0;transform:translate3d(0,.5em,0) rotate(6deg);filter:blur(6px)}
+
+/* Hero and nav entrances */
+.js .intro>*{animation:rise .9s var(--ease) backwards}
+.js .intro>*:nth-child(2){animation-delay:.12s}
+.js .intro>*:nth-child(3){animation-delay:.22s}
+.js #nav a{animation:rise .7s var(--ease) backwards;animation-delay:calc(var(--i,0) * 70ms)}
+
+/* Buttons: spring release, sheen sweep, magnetic offset, ripple */
+.cta{position:relative;overflow:hidden;transition:transform .5s cubic-bezier(.34,1.56,.64,1),translate .55s cubic-bezier(.34,1.56,.64,1),filter .3s,box-shadow .3s}
+.cta:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,#ffffff59 50%,transparent 65%);transform:translateX(-100%);transition:transform .9s var(--ease)}
+.cta:hover:after{transform:translateX(100%)}
+.secondary{position:relative;overflow:hidden;transition:transform .5s cubic-bezier(.34,1.56,.64,1),translate .55s cubic-bezier(.34,1.56,.64,1),box-shadow .3s,filter .3s}
+.swatches button>b{position:relative;overflow:hidden}
+.ripple{position:absolute;border-radius:50%;background:#ffffff59;transform:scale(0);pointer-events:none;animation:rip .75s var(--ease) forwards}
+
+/* Tool cards: staggered reveal, pointer glow and light tilt */
+.tools article{position:relative;transform-style:preserve-3d;transition:transform .5s var(--ease)}
+.js .tools:not(.in) article{opacity:0}
+.tools.in article{animation:rise .8s var(--ease) backwards;animation-delay:calc(var(--i,0) * 110ms)}
+.tools article:before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(360px circle at var(--gx,50%) var(--gy,50%),#6936ee1f,transparent 70%)}
+.tools article:hover:before{opacity:1}
+
+/* Showcase window: 3D tilt with a glare that follows the pointer */
+.browser{transform-style:preserve-3d;transition:transform .6s var(--ease)}
+.browser:after{content:"";position:absolute;inset:0;z-index:20;pointer-events:none;border-radius:inherit;background:radial-gradient(520px circle at var(--gx,50%) var(--gy,0%),#ffffff26,transparent 60%);opacity:0;transition:opacity .45s}
+.browser.tilting:after{opacity:1}
+
+/* Theme change wash */
+#wash{position:fixed;inset:0;z-index:45;pointer-events:none;opacity:0;transition:opacity .9s var(--ease);background:radial-gradient(circle at var(--wx,50%) var(--wy,50%),var(--wc,#8043fc),transparent 60%)}
+#wash.on{opacity:.3}
+
+/* Download sparks */
+.spark{position:fixed;left:0;top:0;display:block;width:7px;height:7px;border-radius:2px;pointer-events:none;z-index:70}
+
+/* Scroll-linked parallax on decorative layers (--py set in motion.js) */
+.silk{translate:0 calc(var(--py,0) * .12px)}
+.glass-shield{translate:0 var(--shield-drift,0px)}
+
+[data-count]{font-variant-numeric:tabular-nums}
+
+@media (prefers-reduced-motion:reduce){
+  .js .intro>*,.js #nav a,.tools.in article,.ticker-track,.orb,.ripple{animation:none!important}
+  .w{transition:none!important}
+  .js .reveal:not(.in) .w{opacity:1;transform:none;filter:none}
+  .tools article,.browser{transform:none!important}
+  #wash{display:none}
+}
+
+/* ---------- v3 ---------- */
+@keyframes spinIn{from{opacity:0;transform:rotate(-200deg) scale(.4)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+
+/* Logo spins in once on load */
+.js .brand img{animation:spinIn 1.2s cubic-bezier(.34,1.56,.64,1) backwards}
+
+/* Header slides away when scrolling down */
+header{transition:translate .55s var(--ease),box-shadow .3s}
+
+/* Swatches pop in one by one */
+.js .swatches button{animation:pop .6s cubic-bezier(.34,1.56,.64,1) backwards;animation-delay:calc(var(--i,0) * 60ms)}
+
+/* Feature tour cards lift; tool icons wiggle on hover */
+.choices article{transition:transform .5s var(--ease)}
+.choices article:hover{transform:translateY(-3px)}
+.tools article :is(i,svg){transition:transform .7s cubic-bezier(.34,1.56,.64,1)}
+.tools article:hover :is(i,svg){transform:rotate(-14deg) scale(1.18)}
+
+/* Drawn dividers between sections */
+.draw{width:min(1160px,88%);height:1px;margin:0 auto;background:linear-gradient(90deg,transparent,#6936ee80 30%,#b168ff80 70%,transparent);transform:scaleX(0);transition:transform 1.6s var(--ease)}
+.draw.in{transform:scaleX(1)}
+
+/* Themes section: aurora blob drifting behind the swatches */
+.themes{position:relative;overflow:hidden;isolation:isolate}
+.themes:before{content:"";position:absolute;z-index:-1;width:760px;height:760px;left:50%;top:-260px;margin-left:-380px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,#b684ff3d,transparent 65%);animation:drift 22s ease-in-out infinite}
+
+/* Scroll-linked elements get explicit translate/opacity from motion.js */
+#showcase{will-change:translate}
+#overview .intro{will-change:opacity,translate}
+
+
+/* Magnetic nav links and footer links */
+#nav a,footer a,.brand{transition:translate .5s cubic-bezier(.34,1.56,.64,1),color .25s}
+
+@media (prefers-reduced-motion:reduce){
+  .js .brand img,.js .swatches button,.tools article :is(i,svg),.themes:before{animation:none!important}
+  .tools article :is(i,svg),.choices article,.draw{transition:none!important;transform:none!important}
+  .draw{transform:none}
+  header,#showcase,#overview .intro,.obsidian,.finish h2{translate:none!important}
+  .choices article:hover{transform:none}
+}
+
+/* ---------- v4 polish ---------- */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes bob{50%{transform:translateY(7px)}}
+
+.js body{animation:fadeIn .7s ease both}
+::selection{background:#b684ff59;color:inherit}
+html{scrollbar-color:#8043fc #efe9ff}
+
+/* Keyboard focus is clearly visible */
+:focus-visible{outline:2px solid #8043fc;outline-offset:3px;border-radius:8px}
+
+/* Links in text grow an underline on hover */
+details p a,.release-section p a{background-image:linear-gradient(currentColor,currentColor);background-size:0 1px;background-repeat:no-repeat;background-position:0 100%;transition:background-size .45s var(--ease)}
+details p a:hover,.release-section p a:hover{background-size:100% 1px}
+
+/* FAQ summary: tint on hover, ripple host */
+details summary{position:relative;overflow:hidden;transition:color .3s,padding-left .4s var(--ease)}
+details summary:hover{color:var(--purple);padding-left:6px}
+
+/* Softer section reveal with a little blur */
+.js .reveal:not(.in){filter:blur(8px)}
+.reveal{transition:opacity .8s var(--ease),transform 1s var(--ease),filter .9s var(--ease)}
+
+/* Stronger press on primary and secondary buttons */
+.cta:active,.secondary:active{transform:scale(.95)}
+
+/* Scroll cue in the hero */
+.cue{position:absolute;left:50%;bottom:10px;translate:-50% 0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--mute);text-decoration:none;letter-spacing:.02em;z-index:2}
+.cue span{animation:bob 1.8s ease-in-out infinite}
+
+@media (prefers-reduced-motion:reduce){
+  .js body,.cue span{animation:none!important}
+  .js .reveal:not(.in){filter:none}
+  .reveal{transition:none}
+  details p a,.release-section p a{transition:none}
+}
+
+/* ---------- v5: FAQ and tour cascades ---------- */
+.js .faq:not(.in) details{opacity:0}
+.faq.in details{animation:rise .7s var(--ease) backwards;animation-delay:calc(var(--i,0) * 80ms)}
+.js .tour:not(.in) .choices article{opacity:0}
+.tour.in .choices article{animation:rise .7s var(--ease) backwards;animation-delay:calc(var(--i,0) * 110ms)}
+@media (prefers-reduced-motion:reduce){
+  .faq.in details,.tour.in .choices article{animation:none}
+}
+
+/* Pausing leaves every control and all content readable. */
+html.paused :is(#wash,#stars,.spark,.ripple){display:none!important}
+html.paused :is(.ticker-track,.orb,.cue span,.themes:before){animation-play-state:paused!important}
+html.paused :is(.w,.tools article,.faq details,.tour .choices article,.intro>*,#nav a,.brand img,.swatches button){opacity:1!important;filter:none!important;animation:none!important;transform:none!important;transition:none!important}
+html.paused :is(header,#showcase,#overview .intro,.obsidian,.finish h2,.browser,.tools article,.cta,.secondary,#nav a,footer a,.brand){translate:none!important;transform:none!important}
+html.paused #overview .intro{opacity:1!important;filter:none!important}
+html.paused .draw{transform:none!important}
+header:focus-within{translate:0 0!important}
+@media(prefers-reduced-motion:reduce){
+ .js :is(.tools:not(.in) article,.faq:not(.in) details,.tour:not(.in) .choices article){opacity:1!important}
+ #stars,.spark,.ripple{display:none!important}
+}
+
+html.paused .themes:before{animation-play-state:paused!important}
+
+/* Do not paint hidden decorative animations; visible animations are unchanged. */
+.motionOffscreen .orb,.motionOffscreen .ticker-track,.motionOffscreen.cue span,.motionOffscreen.themes:before,
+html.motionBackground .orb,html.motionBackground .ticker-track,html.motionBackground .cue span,html.motionBackground .themes:before{animation-play-state:paused!important}
+
+html.paused .glass-shield{translate:none!important}
+@media(prefers-reduced-motion:reduce){.glass-shield{translate:none!important}}

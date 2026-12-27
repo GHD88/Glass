@@ -7,11 +7,21 @@ sealed partial class Glass {
     readonly Panel surface=new Panel { Dock=DockStyle.Fill };
     Glass modeHost,alternate;
     bool alternateOn;
+    string sharedLayout;
+    void ShareWindowLayout(string style){
+        if(!incognito){
+            if(style!="arc"&&style!="compact"&&style!="arctic"&&style!="classic")return;
+            Frame.sharedLayout=style;
+        }
+        var target=Frame.incognito?Frame:Frame.alternate;
+        if(target!=null&&target.ready&&Frame.sharedLayout!=null)
+            target.Send("privateLayout",new{style=Frame.sharedLayout});
+    }
     Glass Frame { get {return modeHost??this;} }
     bool ModeActive { get {return Frame.alternateOn==(modeHost!=null);} }
 
     void SyncFrame(){
-        if(!ready||WindowState==FormWindowState.Minimized)return;
+        if(!ready||FrameIconic())return;
         var bounds=Screen.FromControl(this).Bounds;
         var gap=Math.Max(0,bounds.Bottom-Bottom);
         var state=new {max=WindowState==FormWindowState.Maximized,bottom=Math.Max(0,dockSpace-gap)};
@@ -24,6 +34,7 @@ sealed partial class Glass {
         Frame.ShowMode(modeHost==null);
     }
     void ShowMode(bool useAlternate){
+        if(profileBlocked)return;
         if(useAlternate&&alternate==null){
             alternate=new Glass(incognito?new string[0]:new[]{"--private"},false){
                 modeHost=this,TopLevel=false,ShowInTaskbar=false,Region=null,Dock=DockStyle.Fill
@@ -36,7 +47,9 @@ sealed partial class Glass {
             };
             Controls.Add(alternate);
         }
+        if(useAlternate!=alternateOn){ClearSiteNotices();if(alternate!=null)alternate.ClearSiteNotices();}
         alternateOn=useAlternate;
+        RefreshTrayBackgroundVisibility();
         var current=useAlternate?alternate:this;
         surface.Visible=!useAlternate;
         if(alternate!=null){

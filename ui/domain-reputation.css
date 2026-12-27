@@ -1,0 +1,8 @@
+#glassDomainReputationSettings .settings>p{margin:8px;line-height:1.55}
+#glassDomainReputationStatus{font-weight:600;color:var(--tint)}
+#retryPane .glassDomainWarning{width:min(560px,calc(100% - 24px));max-width:560px;box-sizing:border-box;padding:24px;overflow-wrap:anywhere;line-height:1.5}
+#retryPane .glassDomainWarning>.ic{color:#e69c52}
+#retryPane .glassRiskHost{font-weight:650;font-size:16px;word-break:break-all;border:1px solid var(--line);border-radius:8px;padding:8px}
+#retryPane .glassRiskActions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0}
+#retryPane .glassRiskAllow{opacity:.82;font-size:12px}
+#retryPane #glassRiskState{min-height:1em;font-size:12px;color:var(--muted)}

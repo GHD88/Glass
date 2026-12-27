@@ -1,0 +1,9 @@
+
+.mediaCard{border:1px solid var(--border,#ffffff22);border-radius:16px;margin:10px 0;padding:12px;background:#8881}
+.mediaCaption{display:flex;align-items:center;gap:12px}.mediaCaption>div{min-width:0;display:grid;gap:3px}.mediaCaption b,.mediaCaption small{overflow-wrap:anywhere}.mediaCaption svg{width:24px;height:24px;flex-shrink:0}
+.mediaControls{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.mediaControls button{padding:7px 10px}.mediaFile{display:grid;gap:6px;margin:10px 0}
+#glassPdfStage{overflow:auto;max-height:55vh;border-radius:12px;background:#24242b;padding:8px}#glassPdfSheet{position:relative;max-width:100%;margin:auto;width:max-content;touch-action:none;cursor:crosshair}
+#glassPdfCanvas{display:block;width:100%;height:auto;max-width:100%}#glassPdfMarks{position:absolute;inset:0;pointer-events:none}.pdfMark{position:absolute;background:rgba(255,215,0,.42);mix-blend-mode:multiply}
+#glassPdfNotes{display:grid;gap:4px;margin:8px 0;max-height:16vh;overflow:auto}#glassPdfNotes div{display:flex;align-items:center;justify-content:space-between;gap:12px}#glassPdfNotes span{overflow-wrap:anywhere;min-width:0}
+
+#handoffUrl{overflow-wrap:anywhere;max-height:8em;overflow:auto;margin:8px 0;padding:8px;border-radius:10px;background:#8882}#handoffInbox button{max-width:100%;overflow-wrap:anywhere;margin:3px}

@@ -6,11 +6,24 @@
 #widgets .grip{float:right;cursor:grab;padding:0;min-height:24px;height:24px;color:var(--tint)}
 #widgets.sorting section:hover{outline:2px solid var(--tint)}
 #addressMatches{position:fixed;overflow:auto;z-index:88;border-radius:18px;border:1px solid var(--line);background:var(--surface);padding:6px;box-shadow:0 12px 32px #0005}
+#addressMatches.match-closing{pointer-events:none}
+#addressMatches.match-opening{animation:glassAddressEnter 135ms ease-out both}
+#addressMatches.match-closing{animation:glassAddressExit 115ms ease-in both}
+@keyframes glassAddressEnter{from{opacity:0}to{opacity:1}}
+@keyframes glassAddressExit{from{opacity:1}to{opacity:0}}
 #addressMatches button{display:flex;align-items:center;width:100%;text-align:left;padding:9px 12px;gap:12px}
 #addressMatches button>span:not(.ic){min-width:0;flex:1}
 #addressMatches button>span:not(.ic),#addressMatches small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #addressMatches small,#addressMatches em{color:var(--muted);font:12px 'Segoe UI';margin-top:3px}
 #addressMatches .ic{color:var(--tint)}
+#addressMatches [data-match-kind=history]>.ic{color:var(--muted)}
+#addressMatches .match-history-start{border-top:1px solid var(--line);margin-top:4px;padding-top:12px}
+.networkHintsInfo{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px;display:grid;gap:8px;margin:10px 0}
+.networkHintsInfo h3,.networkHintsInfo p{margin:0;line-height:1.45}
+.networkHintsInfo .networkHintsStatus{font-size:12px;color:var(--tint);font-weight:600}
+.networkHintsInfo button{justify-self:start;white-space:normal;text-align:left;min-height:38px;padding:8px 12px}
+.glassTour .networkHintsInfo{padding:9px;gap:6px;margin:6px 0}
+.glassTour .networkHintsInfo p{font-size:11px}
 #addressMatches button[aria-selected=true]{background:var(--haze);box-shadow:inset 3px 0 var(--accent)}
 .pc04.liquid :is(.tile,.card,.circle,.pill,.tool,#widgets section,#search){backdrop-filter:blur(var(--blur)) saturate(170%);background-image:linear-gradient(148deg,#ffffff18,transparent 36%,transparent 68%,var(--haze));border-top-color:color-mix(in srgb,var(--tint) 48%,transparent)}
 .pc04.liquid :is(.tile,.card,.circle,.tool,#widgets section){box-shadow:inset 0 1px 3px #ffffff20,inset 0 -4px 16px #18122625,0 6px 20px #0002}
@@ -20,7 +33,7 @@
 @media(prefers-reduced-motion:no-preference){
 .pc04.living:not(.eco):has(#home:not([hidden]))::before{animation:glassDrift 24s ease-in-out infinite alternate}
 .pc04.living:not(.eco) #home{background-image:radial-gradient(ellipse at 18% 24%,var(--haze),transparent 40%),radial-gradient(ellipse at 78% 66%,var(--haze),transparent 42%);background-size:150% 150%;animation:glassGleam 14s ease-in-out infinite alternate}
-.pc04:not(.still,.eco) :is(.tabArrive,#sectionBody,#addressMatches,#dialog.themes,#library,#desk){animation:glassRise .19s ease-out}
+.pc04:not(.still,.eco) :is(.tabArrive,#sectionBody,#dialog.themes,#library,#desk){animation:glassRise .19s ease-out}
 }
 html.daylight{color-scheme:light;--tint:color-mix(in srgb,var(--accent) 45%,#151121);--line:color-mix(in srgb,var(--accent) 20%,#2d204526);--panel:color-mix(in srgb,var(--accent) 6%,white);--base:#f3f2fa}
 .daylight .pc04{--muted:#524f66;--surface:color-mix(in srgb,var(--accent) 4%,white);--ink:#221e32;color:var(--ink)}
@@ -51,3 +64,5 @@ html.daylight{color-scheme:light;--tint:color-mix(in srgb,var(--accent) 45%,#151
 .daylight .pc04 :is(.groupTitle,.cardHead,#search [data-act=ask]) .ic{color:var(--tint)}
 .daylight .pc04 :is(#desk,#library) :is(input,textarea,.row,.pick,.entryActions,.localTurn,.sourceItem){background:#ffffffb8;color:var(--ink)}
 .daylight .pc04 #addressMatches button[aria-selected=true]{background:var(--haze)}
+
+#addressGhost{position:fixed;pointer-events:none;z-index:87;overflow:hidden;text-overflow:clip;white-space:nowrap;opacity:.63;color:var(--ink,#fff);user-select:none}

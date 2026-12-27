@@ -1,0 +1,51 @@
+
+#strip>#glassCommandButton{display:inline-grid;place-items:center;flex:none}
+#strip>#glassCommandButton:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+/* Keep the search bar in place; only the action list scrolls. */
+.pc04 #overlay.floating #dialog.gMenu{width:min(410px,calc(100vw - 14px))}
+#dialog.gMenu .dialogHead{padding:10px 12px 8px;gap:8px;font-size:16px}
+#dialog.gMenu .content{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0 10px 9px}
+#dialog.gMenu .actionSearch{flex:none;margin:0 4px 6px}
+#dialog.gMenu #actions{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+.glassGLabel{margin:7px 0 6px;font-size:10px;font-weight:650;letter-spacing:.13em;color:var(--tint)}
+.glassGTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+#dialog.gMenu #actions .row>span:not(.ic),.pc04 #dialog.gMenu #actions .glassGTitle{
+    min-width:0;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;line-height:1.28
+}
+#dialog.gMenu #actions .glassGTools .row{
+    min-height:40px;padding:6px 8px;gap:7px;--sz:16px;background:var(--soft);
+    border:1px solid var(--keyline);border-radius:10px;text-align:left;font-size:13px;
+}
+#dialog.gMenu #actions .glassGTools .row:is(:hover,:focus-visible){background:var(--haze)}
+#dialog.gMenu #actions .actionTiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+#dialog.gMenu #actions .actionTiles .row{padding:5px 3px;gap:4px;min-height:43px;--sz:16px;text-align:center}
+#dialog.gMenu #actions .actionTiles .glassGTitle{flex:none;width:100%}
+#dialog.gMenu .row:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+@media(max-width:330px){.glassGTools{grid-template-columns:1fr}#dialog.gMenu #actions .actionTiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.glassPlainNotes{display:grid;gap:8px;margin-bottom:12px}
+.glassPlainNotes label{font-weight:600}
+.glassPlainNotes textarea{min-height:84px;resize:vertical;padding:9px 10px;width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--keyline);background:var(--soft);color:var(--ink);font:inherit}
+.glassPlainNotes .primary{justify-self:start;padding:7px 14px;border-radius:10px}
+.glassPlainNotes :is(small,[role=status]){color:var(--tint)}
+.glassPlainNotes [role=status]:empty{display:none}
+.glassPlainNoteText{white-space:pre-wrap;overflow-wrap:anywhere}
+.glassPlainNoteHeader{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.glassPlainNoteHeader small{color:var(--tint)}
+
+/* One calm hierarchy: four shortcuts, equal-sized personal tools, and six
+   explicit groups. Categories open in the same panel rather than hover flyouts. */
+#dialog.gMenu #actions .glassGTools .row{min-height:44px;height:44px;max-height:none;align-items:center;font-size:12px;padding:6px 9px}
+#dialog.gMenu #actions .glassGCategoryItems{margin-top:7px;grid-auto-rows:minmax(44px,auto)}
+#dialog.gMenu #actions .glassGCategoryItems .row{height:auto;min-height:44px}
+#dialog.gMenu #actions .glassGCategories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding-bottom:5px}
+#dialog.gMenu #actions .glassGCategory{min-height:49px;align-items:center;gap:6px;padding:7px 8px;border:1px solid var(--keyline);border-radius:11px;background:var(--soft);font-size:12px;text-align:left;--sz:16px}
+#dialog.gMenu #actions .glassGCategory>.ic:last-child{flex:none;opacity:.65;width:12px}
+#dialog.gMenu #actions .glassGCategory:is(:hover,:focus-visible,.picked){background:var(--haze);border-color:var(--keyline)}
+#dialog.gMenu #actions .glassGLabel{letter-spacing:.075em;margin:12px 0 7px;padding-left:2px;color:var(--muted)}
+#dialog.gMenu #actions .glassGLabel:first-child{margin-top:3px}
+#dialog.gMenu #actions .glassGTools .row .glassGTitle{flex:1}
+@media(max-width:330px){#dialog.gMenu #actions .glassGCategories{grid-template-columns:1fr}}
+
+#dialog.gMenu #actions :is(.glassGTools,.glassGCategory,.actionTiles) .ic{width:var(--sz,16px);height:var(--sz,16px);min-width:var(--sz,16px);max-width:var(--sz,16px);max-height:var(--sz,16px);flex:none;display:inline-grid;place-items:center}
+#dialog.gMenu #actions :is(.glassGTools,.glassGCategory,.actionTiles) .ic svg{width:100%;height:100%}

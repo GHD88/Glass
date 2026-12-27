@@ -6,10 +6,11 @@ function initSurface(){
     const measure=()=>{
         const barEnd=Math.max($('bar').getBoundingClientRect().bottom,$('bookShelf').getBoundingClientRect().bottom);
         document.body.style.setProperty('--paneTop',(barEnd+6)+'px');
+        document.body.style.setProperty('--libraryRailInset',(($('rail')?.offsetWidth||0)+($('arcRail')?.offsetWidth||0))+'px');
         position();
     };
     const observer=new ResizeObserver(measure);
-    for(const id of ['strip','bar','bookShelf'])observer.observe($(id));
+    for(const id of ['strip','bar','bookShelf','rail'])observer.observe($(id));
     measure();
 }
 function updateStoreButton(t){
@@ -19,11 +20,13 @@ function updateStoreButton(t){
     translate.title=t.translation?.phase==='error'?'Повторить перевод':t.translation?'Google Переводчик · Показать оригинал':'Перевести страницу · Google';
     const button=$('installFromStore');
     if(!button)return;
-    button.hidden=incognito||t.home||t.config||!/^https:\/\/chromewebstore\.google\.com\/detail\/(?:[^/?#]+\/)?[a-p]{32}(?:[/?#]|$)/.test(t.uri);
-    button.disabled=storeWorking;
-    button.lastElementChild.textContent=storeWorking?storeStage:'Установить в Glass';
+    button.hidden=incognito||t.home||t.config||t.storeDirectReady!==false||!/^https:\/\/chromewebstore\.google\.com\/detail\/(?:[^/?#]+\/)?[a-p]{32}\/?(?:[?#]|$)/.test(t.uri);
+    const id=t.uri?.match(/^https:\/\/chromewebstore\.google\.com\/detail\/(?:[^/?#]+\/)?([a-p]{32})\/?(?:[?#]|$)/)?.[1];
+    button.disabled=storeWorking||!!t.isLoading||!!(id&&Array.isArray(extensions)&&extensions.some(x=>x.store===id));
+    button.lastElementChild.textContent=storeWorking?storeStage:(id&&Array.isArray(extensions)&&extensions.some(x=>x.store===id))?'Установлено':'Установить в Glass';
 }
 function surfaceEvent(message,a){
+    if(message==='storeDirect'){const t=tabs.get(a.tabId);if(t){t.storeDirectReady=!!a.ready;if(t===active())updateStoreButton(t)}return true}
     if(message==='storeBusy'){storeWorking=a.busy;storeStage=a.stage||'Проверка…';updateStoreButton(active());return true}
     if(message!=='pageTranslation')return false;
     const t=tabs.get(a.tabId);
@@ -75,9 +78,14 @@ function trackMotion(){
     };
     surfaceFrame=requestAnimationFrame(tick);
 }
+function panelOutside(node){
+    if(node.id==='library'&&node.dataset.panelSide==='left')
+        return document.body.classList.contains('vertical')?'translateX(-20px)':'translateX(calc(-100% - 12px))';
+    return 'translateX(calc(100% + 12px))';
+}
 function revealPanel(node){
     if(!node.hidden)return;
-    const start=node.classList.contains('leaving')?getComputedStyle(node).transform:'translateX(calc(100% + 12px))';
+    const start=node.classList.contains('leaving')?getComputedStyle(node).transform:panelOutside(node);
     node.panelMotion?.cancel();
     node.classList.remove('leaving');node.inert=false;node.hidden=false;
     if(!motionAllowed())return;
@@ -96,7 +104,7 @@ function concealPanel(node,clear=false){
     };
     if(!motionAllowed()){end();return}
     node.classList.add('leaving');
-    node.panelMotion=node.animate([{transform:start},{transform:'translateX(calc(100% + 12px))'}],{duration:185,easing:'cubic-bezier(.45,0,.85,.4)'});
+    node.panelMotion=node.animate([{transform:start},{transform:panelOutside(node)}],{duration:185,easing:'cubic-bezier(.45,0,.85,.4)'});
     node.panelMotion.onfinish=end;trackMotion();
 }
 function enterPopup(){
@@ -120,31 +128,102 @@ function exitPopup(){
     const anim=clone.animate([{opacity:.78},{opacity:0,transform:'translateY(-4px) scale(.975)'}],{duration:110,easing:'ease-in'});
     anim.onfinish=()=>{clone.remove();position()};trackMotion();
 }
-let pendingLayout;
+let pendingLayout=0;
+const closingTabEffects=[];
+function tabVisualBox(node,strip){
+    if(node.hidden||!node.offsetWidth||!node.offsetHeight)return null;
+    const rect=node.getBoundingClientRect();
+    if(rect.right<=strip.left||rect.left>=strip.right||rect.bottom<=strip.top||rect.top>=strip.bottom)return null;
+    return rect;
+}
+function ghostClosingTab(source,strip,rect,vertical){
+    while(closingTabEffects.length>=4)closingTabEffects[0].finish();
+    const ghost=source.cloneNode(true), look=getComputedStyle(source);
+    // Keep an inert visual only: the real tab and its hit targets are already removed.
+    ghost.classList.remove('tabArrive','carried','drop');
+    ghost.inert=true;ghost.setAttribute('aria-hidden','true');
+    ghost.setAttribute('data-tab-exit',vertical?'rail':'strip');
+    for(const n of [ghost,...ghost.querySelectorAll('[id],[data-act],[aria-current]')]){
+        n.removeAttribute('id');n.removeAttribute('data-act');n.removeAttribute('aria-current');
+    }
+    const l=Math.max(strip.left,rect.left),r=Math.min(strip.right,rect.right);
+    const t=Math.max(strip.top,rect.top),b=Math.min(strip.bottom,rect.bottom);
+    if(r-l<2||b-t<2)return;
+    const clip=document.createElement('div');
+    clip.inert=true;clip.setAttribute('aria-hidden','true');clip.setAttribute('data-tab-exit-frame','');
+    Object.assign(clip.style,{position:'fixed',pointerEvents:'none',overflow:'hidden',zIndex:'55',
+        left:l+'px',top:t+'px',width:(r-l)+'px',height:(b-t)+'px'});
+    Object.assign(ghost.style,{position:'absolute',boxSizing:'border-box',pointerEvents:'none',overflow:'hidden',
+        left:(rect.left-l)+'px',top:(rect.top-t)+'px',minWidth:'0',minHeight:'0',maxWidth:'none',
+        width:rect.width+'px',height:rect.height+'px',margin:'0',opacity:'1',animation:'none',transform:'none',
+        background:look.background,borderColor:look.borderColor,borderRadius:look.borderRadius,
+        transformOrigin:vertical?'center top':'left center',containerType:'inline-size'});
+    const originalButtons=source.querySelectorAll('button'),ghostButtons=ghost.querySelectorAll('button');
+    originalButtons.forEach((button,i)=>{
+        const style=getComputedStyle(button);
+        if(ghostButtons[i])Object.assign(ghostButtons[i].style,{display:style.display,padding:style.padding,gap:style.gap,
+            minWidth:style.minWidth,maxWidth:style.maxWidth,height:style.height,margin:style.margin,flex:style.flex,justifyContent:style.justifyContent});
+    });
+    clip.append(ghost);document.body.append(clip);
+    // Let the departing label fade before the neighboring label can overlap it.
+    ghostButtons.forEach(button=>button.animate([{opacity:1},{opacity:0}],{duration:78,easing:'ease-out',fill:'forwards'}));
+    const direction=vertical?'translate3d(-4px,0,0) scaleY(.81)':'translate3d(0,-3px,0) scaleX(.78)';
+    const effect=ghost.animate([{opacity:.84,transform:'none'},{opacity:.44,offset:.46},{opacity:0,transform:direction}],
+        {duration:185,easing:'cubic-bezier(.36,.03,.43,1)'});
+    const record={finish:()=>{
+        const i=closingTabEffects.indexOf(record);
+        if(i>=0)closingTabEffects.splice(i,1);
+        clip.remove();effect.onfinish=effect.oncancel=null;effect.cancel();
+    }};
+    closingTabEffects.push(record);
+    effect.onfinish=effect.oncancel=record.finish;
+}
 function animateTabLayout(closing){
-    if(!motionAllowed()||dragTab||pendingLayout)return;
-    const old=[...document.querySelectorAll('#tabs .tab,#railTabs .tab')].filter(n=>n.offsetWidth).map(n=>[n,n.getBoundingClientRect()]);
+    if(!motionAllowed()||dragTab)return;
+    const vertical=document.body.classList.contains('vertical'),strip=$(vertical?'railTabs':'tabs');
+    const stripBox=strip?.getBoundingClientRect();
+    if(!stripBox?.width||!stripBox.height)return;
+    // A rapid second close may occur before the paint. Its exit is separate, but the
+    // pending layout already remembers the earliest visible positions of the survivors.
+    const removed=closing&&$('tab-'+closing);
+    const removedBox=removed?.parentElement===strip?tabVisualBox(removed,stripBox):null;
+    if(removedBox)ghostClosingTab(removed,stripBox,removedBox,vertical);
+    if(pendingLayout)return;
+    const old=[];
+    for(const node of strip.children){
+        if(!node.matches('.tab,.groupChip'))continue;
+        if(node.tabSlide&&node.tabSlide!==node.tabLayoutSlide)continue;
+        const rect=tabVisualBox(node,stripBox);
+        if(rect)old.push([node,rect]);
+    }
     pendingLayout=requestAnimationFrame(()=>{
         pendingLayout=0;
-        if(dragTab)return;
+        if(!motionAllowed()||dragTab||!strip.isConnected||vertical!==document.body.classList.contains('vertical'))return;
+        // Batch style reads and writes to avoid forced layout for each tab.
+        for(const [node] of old)node.tabLayoutSlide?.cancel();
+        const currentStripBox=strip.getBoundingClientRect();
+        const changes=[];
         for(const [node,rect] of old){
-            if(!node.isConnected||!node.offsetWidth||node.tabSlide)continue;
-            const now=node.getBoundingClientRect(),x=rect.x-now.x,y=rect.y-now.y;
-            if(Math.abs(now.width-rect.width)>1&&now.width>0){
-                const scale=Math.max(.65,Math.min(1.45,rect.width/now.width));
-                slideTab(node,'translate3d('+(x+(scale-1)*now.width/2)+'px,'+y+'px,0) scaleX('+scale+')','none');
-                continue;
-            }
-            if(Math.abs(x)+Math.abs(y)<.5)continue;
-            slideTab(node,'translate3d('+x+'px,'+y+'px,0)','none');
+            if(node.parentElement!==strip||node.tabSlide&&node.tabSlide!==node.tabLayoutSlide)continue;
+            const now=tabVisualBox(node,currentStripBox);
+            if(!now)continue;
+            const x=rect.x-now.x,y=rect.y-now.y,dx=Math.abs(now.width-rect.width);
+            if(Math.abs(x)+Math.abs(y)+dx<.6)continue;
+            const scale=Math.max(.65,Math.min(1.42,rect.width/now.width));
+            const anchor=dx>1?(scale-1)*now.width/2:0;
+            changes.push([node,'translate3d('+(x+anchor)+'px,'+y+'px,0)'+(dx>1?' scaleX('+scale+')':'')]);
+        }
+        for(const [node,start] of changes){
+            slideTab(node,start,'none');
+            const anim=node.tabLayoutSlide=node.tabSlide;
+            const clean=()=>{if(node.tabLayoutSlide===anim)node.tabLayoutSlide=null;};
+            anim.addEventListener('finish',clean,{once:true});anim.addEventListener('cancel',clean,{once:true});
         }
     });
-    const removed=closing&&$('tab-'+closing);
-    if(!removed?.offsetWidth)return;
-    const rect=removed.getBoundingClientRect(),ghost=removed.cloneNode(true);
-    ghost.removeAttribute('id');ghost.inert=true;ghost.classList.remove('tabArrive');
-    ghost.style.cssText='position:fixed;pointer-events:none;z-index:55;overflow:hidden;min-width:0;left:'+rect.left+'px;top:'+rect.top+'px;width:'+rect.width+'px;height:'+rect.height+'px';
-    document.body.append(ghost);
-    const effect=ghost.animate([{opacity:.85},{opacity:0,transform:'translateY(4px) scale(.88)'}],{duration:135,easing:'ease-out'});
-    effect.onfinish=()=>ghost.remove();
 }
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>{
+    if(!e.matches)return;
+    if(pendingLayout){cancelAnimationFrame(pendingLayout);pendingLayout=0;}
+    while(closingTabEffects.length)closingTabEffects[0].finish();
+    for(const node of document.querySelectorAll('#tabs > *,#railTabs > *'))node.tabLayoutSlide?.cancel();
+});

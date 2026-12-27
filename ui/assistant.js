@@ -57,11 +57,14 @@ function drawLocal(){
     $$('[data-act=forgetLocal],[data-act=modelRefresh]').forEach(e=>e.disabled=a.busy);
 }
 function assistantAction(action,arg){
+    if(typeof glassBumper!=='undefined'&&glassBumper.action(action,arg))return true;
+    if(typeof glassArcAI!=='undefined'&&glassArcAI.action(action,arg))return true;
     if(readerAction(action,arg))return true;
     const a=localAI;
     switch(action){
     case 'compareTabs':pickTabs();break;
     case 'collectTabs':
+        if(!allowAiRead())return true;
         compareStyle=$('compareStyle').selectedIndex;
         chosen=candidateTabs.filter(t=>$$('.pick input:checked').some(e=>+e.value===t.id));
         if(chosen.length<2||chosen.length>4)return true;
@@ -86,9 +89,11 @@ function assistantAction(action,arg){
     return true;
 }
 function assistantEvent(message,data){
+    if(typeof glassBumper!=='undefined'&&glassBumper.event(message,data))return true;
+    if(typeof glassArcAI!=='undefined'&&glassArcAI.event(message,data))return true;
     if(readerEvent(message,data))return true;
     if(message==='extracted'){
-        if(viewMode!=='pickTabs'||data.token!==batch||$('side').hidden)return true;
+        if(!aiPageAccess||viewMode!=='pickTabs'||data.token!==batch||$('side').hidden)return true;
         if(data.parts.length!==chosen.length||chosen.some((t,i)=>data.parts[i].id!==t.id||tabs.get(t.id)?.uri!==t.uri)){
             pickTabs();toast('Не удалось прочитать все страницы. Проверьте вкладки и повторите.');return true;
         }

@@ -2,13 +2,15 @@
 const puzzle='<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5h5a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v5h-6a3 3 0 1 0-6 0H4v-5a3 3 0 1 0 0-6z"/></svg></span>';
 function initToolbar(){
     $('bar').querySelector('[data-act=home]').remove();
+    const badge=$('strip').querySelector('button.brand');
+    badge.id='glassCommandButton';badge.dataset.act='gMenu';badge.title='Меню G · Поиск и инструменты';badge.setAttribute('aria-label','Меню G · Поиск и инструменты');
     $('url').placeholder='Поиск или адрес сайта';
     $('address').insertAdjacentHTML('afterend',
-        '<div id="extensionPins"></div><button id="addonButton" data-act="addons" title="Расширения">'+puzzle+'</button>'+
+        '<button hidden id="installFromStore" data-act="storeInstall" type="button" title="Установить в Glass — проверка подписи и разрешений" aria-label="Установить расширение в Glass">'+puzzle+'<span>Установить в Glass</span></button><div id="extensionPins"></div><button id="addonButton" data-act="addons" title="Расширения">'+puzzle+'</button>'+
         '<button id="translateButton" data-act="translateNow" title="Перевести страницу">'+ico('languages')+'</button>');
     const ai=$('bar').querySelector('[data-act=ai]');
     ai.before($('transfers'));
-    ai.insertAdjacentHTML('beforebegin','<button id="profileButton" data-act="profileMenu" title="Аккаунт Glass">'+ico('user-round')+'</button>');
+    $('shield').insertAdjacentHTML('beforebegin','<button id="profileButton" data-act="profileMenu" title="Аккаунт Glass">'+ico('user-round')+'</button>');
     updateProfileButton();
     $('bar').insertAdjacentHTML('afterend','<nav id="bookShelf" aria-label="Панель закладок"><div id="bookLinks"></div><button data-act="favorites">'+ico('folder')+'Все закладки</button></nav>');
     $('tabs').insertAdjacentHTML('afterend','<button hidden id="tabMore" data-act="tablist"></button>');
@@ -45,7 +47,7 @@ function toggleTarget(target){
 }
 function toolbarAction(action,arg){
     if(modal&&(action===modal||action==='split'&&modal==='splitPicker'||action==='themeDrawer'&&modal==='themes')&&
-       ['translateNow','guard','menu','spaces','profileMenu','tablist','recentFiles','addons','overview','splitPicker','themes','groups','quickList'].includes(modal)){
+       ['translateNow','guard','menu','gMenu','spaces','profileMenu','tablist','recentFiles','addons','overview','splitPicker','themes','groups','quickList'].includes(modal)){
         if(isFlyout())closeFlyout();else dismiss();
         return true;
     }
@@ -67,8 +69,8 @@ function toolbarAction(action,arg){
     case 'markFolder':showMarkFolder(arg);break;
     case 'bookLink':if(bookmarkLinks[arg]){dismiss();closeLibrary(false);navigate(bookmarkLinks[arg].uri)}break;
     case 'recentFiles':
-        if(libraryType==='downloads'){closeLibrary();break}
-        dialog('recentFiles','Последние загрузки','download','<div id="recentList"></div>'+row('downloads','folder-down','Все загрузки','','Ctrl+J'));
+        if(libraryType==='downloads'&&librarySide()===requestedLibrarySide()){closeLibrary();break}
+        closeDownloadMenu(false,false);dialog('recentFiles','Последние загрузки','download','<div id="recentList"></div><div class="recentDownloadFooter"><button type="button" data-act="folder" title="Папка загрузок" aria-label="Папка загрузок">'+ico('folder-open')+'<span>Папка</span></button><button type="button" data-act="downloads" title="История загрузок · Ctrl+J" aria-label="История загрузок">'+ico('history')+'<span>История</span></button></div>');
         transferList();host('downloads');break;
     case 'addons':
         if(incognito)break;
@@ -78,7 +80,7 @@ function toolbarAction(action,arg){
         const id=extensions[arg]?.id;if(!id)break;
         const pins=pref.pc.extensionPins||[];
         pref.pc.extensionPins=pins.includes(id)?pins.filter(k=>k!==id):pins.concat(id);
-        save();drawAddons();$('extensionSearch')?.oninput?.();break;
+        save();drawAddons(extensionError);$('extensionSearch')?.oninput?.();break;
     }
     default:return false;
     }
@@ -91,11 +93,13 @@ function drawAddons(error){
         '<button data-act="launchAddon" data-arg="'+i+'" title="'+h(x.name)+' · Открыть">'+h(Array.from(x.name)[0])+'</button>':'').join('');
     if(!$('addonShort'))return;
     const focused=document.activeElement;
-    const key=focused.closest('#addonShort')?[focused.dataset.act,focused.dataset.arg]:null;
-    $('addonShort').innerHTML=extensions.map((x,i)=>'<div class="addonQuick">'+puzzle+'<button class="launchAddon" data-act="launchAddon" data-arg="'+i+'">'+h(x.name)+'</button>'+
-        '<button data-act="pinAddon" data-arg="'+i+'" title="Закрепить на панели" aria-pressed="'+pins.includes(x.id)+'">'+ico(pins.includes(x.id)?'pin-off':'pin')+'</button>'+
-        '<button role="switch" aria-label="'+h(x.name)+'" aria-checked="'+x.enabled+'" data-act="extToggle" data-arg="'+i+'"></button></div>').join('')||
-        '<p>'+h(error||'Здесь появятся установленные расширения.')+'</p>';
+    const key=focused?.closest('#addonShort')?[focused.dataset.act,focused.dataset.arg]:null;
+    $('addonShort').innerHTML=(error?'<p role="alert">'+h(error)+'</p>':'')+extensions.map((x,i)=>{
+        const pinned=pins.includes(x.id),pinText=(pinned?'Открепить: ':'Закрепить: ')+x.name;
+        return `<div class="addonQuick extensionPopupRow">${puzzle}<button type="button" class="launchAddon" data-act="launchAddon" data-arg="${i}"${x.enabled?'':' disabled'}>${h(x.name)}<small>${x.enabled?'Открыть':'Выключено'}</small></button>
+            <button type="button" data-act="pinAddon" data-arg="${i}" title="${h(pinText)}" aria-label="${h('Закрепить на панели: '+x.name)}" aria-pressed="${pinned}">${ico(pinned?'pin-off':'pin')}</button>
+            <button type="button" role="switch" aria-label="${h('Расширение «'+x.name+'»')}" aria-checked="${!!x.enabled}" data-act="extToggle" data-arg="${i}"></button></div>`;
+    }).join('')+(!extensions.length&&!error?'<p>Здесь появятся установленные расширения.</p>':'');
     if(key)$$('#addonShort button').find(b=>b.dataset.act===key[0]&&b.dataset.arg===key[1])?.focus();
 }
 function fitStrip(){

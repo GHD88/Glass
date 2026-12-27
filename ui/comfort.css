@@ -26,3 +26,10 @@
 #paperText[data-view=both] .passage>div+div{margin:12px 0 24px;border-left:3px solid var(--accent);padding-left:14px}
 .readBar{gap:4px;padding:6px}.readBar :is(button,select){padding:6px;font-size:13px}
 }
+
+.passwordAuditPanel{margin:12px 0;padding:14px;border:1px solid color-mix(in srgb,var(--accent) 32%,transparent);border-radius:14px}
+.passwordAuditPanel p{margin:6px 0 10px}
+.passwordFinding{color:inherit;text-decoration:underline;text-decoration-color:#e2a853;text-decoration-thickness:2px}
+.passwordGenerator{display:flex;align-items:center;gap:8px;margin:12px 0}
+.passwordGenerator input{min-width:0;flex:1}
+#protocol.domainWarning{color:#eab35c!important}

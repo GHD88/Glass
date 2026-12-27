@@ -18,6 +18,7 @@ function addFavorite(favorite, callback) {
     queryDB((db) => {
         let transaction = db.transaction(['favorites'], 'readwrite');
         let favoritesStore = transaction.objectStore('favorites');
+        transaction.oncomplete=()=>{if(typeof glassCloud!=='undefined')glassCloud.notifyLocalChange()};
         let addFavoriteRequest = favoritesStore.add(favorite);
 
         addFavoriteRequest.onerror = function(event) {
@@ -37,6 +38,7 @@ function removeFavorite(key, callback) {
     queryDB((db) => {
         let transaction = db.transaction(['favorites'], 'readwrite');
         let favoritesStore = transaction.objectStore('favorites');
+        transaction.oncomplete=()=>{if(typeof glassCloud!=='undefined')glassCloud.notifyLocalChange()};
         let removeFavoriteRequest = favoritesStore.delete(key);
 
         removeFavoriteRequest.onerror = function(event) {

@@ -9,6 +9,7 @@ function recoverSettings(read=k=>localStorage.getItem(k)){
             if(!v.spaces.every(s=>typeof s?.title==='string'&&links(s.quick)&&Array.isArray(s.groups)&&s.groups.every(g=>typeof g?.title==='string'&&links(g.links))))continue;
             const theme={...defaults,...v.theme};
             if(!Object.hasOwn(themes,theme.name)||!/^#[0-9a-f]{6}$/i.test(theme.color))continue;
+            theme.font=validFont(theme.font);
             if(!Number.isInteger(v.space)||!v.spaces[v.space])v.space=0;
             if(!Object.hasOwn(engines,v.engine))v.engine='Google';
             if(![-1,-2].includes(v.ai))v.ai=-1;
@@ -42,7 +43,8 @@ function renderFailure(t){
     el.hidden=!t.failure;
     if(t.failure){
         $('page').hidden=true;
-        const msg={network:'Не удалось загрузить страницу',renderer:'Страница перестала отвечать',create:'Не удалось запустить вкладку'};
+        if(t.failure==='reputation'&&typeof renderDomainWarning==='function'){renderDomainWarning(t,el);return;}
+        const msg={timeout:'Вкладка слишком долго запускалась',network:'Не удалось загрузить страницу',renderer:'Страница перестала отвечать',create:'Не удалось запустить вкладку'};
         el.innerHTML='<div>'+ico('globe')+'<h2>'+msg[t.failure]+'</h2><p>'+h(t.uri)+'</p><button class="primary" data-act="retry">Повторить</button></div>';
     }
 }
@@ -116,7 +118,7 @@ function drawGem(){
     $('gemText').oninput=e=>{gem.text=e.target.value;b.disabled=!gem.available||!gem.text.trim()};
 }
 function releaseEvent(message,a){
-    if(message==="welcomeReady"){if(firstGlassRun&&!modal&&tabs.size===1&&active()?.home)welcome();return true}
+    if(message==="welcomeReady"){window.glassTour?.autoStart(a?.freshProfile===true);return true}
     switch(message){
     case 'diagnostics':{
         const time=t=>t?t+' мс':'Ещё нет';
@@ -125,13 +127,7 @@ function releaseEvent(message,a){
         <h3>Ошибки этого окна</h3>${a.issues.map(t=>'<p>'+h(t)+'</p>').join('')||'<p>Записей нет</p>'}`);
         break;
     }
-    case 'webHints':{
-        const input=document.activeElement;
-        if(a.engine!==pref.engine||incognito||modal||a.token!==matchGeneration||![$('url'),$('query')].includes(input)||highlight>=0||input.value.trim().toLowerCase()!==a.text)break;
-        const hints=a.items.map(title=>({title,uri:engines[a.engine]+encodeURIComponent(title),label:a.engine,icon:'search'}));
-        if(hints.length)drawMatches(input,[...matchItems.filter(x=>x.label!=='Поиск').slice(0,3),...hints].slice(0,8));
-        break;
-    }
+    case 'webHints':receiveHints(a);break;
     case 'gemStatus':
         gem.available=a.available;if(!a.available){gem.turns=[];gem.text='';gem.pending=false;gem.token++}
         if(!$('side').hidden&&viewMode==='gemChat')gemChat();break;

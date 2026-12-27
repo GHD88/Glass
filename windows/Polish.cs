@@ -6,7 +6,7 @@ using Args=System.Collections.Generic.Dictionary<string,object>;
 
 sealed partial class Glass {
     void RoundFrame(){
-        if(modeHost!=null||WindowState!=FormWindowState.Normal){Region=null;return;}
+        if(modeHost!=null||dwmRoundsFrame||WindowState!=FormWindowState.Normal||FrameIconic()){if(Region!=null)Region=null;return;}
         int d=Math.Min(Math.Min(ClientSize.Width,ClientSize.Height),Math.Max(28,DeviceDpi*28/96));
         if(d<=0)return;
         using(var path=RoundedBox(ClientRectangle,d))Region=new Region(path);
@@ -88,8 +88,18 @@ sealed partial class Glass {
                   @media(prefers-reduced-motion:no-preference){:is(.RNNXgb,.b_searchboxForm,.search2__input,form[role=search]){
                     transition:box-shadow .18s ease,background-color .2s ease!important}}
                 }".Replace("ACCENT",searchColor):"";
-            await core.ExecuteScriptAsync(@"(()=>{const id='glass-search-style';document.getElementById(id)?.remove();
-                const css="+json.Serialize(css)+@";if(!css||!document.body)return;
+            await core.ExecuteScriptAsync(@"(()=>{const id='glass-search-style',old=document.getElementById(id);
+                const css="+json.Serialize(css)+@";
+                if(!css){old?.remove();return}
+                if(!document.body||!document.head)return;
+                // DOMContentLoaded and NavigationCompleted can both tint one
+                // document. Preserve an unchanged stylesheet instead of
+                // forcing a redundant style/layout/paint on the result page.
+                if(old?.tagName==='STYLE'&&old.parentNode===document.head){
+                    if(old.textContent!==css)old.textContent=css;
+                    return;
+                }
+                old?.remove();
                 const s=document.createElement('style');s.id=id;
                 s.textContent=css;
                 document.head.append(s)})()");

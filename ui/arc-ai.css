@@ -1,0 +1,22 @@
+.arcAIMenu .content,.arcAIWork .content,.arcAISettings .content,.arcAIHistory .content{display:grid;gap:12px}
+.arcAiGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.arcAiGrid button{min-height:84px;display:grid;justify-items:start;text-align:left;gap:5px;padding:12px;white-space:normal}
+.arcAiGrid small,.arcHistoryHit small{display:block;opacity:.72;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.arcAIWork textarea{width:100%;resize:vertical;min-height:74px;padding:10px;box-sizing:border-box;font:inherit}
+.arcAiOrigin{opacity:.7}.arcAiButtons{display:flex;flex-wrap:wrap;gap:7px}.arcAiButtons button{flex:1 1 auto;padding:7px}
+.arcAiModels select{min-width:0;flex:1}.arcAiCheck{display:flex;gap:8px;align-items:center}
+#arcImagePreview{max-width:100%;max-height:180px;object-fit:contain;justify-self:center;border-radius:12px}
+#arcExcludeForm{display:flex;gap:8px}#arcExcludeForm input{min-width:0;flex:1}
+#arcHistoryResults{display:grid;gap:5px}.arcHistoryHit{width:100%;text-align:left}.arcHistoryHit span{min-width:0;overflow:hidden}.arcHistoryHit b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#arcImageCompare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;align-items:start}
+#arcImageStage{position:relative;display:grid;justify-self:center;max-width:100%;margin:0;line-height:0}
+#arcImageStage #arcImagePreview{display:block;max-height:240px;max-width:100%;width:auto;height:auto;justify-self:center}
+#arcImageOverlay{position:absolute;inset:0;overflow:hidden;border-radius:12px;pointer-events:none}
+#arcImageOverlay[hidden],#arcTranslatedPane[hidden],#arcImageReview[hidden]{display:none}
+.arcImageTranslatedBox{position:absolute;box-sizing:border-box;display:block;padding:1px 3px;background:#1a1025f2;color:#fff;border:1px solid #d5b9ff;border-radius:3px;font:600 clamp(8px,1.3vw,12px)/1.1 'Segoe UI',sans-serif;overflow:hidden;overflow-wrap:anywhere;white-space:normal}
+#arcImageReview,#arcTranslatedPane{display:grid;gap:7px;min-width:0}#arcImageReview h3,#arcImageReview p{margin:0}
+#arcImageReviewRows{display:grid;gap:6px;max-height:220px;overflow:auto;padding-right:4px}
+.arcImageReviewRow{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:start;gap:7px}
+.arcAIWork .arcImageReviewRow textarea{min-height:44px;padding:5px;font-size:13px}
+#arcImageReview label:has(select){display:flex;align-items:center;justify-content:space-between;gap:8px}

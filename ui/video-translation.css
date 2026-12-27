@@ -1,0 +1,9 @@
+
+.videoTranslateBody{display:grid;gap:12px;min-width:0}.videoTranslateBody p{margin:0;line-height:1.45;overflow-wrap:anywhere}.videoIntro{opacity:.82}
+.videoGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.videoGrid label,#videoAsrOptions>label{display:grid;gap:5px;font-size:.88em}.videoGrid select,#videoAsrOptions select{width:100%;min-width:0}
+.videoSwitch{display:flex;align-items:flex-start;gap:8px;line-height:1.35;margin:10px 0}.videoSwitch input{flex:0 0 auto;margin-top:3px}
+#videoPlayerOptions,#videoLiveTools{min-width:0}#videoStart{width:100%;margin-top:12px}#videoTranslateStatus{padding:9px 12px;border-radius:10px;background:#8882}
+#videoOptionsHint,#videoVoiceInfo{font-size:.86em;opacity:.85}
+#videoAsrOptions{border-radius:11px;background:#8881;padding:10px}
+.videoTranscriptActions{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.videoTranscriptList{display:grid;gap:5px;max-height:34vh;overflow:auto;margin-top:8px}.videoTranscriptList>div{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:flex-start;gap:10px;padding:8px;border-radius:10px;background:#8881}.videoTranscriptList>div span{overflow-wrap:anywhere;line-height:1.5}.videoTranscriptList button{padding:4px 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:540px){.videoGrid{grid-template-columns:minmax(0,1fr)}}

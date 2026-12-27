@@ -1,5 +1,11 @@
 .pc04{--muted:#c0b9d1;--surface:color-mix(in srgb,var(--panel) 95%,black)}
-.pc04 :focus-visible{outline:2px solid #f4edff!important;outline-offset:-3px}
+.pc04 .aiAccess{display:flex;flex:none;gap:12px;align-items:center;justify-content:space-between;padding:7px 12px;border-radius:12px;background:var(--soft);font-size:13px;font-weight:600;cursor:pointer}
+.pc04 .aiAccess input[type=checkbox]{appearance:none;display:block;position:relative;margin:0;width:36px;height:21px;min-width:36px;flex:none;border:1px solid var(--line);border-radius:18px;background:#848093;cursor:pointer}
+.pc04 .aiAccess input[type=checkbox]:checked{background:var(--accent)}
+.pc04 .aiAccess input[type=checkbox]::before{content:"";position:absolute;inset:2px auto auto 2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .16s}
+.pc04 .aiAccess input[type=checkbox]:checked::before{transform:translateX(15px)}
+.pc04 .aiAccess input[type=checkbox]::after{display:none}
+.pc04 :focus-visible{outline:2px solid var(--tint,var(--accent))!important;outline-offset:-3px}
 .pc04 #url:focus,.pc04 #query:focus{outline:none!important}
 .pc04 :is(#search,#address):focus-within{outline:2px solid var(--tint);outline-offset:1px}
 .pc04 #strip{background:#100c20ef}
@@ -53,7 +59,7 @@
 #hostName{flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:13px}
 #library{display:flex;flex-direction:column;width:clamp(314px,26vw,380px);border-right:1px solid var(--line);padding:12px;gap:8px}
 #library>.line{gap:4px}
-#library #filter{background:#0b0816;font-size:14px;flex:none}
+#library :is(#filter,#downloadFilter){background:#0b0816;font-size:14px;flex:none}
 #entries h3{margin:14px 8px 6px;color:var(--tint);font-size:14px}
 #entries .entry{border-bottom:1px solid #ffffff0f;gap:4px}
 #entries .entry>button:first-child{flex:1;min-width:0;text-align:left;justify-content:flex-start;padding:11px 6px;gap:10px;font-size:14px}
@@ -96,7 +102,7 @@ body[data-theme=Orange]{--base:#140b08;--panel:#2b1810;--muted:#e0c3b0;--surface
 [data-theme=Orange] .card:nth-child(3){--tag:#ff7241}
 [data-theme=Orange] .previews>button.more{background-color:#1b0e08bb}
 [data-theme=Orange] #side,[data-theme=Orange] #library{background:linear-gradient(145deg,var(--haze),transparent 34%),#190e09fa}
-[data-theme=Orange] :is(#question,#localQuestion,#modes,#sections,#library #filter){background:#130a06}
+[data-theme=Orange] :is(#question,#localQuestion,#modes,#sections,#library :is(#filter,#downloadFilter)){background:#130a06}
 [data-theme=Orange] :is(#services,#modes,#library,#sections) button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 32%,#321a0a)}
 [data-theme=Orange] #copyDraft{background:linear-gradient(115deg,#ab4806,#783114);box-shadow:0 6px 0 5px #190e09}
 [data-theme=Orange] #config{background:#13070166}
@@ -144,3 +150,37 @@ body[data-theme=Orange]{--base:#140b08;--panel:#2b1810;--muted:#e0c3b0;--surface
 .pc04 #config #transferPreview:not(:empty){padding:12px 16px;background:#0002;border-left:3px solid var(--accent);border-radius:12px;margin:12px 0}
 .pc04 #config .extraPage .row small{white-space:normal;text-align:right}
 @container(max-width:570px){.pc04 #config .extraPage .row small{display:none}.pc04 #config #sections button{flex:1 1 28%;font-size:13px}.pc04 #config .settings .row{white-space:normal}}
+
+.transfer .downloadDate{display:block;color:var(--tint);font-size:11px;line-height:1.45;margin-top:3px}
+.transferComplete{cursor:default}
+.transfer .fileOps button{display:inline-flex;align-items:center;gap:6px;min-height:32px;border:1px solid var(--keyline,var(--line));border-radius:10px;--sz:15px}
+.transfer .fileOps button:hover{background:var(--lit);color:var(--tint)}
+.transferComplete:hover{background:var(--soft,var(--haze))}
+
+/* Compact download rows share one accessible action list, expanding only on request. */
+.pc04 :is(#files,#recentList) .transferCard{min-width:0;margin:3px 0;border:1px solid transparent;border-radius:13px;overflow:hidden}
+.pc04 :is(#files,#recentList) .transferCard.downloadMenuOpen{border-color:var(--keyline,var(--line));background:var(--soft)}
+.pc04 :is(#files,#recentList) .transferCard .transfer{display:grid;grid-template-columns:30px minmax(0,1fr) 32px;align-items:start;gap:8px;flex-wrap:nowrap;padding:9px 7px;border:none;border-radius:12px;min-width:0}
+.pc04 :is(#files,#recentList) .downloadGlyph{display:grid;place-items:center;min-height:30px;width:30px;border-radius:10px;background:var(--haze);color:var(--tint);--sz:17px}
+.pc04 :is(#files,#recentList) .downloadInfo{min-width:0;display:block;overflow:hidden}
+.pc04 :is(#files,#recentList) .downloadInfo b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc04 :is(#files,#recentList) .downloadInfo small{font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.pc04 :is(#files,#recentList) .downloadDate{font-size:10px;display:inline;color:var(--muted);margin:0}
+.pc04 :is(#files,#recentList) .downloadOrigin{display:block;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+.pc04 :is(#files,#recentList) .downloadMore,.pc04 #entries .entryMore{width:32px;height:32px;min-width:32px;flex:none;border-radius:9px;color:var(--tint);--sz:17px}
+.pc04 :is(.downloadMore,.entryMore):is(:hover,[aria-expanded=true]){background:var(--haze);box-shadow:inset 0 0 0 1px var(--keyline,var(--line))}
+.pc04 :is(#files,#recentList) .downloadActions{margin:0 6px 6px;padding:4px;display:flex;flex-direction:column;gap:2px;min-width:0;border:1px solid var(--keyline,var(--line));border-radius:11px;background:var(--surface)}
+.pc04 .downloadActions .downloadAction{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-width:0;width:100%;height:auto;min-height:34px;padding:6px 9px;border-radius:8px;font-size:12px;text-align:left;--sz:15px}
+.pc04 .downloadActions .downloadAction span:not(.ic){min-width:0;overflow-wrap:anywhere}
+.pc04 .downloadActions .downloadAction:not(:disabled):hover{background:var(--haze)}
+.pc04 .downloadActions .downloadAction:disabled{opacity:.42;cursor:default}
+.pc04 .downloadActions .downloadSourceUnavailable{margin:-3px 8px 3px 33px;font-size:10px;color:var(--muted)}
+.pc04 #entries .entryActions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-start;margin:0 4px 5px;padding:4px;border:1px solid var(--keyline,var(--line));border-radius:10px;background:var(--surface)}
+.pc04 #entries .entryActions button{display:inline-flex;align-items:center;gap:6px;min-height:32px;border-radius:8px;--sz:14px}
+.pc04 #entries .entryActions[hidden]{display:none}
+.pc04 #recentList .transferCard .transfer{padding:8px 6px}
+.pc04 #dialog.recentFiles .recentDownloadFooter{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:7px;padding-top:5px}
+.pc04 #dialog.recentFiles .recentDownloadFooter button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:36px;padding:6px 12px;border:1px solid var(--keyline,var(--line));border-radius:10px;background:var(--soft);font-size:12px;--sz:15px;line-height:1.2}
+.pc04 #dialog.recentFiles .recentDownloadFooter button:hover{background:var(--haze)}
+.pc04 #dialog.recentFiles .recentDownloadFooter button>span:not(.ic){min-width:0;overflow-wrap:anywhere;text-align:center}
+

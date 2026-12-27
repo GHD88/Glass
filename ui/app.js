@@ -7,10 +7,15 @@ const ico=name=>`<span class="ic ${name}">${icons[name]||icons.globe}</span>`;
 const button=(act,icon,label,arg='',cl='')=>`<button title="${h(label)}" aria-label="${h(label)}" class="${cl}" data-act="${act}" data-arg="${arg}">${ico(icon)}</button>`;
 const row=(act,icon,title,arg='',desc='',extra='')=>`<button class="row" data-act="${act}" data-arg="${arg}">${ico(icon)}<span>${h(title)}</span><small>${h(desc)}</small>${extra}</button>`;
 const c=commands;
-const themes={Violet:['#a458ff','Основная тема'],Ocean:['#439eff','Холодная тема'],Emerald:['#27d999','Зелёная тема'],Rose:['#ff58a6','Розовая тема'],Orange:['#ff852b','Янтарная тема']};
+const themes={Violet:['#a458ff','Основная тема'],Ocean:['#439eff','Холодная тема'],Emerald:['#27d999','Зелёная тема'],Rose:['#ff58a6','Розовая тема'],Orange:['#ff852b','Янтарная тема'],Clay:['#b96343','Тёплое стекло']};
 if(isDesktop)Object.assign(themes,{Lagoon:['#18d3da','Бирюзовая тема'],Ruby:['#ff475e','Рубиновая тема']});
-const wallpaper=name=>'wall/'+name+(['Lagoon','Ruby'].includes(name)?'.svg':'.webp');
-const defaults={surface:'frost',mode:'dark',day:'08:00',night:'20:00',live:false,liquid:true,name:'Violet',color:'#a458ff',trans:70,blur:80,radius:20,motion:true,searchTint:true,mono:false,bg:'Violet'};
+const wallpaper=name=>'wall/'+name+(['Lagoon','Ruby','Clay'].includes(name)?'.svg':'.webp');
+const wallpaperForMode=(name,light)=>light?'wall/'+name+'Day.svg':name==='Clay'?'wall/ClayDark.svg':wallpaper(name);
+const interfaceFonts=Object.freeze({theme:'По теме',book:'Georgia',anthropic:'Anthropic Serif · локально',lora:'Lora',marck:'Marck Script',caveat:'Caveat',comfort:'Comfortaa'});
+const validFont=value=>typeof value==='string'&&Object.hasOwn(interfaceFonts,value)?value:'theme';
+function fontPicker(t){return '<select data-key="font" aria-label="Шрифт интерфейса">'+Object.entries(interfaceFonts).map(([key,title])=>'<option value="'+key+'" '+(validFont(t.font)===key?'selected':'')+'>'+title+'</option>').join('')+'</select>'}
+function chooseTheme(t,name){if(!Object.hasOwn(themes,name))return;Object.assign(t,{name,bg:name,color:themes[name][0]});if(name==='Clay'&&t.mode!=='dark')t.mode='dark';delete t.image}
+const defaults={font:'theme',surface:'frost',mode:'dark',day:'08:00',night:'20:00',live:false,liquid:true,name:'Violet',color:'#a458ff',trans:70,blur:80,radius:20,motion:true,searchTint:true,mono:false,bg:'Violet'};
 const links={
     YouTube:['youtube','www.youtube.com'],Discord:['discord','discord.com/app'],Google:['google','www.google.com'],Notion:['notion','www.notion.so'],GitHub:['github','github.com'],Steam:['steam','store.steampowered.com'],Twitch:['twitch','www.twitch.tv'],'Epic Games':['epicgames','store.epicgames.com'],Gmail:['gmail','mail.google.com'],'Google Календарь':['googlecalendar','calendar.google.com'],'Google Диск':['googledrive','drive.google.com'],Amazon:['amazon','www.amazon.com'],Nike:['nike','www.nike.com'],AliExpress:['aliexpress','www.aliexpress.com']
 };
@@ -22,8 +27,8 @@ const space=()=>pref.spaces[pref.space],provider=()=>pref.ai;
 const aiPages=new Map(),aiURL=id=>id===-1?'https://chatgpt.com/':'https://gemini.google.com/app';
 const aiName=id=>id===-1?'ChatGPT':'Gemini',aiIcon=id=>id===-1?'openai':'gemini';
 let expanded=false,toastTimer,themeEdit,modal='',draft='',frame,items=[],groupId=0,editId,editType,lastRects='',navAction;
-function save(){
-    try{const {notes,...settings}=pref;const data=JSON.stringify({...settings,schema:1});localStorage.setItem('glass.v1',data);try{localStorage.setItem('glass.good',data)}catch{}}
+function save(cloudNotify=true){
+    try{const {notes,...settings}=pref;const data=JSON.stringify({...settings,schema:1});const changed=cloudNotify&&localStorage.getItem('glass.v1')!==data;localStorage.setItem('glass.v1',data);try{localStorage.setItem('glass.good',data)}catch{}if(changed&&typeof glassCloud!=='undefined')glassCloud.notifyLocalChange()}
     catch{toast('Не удалось сохранить. Выберите фон меньшего размера.')}
 }
 function host(message,args={}){
@@ -33,15 +38,62 @@ function host(message,args={}){
     else if(window.GlassAndroid)window.GlassAndroid.postMessage(JSON.stringify(packet));
 }
 function receive({message,args}){
-    if(message==='accountRestore'&&!incognito){glassLogin=args.login;glassOrigin=args.server;updateProfileButton();glassCloud.restore(args.key);return}
+    if(isDesktop&&message==='privateLayout'&&incognito){glassArc.matchLayout(args.style);return}
+    if(isDesktop&&message==='dismissPageChat'){
+        if(!modal&&!$('side').hidden&&['bumper','chat'].includes(viewMode))hideAssistant(false,true);
+        return;
+    }
+    if(typeof glassVideo!=="undefined"&&glassVideo.event(message,args))return;
+    if(typeof glassDomainEvent==='function'&&glassDomainEvent(message,args))return;
+    if(typeof arcCustom!=="undefined"&&arcCustom.observe(message,args))return;
+    if(typeof glassMedia!=="undefined"&&glassMedia.event(message,args))return;
+    if(typeof glassScreenshot!=="undefined"&&glassScreenshot.event(message,args))return;
+    if(message==='accountRestore'&&!incognito){glassLogin=args.login;glassOrigin=args.server;updateProfileButton();if(typeof args.key==='string'&&args.key)glassCloud.restore(args.key);return}
     if(message==='feedbackResult'){feedbackReply(args);return}
-    if(message==='accountResult'){accountReply(args);return}
+    if(message==='passkeyResult'){glassPasskeyReply(args);return}
+    if(message==='identityProviders'){glassIdentityProvidersReply(args);return}
+    if(message==='identityResult'){glassIdentityReply(args);return}
+ if(message==='accountResult'){accountReply(args);return}
     if(isDesktop&&(dailyEvent(message,args)||surfaceEvent(message,args)))return;
-    if(handleDesktopEvent(message,args))return;
+    if(treeEvent(message,args)||handleDesktopEvent(message,args))return;
     if(typeof message==='number')return navigationEvent(message,args);
     if(message==='shortcut'){keyOrigin=args.origin||0;act(args.action);keyOrigin=0}
-    if(message==='contentFocus'&&isDesktop){closeFlyout(false);selectLeaf(args.tabId)}
-    if(message==='popup'){createNewTab(true,args.uri);if($('left').hidden)closeAI()}
+    if(message==='contentFocus'&&isDesktop){
+        closeFlyout(false);selectLeaf(args.tabId);
+        if(args.tabId>0&&viewMode==='bumper'&&!$('side').hidden&&!modal)hideAssistant(false,true);
+    }
+    if(message==='popup'){
+        if(web(args.uri))createNewTab(false,args.uri,{foreground:!args.background,opener:activeTabId,sourceTab:args.sourceTab||0,downloadOrigin:args.downloadOrigin||''});
+        return;
+    }
+    if(message==='popupReady'){
+        const t=tabs.get(args.tabId),intent=t?.popupIntent;
+        if(!intent)return;
+        delete t.popupIntent;
+        treeAttach(args.tabId,intent);
+        if(intent.foreground&&activeTabId===intent.opener){
+            if($('left').hidden)closeAI();
+            switchToTab(args.tabId);
+        }else drawTabs(true);
+        return;
+    }
+    if(message==='downloadNavigation'){
+        const t=tabs.get(args.tabId);
+        if(!t)return;
+        const intent=t.popupIntent;
+        if(args.blank&&intent){
+            const wasActive=activeTabId===args.tabId;
+            closeTab(args.tabId,false);
+            if(wasActive&&tabs.has(intent.opener))switchToTab(intent.opener);
+            return;
+        }
+        delete t.failure;delete t.popupIntent;
+        t.isLoading=false;t.pending='';
+        if(args.blank){Object.assign(t,{home:true,uri:'',title:'Новая вкладка',favicon:'',isFavorite:false,canGoBack:false,canGoForward:false})}
+        else if(web(args.uri)){t.uri=args.uri;t.title=args.title||domain(args.uri);t.canGoBack=!!args.canGoBack;t.canGoForward=!!args.canGoForward;refreshNavigationFavorite(args.tabId,t,args.uri)}
+        drawTabs();if(args.tabId===activeTabId)updateNavigationUI();
+        return;
+    }
     if(message==='error')toast(args.detail);
     if(message==='resize'){
         $('edges').hidden=args.max;
@@ -75,12 +127,13 @@ function position(){
             if(b.width<=0||b.height<=0)return;
             const rect={id,x:px(b.x),y:px(b.y),w:px(b.right)-px(b.x),h:px(b.bottom)-px(b.y)};
             if(el==='side'||el==='library')rect.pagesOnly=true;
+            if(el==='glassTourTip'&&!node.classList.contains('inDialog')){rect.diameter=px(2*parseFloat(getComputedStyle(node).borderTopLeftRadius));const pin=parseFloat(node.style.getPropertyValue('--pin'))||b.width/2;rects.push({id:0,x:px(b.x+pin-5),y:px(node.classList.contains('above')?b.bottom-4:b.top-6),w:px(10),h:px(10),diameter:px(9)});}
             if(el==='dialog'||el==='sideMenu'||rect.pagesOnly)rect.diameter=px(2*parseFloat(getComputedStyle(node).borderTopLeftRadius));
             rects.push(rect);
         };
         const dual=isDesktop&&showDuo();
         if(isDesktop)syncPeer(dual);
-        if(isDesktop){r('googleVerify',0);r('googleCheckBody',-3);r('library',0);r('side',0);r('outgoingPopup',0)}
+        if(isDesktop){r('googleVerify',0);r('googleCheckBody',-3);r('library',0);r('side',0);r('outgoingPopup',0);r('glassTourTip',0)}
         if(isDesktop&&(dragTab?.edge||dragTab?.direct))r('edgePreview',0);
         else if(isDesktop&&!modal&&!libraryType&&$('videoOffer')&&!$('videoOffer').hidden)r('videoOffer',0);
         if(!modal||isFlyout()){if(isFlyout()){r('dialog',0);r('sideMenu',0)} else if(isDesktop&&!$('addressMatches').hidden)r('addressMatches',0);if(dual)pair.forEach((id,i)=>r('view'+i,id));else if(!active()?.failure)r('page',activeTabId);r('chat',paired?-1:provider());if(paired)r('chat2',-2)}
@@ -92,12 +145,52 @@ function position(){
 }
 function web(uri){try{let u=new URL(uri);return /^https?:$/.test(u.protocol)&&!u.username&&!u.password}catch{return false}}
 function domain(uri){try{return new URL(uri).hostname.replace(/^www\./,'')}catch{return ''}}
+// Display only. The tab model, history, address editing and copy operations
+// always retain the complete URI. Never reduce a hostname to a guessed brand.
 function compactUrl(uri){
     try{
         const u=new URL(uri);
-        if(u.protocol!=='https:'||u.username||u.password)return uri;
-        return u.host+(u.pathname==='/'?'':u.pathname)+u.search+u.hash;
+        const authority=/^https?:\/\/([^/?#\\]*)/i.exec(uri)?.[1];
+        if(!authority||authority.includes('@')||u.username||u.password||!u.hostname||
+            !['https:','http:'].includes(u.protocol))return uri;
+        // URL.host preserves subdomains, ASCII/punycode IDNs and nondefault
+        // ports. If the original explicitly included the default port, retain it too.
+        const port=/:(\d+)$/.exec(authority)?.[1];
+        return (u.protocol==='http:'?'http://':'')+u.host+(!u.port&&port?':'+Number(port):'');
     }catch{return uri}
+}
+function compactLinkTitle(title,uri){
+    const text=String(title||'');
+    if(!text)return compactUrl(uri);
+    // Some untitled pages use their URL as the title. Compact only when it
+    // really is the same address, not when a site claims a different origin.
+    try{
+        if(/^https?:\/\//i.test(text)&&web(uri)&&web(text)&&new URL(text).href===new URL(uri).href)
+            return compactUrl(uri);
+    }catch{}
+    return text;
+}
+function searchTerms(uri,engine){
+    const base=Object.hasOwn(engines,engine)?engines[engine]:null;
+    if(!base)return null;
+    try{
+        const expected=new URL(base),actual=new URL(uri);
+        if(actual.origin!==expected.origin||actual.pathname!==expected.pathname||
+            actual.username||actual.password||actual.hash)return null;
+        const key=expected.searchParams.keys().next().value,values=actual.searchParams.getAll(key);
+        const value=values[0];
+        return values.length===1&&value.trim()&&value.length<=512&&
+            !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(value)?value:null;
+    }catch{return null}
+}
+function displayAddress(t){
+    const input=$('url'),uri=t?.pending||t?.uri||'';
+    const terms=t?.home||t?.config?null:searchTerms(uri,pref.engine);
+    input.value=t?.config?'glass://settings':t?.home?'':terms??compactUrl(uri);
+    input.title=t?.config||t?.home?'':uri;
+}
+function searchAddress(text){
+    const query=text.trim();return query?engines[pref.engine]+encodeURIComponent(query):'';
 }
 function address(text,search=true){
     text=text.trim();
@@ -107,7 +200,7 @@ function address(text,search=true){
         const u=(/^(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(text+'/')?'http://':'https://')+text;
         if(web(u)&&(/^localhost$/.test(domain(u))||domain(u).includes('.')||domain(u).startsWith('[')))return new URL(u).href;
     }
-    return search?engines[pref.engine]+encodeURIComponent(text):'';
+    return search?searchAddress(text):'';
 }
 function toast(text){
     clearTimeout(toastTimer);
@@ -115,10 +208,12 @@ function toast(text){
     toastTimer=setTimeout(()=>$('toast').hidden=true,3200);
 }
 function apply(t){
+    if(typeof arcCustom!=="undefined")t=arcCustom.effectiveTheme(t);
     if(isDesktop&&incognito)t={...t,color:'#aeb4c2',mode:'dark',live:false};
     if(isDesktop)document.body.dataset.surface=t.surface||'frost';
     if(isDesktop&&document.body.dataset.theme!==t.name)host('themeIcon',{name:t.name});
     document.body.dataset.theme=t.name;
+    document.body.dataset.interfaceFont=validFont(t.font)==='theme'?(t.name==='Clay'?'book':'system'):validFont(t.font);
     if(isDesktop){
         const tint=t.searchTint===false?'':t.color;
         document.body.classList.toggle('plainSearch',!tint);
@@ -142,20 +237,22 @@ function site(l){
     return `<span class="logo b-${n}">${special[n]||ico(n)}</span>`;
 }
 function drawHome(){
+    if(isDesktop&&typeof arcCustom!=="undefined")arcCustom.roomChanged();
     if(isDesktop)roomLook();
     if(isDesktop)renderWidgets();
     $('space').innerHTML=`<i></i><span>${h(space().title)}</span>${ico('chevron-down')}`;
-    $('quick').innerHTML=space().quick.map((l,i)=>`<button class="quick" title="${h(l.title)} · Правой кнопкой для изменения" data-act="quick" data-arg="${i}"><span class="tile glass">${site(l)}</span><span>${h(l.title)}</span></button>`).join('')+`<button data-act="addLink" class="quick"><span class="tile glass">${ico('plus')}</span><span>Добавить</span></button>`;
+    $('quick').innerHTML=space().quick.map((l,i)=>`<div class="quick quickSlot"><button class="quickLaunch" title="${h(l.title)} · правая кнопка для изменения" data-act="quick" data-arg="${i}"><span class="tile glass">${site(l)}</span><span>${h(l.title)}</span></button>${button('removeQuick','x','Удалить с главной: '+l.title,i,'quickRemove glass')}</div>`).join('')+`<button data-act="addLink" class="quick"><span class="tile glass">${ico('plus')}</span><span>Добавить</span></button>`;
     $('cards').innerHTML=space().groups.slice(0,3).map((g,i)=>`<article class="card glass">
     <button data-act="group" data-arg="${i}" class="cardHead">${ico(g.icon)}<b>${h(g.title)}</b><small>${g.links.length}</small>${ico('chevron-right')}</button>
     <div class="previews">${g.links.slice(0,g.links.length>4?3:4).map((l,j)=>`<button class="preview" aria-label="${h(l.title)}" title="${h(l.title)}" data-act="preview" data-arg="${i}-${j}">${site(l)}</button>`).join('')}${g.links.length>4?`<button data-act="group" data-arg="${i}" class="more" aria-label="Ещё ${g.links.length-3} сайта">+${g.links.length-3}</button>`:''}${!g.links.length?row('addTo','plus','Добавить',i):''}</div></article>`).join('')+(space().groups.length?'':row('addGroup','plus','Добавить группу'));
 }
 let sessionTimer;
-function drawTabs(){
+function drawTabs(persistImmediately=false){
     renderStrip();
+    if(isDesktop&&typeof glassCloud!=='undefined')glassCloud.mountRemoteTabs();
     if(isDesktop&&!restoring){
         clearTimeout(sessionTimer);
-        if(active()?.isLoading)sessionTimer=setTimeout(saveSession,180);
+        if(!persistImmediately&&active()?.isLoading)sessionTimer=setTimeout(saveSession,180);
         else saveSession();
     }
 }
@@ -167,11 +264,12 @@ function updateNavigationUI(){
     $('bar').hidden=!isDesktop&&t.home;
     if(isDesktop)updateToolbar(t);
     $('home').hidden=!t.home;
-    if(document.activeElement!==$('url'))$('url').value=t.home?'':compactUrl(t.pending||t.uri);
+    if(document.activeElement!==$('url'))displayAddress(t);
     const https=(t.pending||t.uri).startsWith('https:');
     $('protocol').innerHTML=ico(https?'lock-keyhole':'lock-keyhole-open');
     $('protocol').title=https?'Адрес HTTPS':'Адрес HTTP';
     if(t.home){$('protocol').innerHTML=ico('search');$('protocol').title='Поиск или адрес'}
+    if(isDesktop&&typeof glassPaintDomainSafety==='function')glassPaintDomainSafety(t);
     $('bar').querySelector('[data-act=reload]').innerHTML=ico(t.isLoading?'x':'refresh-cw');
     $$('[data-act=back]').forEach(b=>b.disabled=t.home?!t.uri:false);
     $$('[data-act=forward]').forEach(b=>b.disabled=t.home?!t.uri:!t.canGoForward);
@@ -232,6 +330,11 @@ function pane(){
 }
 function closeAI(){if(isDesktop)return hideAssistant();$('side').hidden=true;expanded=false;paired=false;pane()}
 function dismiss(){
+    if(modal==='recentFiles')closeDownloadMenu(false,false);
+    if(modal==='externalAppConfirm')cancelExternalAppDialog();
+    if(typeof cancelGlassPasskey==='function')cancelGlassPasskey();
+    if(typeof cancelGlassIdentity==='function')cancelGlassIdentity();
+    if(modal==='sessionRecovery')resolveInterruptedSession(false);
     if(isDesktop&&modal)exitPopup();
     closeBranch();
     if(isDesktop&&modal==='article')leaveArticle();
@@ -244,15 +347,22 @@ function dismiss(){
     $('dialog').innerHTML='';modal='';position();
 }
 function dialog(type,title,icon,body,back='dismiss'){
+    if(modal==='recentFiles'&&type!=='recentFiles')closeDownloadMenu(false,false);
+    if(modal==='sessionRecovery'&&type!=='sessionRecovery')return;
+    if(modal==='externalAppConfirm'&&type!=='externalAppConfirm')cancelExternalAppDialog();
+    if(typeof cancelGlassPasskey==='function')cancelGlassPasskey();
+    if(typeof cancelGlassIdentity==='function')cancelGlassIdentity();
     closeBranch();
     if(isDesktop&&modal==='shelf'&&type!=='shelf')host('shelfDrop',{on:false});
     if(isDesktop&&embedded(type,title,body))return;
     hidePeek();modal=type;
     $('overlay').hidden=false;
     $('dialog').className='glass '+type;
-    $('dialog').innerHTML=`<div class="dialogHead">${back!=='dismiss'?button(back,'chevron-left','Назад'):ico(icon)}<strong id="modalName">${h(title)}</strong>${button('dismiss','x','Закрыть')}</div><div class="content">${body}</div>`;
+    $('dialog').innerHTML=`<div class="dialogHead">${back!=='dismiss'?button(back,'chevron-left','Назад'):ico(icon)}<strong id="modalName" title="${h(title)}">${h(title)}</strong>${button('dismiss','x','Закрыть')}</div><div class="content">${body}</div>`;
     $('dialog').setAttribute('aria-modal',String(!isFlyout()));
-    if(isFlyout()){$('overlay').classList.add('floating');anchorFlyout()}
+    // Clear stale flyout geometry when switching directly to a modal.
+    $('overlay').classList.toggle('floating',isFlyout());
+    if(isFlyout())anchorFlyout();else $('dialog').popupMotion?.cancel();
     if(isDesktop)enterPopup();
     $('dialog').scrollTop=0;host('focus');position();
     $('dialog').querySelector('input[type=text]')?.focus();
@@ -274,7 +384,7 @@ function listSaved(type){
     if(fav)getFavoritesAsJson(a=>update(a.reverse()));else getHistoryItems(0,1500,a=>update(a.map(v=>({...v.item,id:v.id}))));
 }
 function linkRow(l,i,remove='removeLink'){
-    return `<div class="line"><button class="row" data-act="openLink" data-arg="${i}">${site(l)}<span>${h(l.title)}<small>${h(domain(l.uri))} ${l.timestamp?' · '+new Date(l.timestamp).toLocaleString('ru-RU'):''}</small></span></button>${remove==='removeLink'?button('editLink','pencil','Изменить',i):''}${button(remove,'x','Удалить',i)}</div>`;
+    return `<div class="line"><button class="row" data-act="openLink" data-arg="${i}" title="${h(l.uri)}">${l.localSearch?ico('search'):site(l)}<span>${h(l.localSearch?l.title:compactLinkTitle(l.title,l.uri))}<small>${l.localSearch?'Поисковый запрос · ':''}${h(compactUrl(l.uri))} ${l.timestamp?' · '+new Date(l.timestamp).toLocaleString('ru-RU'):''}</small></span></button>${remove==='removeLink'?button('editLink','pencil','Изменить',i):''}${button(remove,'x','Удалить',i)}</div>`;
 }
 function groups(){
     dialog('groups','Группы вкладок','folder-open',space().groups.map((g,i)=>row('group',g.icon,g.title,i,g.links.length,ico('chevron-right'))).join('')+row('addGroup','folder-plus','Новая группа'));
@@ -324,10 +434,12 @@ function showThemes(){
     const t=themeEdit;
     const setting=(icon,label,control)=>`<label class="setting">${ico(icon)}<span>${label}</span>${control}</label>`;
     const range=(key,max=100,suffix='%')=>`<input type="range" min="0" max="${max}" data-key="${key}" value="${t[key]}"><small data-value="${key}">${t[key]+suffix}</small>`;
-    dialog('themes','Темы','sparkles',`${isDesktop&&!active().config?'':'<h3>Темы</h3>'}<div class="presets">${Object.entries(themes).map(([name,[color,desc]])=>`<button data-act="preset" data-arg="${name}" style="--preset:${color}"><div style="background-image:url(${wallpaper(name)})">${ico('check')}</div><b>${name}</b><small>${desc}</small></button>`).join('')}</div>
+    dialog('themes','Темы','sparkles',`${isDesktop&&!active().config?'':'<h3>Темы</h3>'}${isDesktop&&!incognito?'<div class="schemeBar" role="group" aria-label="Режим оформления">'+[['dark','moon','Тёмная'],['light','sun','Светлая'],['auto','clock-3','По времени']].map(([key,icon,label])=>'<button type="button" data-act="scheme" data-arg="'+key+'">'+ico(icon)+label+'</button>').join('')+'</div>':''}<div class="presets">${Object.entries(themes).map(([name,[color,desc]])=>`<button data-act="preset" data-arg="${name}" style="--preset:${color}"><div style="background-image:url(${wallpaper(name)})">${ico('check')}</div><b>${name}</b><small>${desc}</small></button>`).join('')}</div>
     ${isDesktop?appearanceControls(t):''}<h3>Оформление</h3>
     <div class="settings">
     ${isDesktop?setting('search','Цвет темы в поиске',`<input type="checkbox" data-key="searchTint" ${t.searchTint!==false?'checked':''}>`):''}
+    ${setting('text-select','Шрифт интерфейса',fontPicker(t))}
+    <div class="fontSample"><strong>Glass · Ваше пространство</strong><span>Смотреть, читать, исследовать. 123 АБВ</span><small>Шрифт меняется только в интерфейсе Glass.</small></div>
     ${setting('palette','Цвет свечения',`<input type="color" data-key="color" value="${t.color}">`)}
     ${setting('panels-top-left','Прозрачность панелей',range('trans',95))}
     ${setting('sun','Интенсивность размытия',range('blur'))}
@@ -382,10 +494,11 @@ function previewTheme(){
     if(isDesktop&&JSON.stringify(t)!==JSON.stringify(pref.theme)){pref.theme={...t};save()}
 }
 function act(action,arg=''){
+    if(isDesktop&&typeof arcCustom!=="undefined"&&arcCustom.action(action,arg))return;
     const n=Number(arg),id=activeTabId,t=active(),ids=isDesktop?roomTabs().map(([i])=>i):[...tabs.keys()];
     const command=(cmd,tabId=id)=>host(cmd,{tabId});
     if(isDesktop&&workspaceAction(action,arg))return;
-    if(desktopAction(action,arg))return;
+    if(treeAction(action,arg)||desktopAction(action,arg))return;
     switch(action){
     case 'new':dismiss();if($('left').hidden)closeAI();createNewTab();act('address');break;
     case 'close':closeTab(id);break;
@@ -403,7 +516,7 @@ function act(action,arg=''){
     case 'address':dismiss();if($('left').hidden)closeAI();host('focus');$(t.home?'query':'url').focus();$(t.home?'query':'url').select();break;
     case 'bookmark':bookmark();break;
     case 'favorites':case 'history':listSaved(action);break;
-    case 'clearHistory':confirmAction('Очистить историю?',isDesktop&&glassCloud.historyOn()?'Удалить историю здесь и синхронизированные записи на других устройствах?':'История будет удалена с устройства. При следующем обмене удалятся и ранее синхронизированные записи.',()=>{if(isDesktop){delete pref.readingMarks;save()}clearHistory(()=>listSaved('history'))});break;
+    case 'clearHistory':confirmAction('Очистить историю?',isDesktop&&glassCloud.historyOn()?'Удалить историю здесь и синхронизированные записи на других устройствах?':'История будет удалена с устройства. При следующем обмене удалятся и ранее синхронизированные записи.',()=>{if(isDesktop){delete pref.readingMarks;clearPagePositions();if(!incognito)host('closedWindowClear');save()}clearHistory(()=>listSaved('history'))});break;
     case 'removeSaved':{
         const type=modal;
         if(type==='favorites')removeFavorite(items[n].uri,()=>{if(t.uri===items[n].uri)t.isFavorite=false;updateStar();listSaved(type)});
@@ -412,12 +525,21 @@ function act(action,arg=''){
     case 'tablist':dialog('tablist','Все вкладки','panels-top-left',[...tabs].map(([key,v])=>`<div class="line">${row('switch',v.home?'house':'globe',v.home?'Новая вкладка':v.title,key,key===id?'Текущая':'')}${button('closeOne','x','Закрыть',key)}</div>`).join('')+row('new','plus','Новая вкладка','','Ctrl+T')+(recentlyClosed.length?row('restore','rotate-ccw','Открыть закрытую вкладку','','Ctrl+Shift+T'):''));break;
     case 'glassAccount':if(isDesktop&&!incognito)accountPanel();break;
     case 'feedback':if(isDesktop)feedbackDialog();break;
-    case 'spaces':dialog('spaces','Пространства','layers',(isDesktop&&!incognito?row('glassAccount','user-round',glassLogin||'Аккаунт Glass'):'')+pref.spaces.map((s,i)=>`<div class="line">${row('space','folder',s.title,i,i===pref.space?'Выбрано':'')}${button('renameSpace','pencil','Изменить',i)}${pref.spaces.length>1?button('removeSpace','trash-2','Удалить',i):''}</div>`).join('')+row('newSpace','plus','Создать пространство')+'<p>У каждого пространства свои ярлыки и группы. '+(isDesktop?'Вкладки разделены по пространствам.':'')+' История, закладки и входы на сайты общие.</p>');break;
+    case 'spaces':dialog('spaces','Пространства','layers',pref.spaces.map((s,i)=>`<div class="line">${row('space','folder',s.title,i,i===pref.space?'Выбрано':'')}${button('renameSpace','pencil','Изменить',i)}${pref.spaces.length>1?button('removeSpace','trash-2','Удалить',i):''}</div>`).join('')+row('newSpace','plus','Создать пространство')+'<p>У каждого пространства свои ярлыки и группы. '+(isDesktop?'Вкладки разделены по пространствам.':'')+' История, закладки и входы на сайты общие.</p>');break;
     case 'space':pref.space=n;changed();break;
     case 'newSpace':edit('space');break;
     case 'renameSpace':edit('space',n);break;
     case 'removeSpace':confirmAction('Удалить пространство?',pref.spaces[n].title+' и все его ярлыки и группы будут удалены.',()=>{pref.spaces.splice(n,1);if(isDesktop){for(const t of tabs.values()){if(t.room===n)t.room=0;else if(t.room>n)t.room--}pref.space=0;switchRoom(0)}else{pref.space=0;changed()}});break;
-    case 'quick':navigate(space().quick[n].uri);break;
+    case 'quick':if(space().quick[n])navigate(space().quick[n].uri);break;
+    case 'removeQuick':{
+        const list=space().quick;
+        if(!Number.isInteger(n)||n<0||n>=list.length)break;
+        const refocus=document.activeElement?.classList.contains('quickRemove');
+        list.splice(n,1);save();drawHome();
+        if(refocus)($('quick').querySelector('[data-act=quick][data-arg="'+n+'"]')||$('quick').querySelector('[data-act=addLink]'))?.focus({preventScroll:true});
+        toast('Сайт удалён с главной страницы');
+        break;
+    }
     case 'preview':{const [i,j]=arg.split('-');navigate(space().groups[i].links[j].uri);if(isDesktop)active().group=space().groups[i];break}
     case 'groups':groups();break;
     case 'group':group(n);break;
@@ -436,14 +558,19 @@ function act(action,arg=''){
         ['new','plus','Новая вкладка','','Ctrl+T'],...(isDesktop?[['incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито','','Ctrl+Shift+N'],['overview','layout-grid','Обзор вкладок','',tabs.size],['settings','settings','Настройки браузера']]:[['tablist','panels-top-left','Все вкладки','',tabs.size]]),
         ...(isDesktop?[['prompt','file-text-sparkles','Обсудить с ИИ','','Ctrl+Shift+S']]:[]),['providers','sparkles','Ассистент','',aiName(provider())],['themes','palette','Темы','',pref.theme.name],
         ['quickList','layout-grid','Быстрый доступ'],['groups','folder-open','Группы вкладок'],['favorites','bookmark','Закладки','','Ctrl+B'],['history','history','История','','Ctrl+H'],
-        ...(!document.body.classList.contains('mobile')?[['downloads','download','Загрузки','','Ctrl+J']]:[]),
+        ...(!document.body.classList.contains('mobile')?[['downloads','download','История загрузок','','Ctrl+J']]:[]),
         ['engine','search','Поисковая система','',pref.engine],['about','info','О браузере']
     ].map(a=>row(...a)).join(''));break;
     case 'engine':dialog('engine','Поисковая система','search',Object.keys(engines).map(v=>row('chooseEngine','globe',v,v,v===pref.engine?'Выбрано':'')).join(''),'menu');break;
     case 'chooseEngine':pref.engine=arg;changed();break;
-    case 'about':dialog('about',isDesktop?'GLASS 1.0':'GLASS 0.1','info','<p>Браузер на основе MicrosoftEdge/WebView2Browser. Лицензии компонентов включены в папку licenses.</p><p>Для ИИ используются сайты ChatGPT и Gemini. Доступность, вход и ограничения зависят от сервиса. Вы можете подготовить черновик с фрагментом страницы. Вы сами решаете, что отправить.</p>','menu');break;
+    case 'about':dialog('about',isDesktop?'GLASS 1.0':'GLASS 0.1','info','<p>Браузер на основе MicrosoftEdge/WebView2Browser. Лицензии компонентов включены в папку licenses.</p><p>Для ИИ используются сайты ChatGPT и Gemini. Доступность, вход и ограничения зависят от сервиса. Вы можете подготовить черновик с фрагментом страницы. Вы сами решаете, что отправить.</p>'+(isDesktop&&!incognito?row('gTour','book-open-text','Повторить экскурсию Glass'):''));break;
     case 'themes':showThemes();break;
-    case 'preset':Object.assign(themeEdit,{name:arg,color:themes[arg][0],bg:arg});delete themeEdit.image;document.querySelector('[data-key=bg] [value=user]')?.remove();previewTheme();break;
+    case 'scheme':
+        if(themeEdit&&!incognito&&['dark','light','auto'].includes(arg)){
+            themeEdit.mode=arg;previewTheme();
+        }
+        break;
+    case 'preset':chooseTheme(themeEdit,arg);document.querySelector('[data-key=bg] [value=user]')?.remove();previewTheme();break;
     case 'wallfile':$('wallfile').click();break;
     case 'resetTheme':delete themeEdit.image;Object.assign(themeEdit,defaults);previewTheme();break;
     case 'apply':pref.theme=themeEdit;themeEdit=null;changed();break;
@@ -477,23 +604,94 @@ function setup(){
         if(ignoreClick){e.preventDefault();return}
         const b=e.target.closest('[data-act]');
         if(b)act(b.dataset.act,b.dataset.arg);
+        if(isDesktop&&downloadMenu&&!e.target.closest('.downloadMore,.downloadActions,.transferCard.downloadMenuOpen'))closeDownloadMenu(false);
+    });
+    document.addEventListener('dblclick',e=>{
+        if(e.button!==0||e.target.closest('button'))return;
+        const row=e.target.closest('#files .transferComplete,#recentList .transferComplete');
+        if(!row)return;
+        const id=Number(row.dataset.transferId);
+        if(transfers.some(t=>t.id===id&&t.complete&&!t.missing)){e.preventDefault();act('openFile',id)}
     });
     document.addEventListener('auxclick',e=>{
-        if(e.button!==1)return;
-        const b=e.target.closest('[data-act]');if(!b)return;
-        if(b.dataset.act==='switch')closeTab(+b.dataset.arg);
-        if(b.dataset.act==='quick')createNewTab(false,space().quick[+b.dataset.arg].uri);
+        if(e.button!==1||e.defaultPrevented)return;
+        const entry=e.target.closest('#entries .entry');
+        const b=e.target.closest('[data-act],a[href],[data-background-uri],#addressMatches button')||(entry?.querySelector('[data-act=visit]'));
+        if(!b||b.disabled)return;
+        if(b.dataset.act==='switch'){e.preventDefault();closeTab(+b.dataset.arg);return}
+        let uri='',group=null;const n=Number(b.dataset.arg);
+        switch(b.dataset.act){
+        case 'quick':uri=space().quick[n]?.uri;break;
+        case 'preview':{
+            const [i,j]=String(b.dataset.arg).split('-').map(Number);
+            group=space().groups[i];uri=group?.links[j]?.uri;break;
+        }
+        case 'openLink':uri=items[n]?.uri;break;
+        case 'bookLink':uri=bookmarkLinks[n]?.uri;break;
+        case 'visit':case 'visitNew':case 'visitBackground':uri=records[n]?.uri;break;
+        case 'noteLink':uri=pref.notes?.[n]?.uri;break;
+        case 'gOpenBookmark':if(!incognito)try{uri=decodeURIComponent(b.dataset.arg)}catch{}break;
+        case 'store':uri='https://chromewebstore.google.com/?hl=ru&utm_source=ext_sidebar';break;
+        case 'releaseWebsite':uri='https://glass-browser.host67.com/';break;
+        case 'visitDownloadSource':uri=downloadSite(transfers.find(t=>t.id===n)||{});break;
+        default:
+            if(b.matches('#addressMatches button'))uri=matchItems[Number(b.id.slice(6))]?.uri;
+            else if(b.hasAttribute('data-background-uri'))uri=b.dataset.backgroundUri;
+            else if(b.matches('a[href]')&&!b.hasAttribute('download'))uri=b.href;
+        }
+        if(!web(uri||''))return;
+        e.preventDefault();
+        const key=createNewTab(false,uri);
+        if(group&&isDesktop){tabs.get(key).group=group;drawTabs()}
     });
     document.addEventListener('contextmenu',e=>{
+        if(e.defaultPrevented)return;
+        if(isDesktop){
+            const file=e.target.closest('#files .transferCard,#recentList .transferCard');
+            if(file){
+                const trigger=file.querySelector('[data-act=downloadMenu]');
+                if(trigger){e.preventDefault();const id=Number(trigger.dataset.arg),list=trigger.closest('#files,#recentList').id;
+                    if(downloadMenu?.id!==id||downloadMenu.list!==list){trigger.focus({preventScroll:true});toggleDownloadMenu(id)}
+                    return;}
+            }
+            const entry=e.target.closest('#entries .entry');
+            if(entry){
+                const trigger=entry.querySelector('[data-act=entryMenu]');
+                if(trigger){e.preventDefault();if(trigger.getAttribute('aria-expanded')!=='true')act('entryMenu',trigger.dataset.arg);return;}
+            }
+            const t=e.target.closest('#dialog [data-act=switch]');
+            if(t&&modal==='tablist'){e.preventDefault();tabOptions(+t.dataset.arg);return}
+        }
         const b=e.target.closest('[data-act=quick]');
-        if(b){e.preventDefault();items=space().quick;edit('site',+b.dataset.arg)}
+        if(b){
+            e.preventDefault();const list=space().quick,i=Number(b.dataset.arg),link=list[i];
+            if(!link||!web(link.uri))return;
+            if(!isDesktop){items=list;edit('site',i);return}
+            anchor=b;
+            const options=[['open','external-link','Открыть в новой вкладке'],['background','panels-top-left','Открыть в фоновой вкладке'],['copy','link-2','Копировать адрес'],['edit','pencil','Изменить'],['remove','trash-2','Убрать с главной']];
+            dialog('quickContext',link.title||domain(link.uri),'globe',options.map(([key,icon,label])=>'<button class="row" data-quick-choice="'+key+'">'+ico(icon)+'<span>'+label+'</span></button>').join(''));
+            $('dialog').querySelectorAll('[data-quick-choice]').forEach(button=>button.onclick=()=>{
+                const choice=button.dataset.quickChoice;dismiss();
+                const index=list.indexOf(link);if(space().quick!==list||index<0)return;
+                if(choice==='open'||choice==='background')createNewTab(choice==='open',link.uri);
+                else if(choice==='copy')navigator.clipboard.writeText(link.uri).then(()=>toast('Адрес скопирован'),()=>toast('Не удалось скопировать адрес'));
+                else if(choice==='edit'){items=list;edit('site',index)}
+                else if(choice==='remove')act('removeQuick',index);
+            });
+        }
     });
     document.addEventListener('mousedown',e=>{
         if(e.button!==0)return;
         if(e.target.dataset.edge)host('size',{edge:+e.target.dataset.edge});
-        if(e.target.id==='drag'||e.target.id==='strip')host(e.detail===2?'maximize':'drag');
+        if(e.target.id==='drag'||e.target.id==='arcDragLeft'||e.target.id==='strip')host(e.detail===2?'maximize':'drag');
     });
     document.addEventListener('keydown',e=>{
+        const remove=e.target.closest('button[data-act=removeQuick]');
+        if(remove&&['Enter',' '].includes(e.key)){
+            e.preventDefault();
+            if(!e.repeat)act('removeQuick',remove.dataset.arg);
+            return;
+        }
         if(e.key==='Escape'){
             if(isDesktop)return act('escape');
             if(modal)dismiss();
@@ -504,14 +702,14 @@ function setup(){
     });
     if(!isDesktop)$('tabs').onwheel=e=>{$('tabs').scrollLeft+=e.deltaY};
     for(const [form,input] of [['address','url'],['search','query']]){
-        $(form).onsubmit=e=>{e.preventDefault();const uri=address($(input).value);if(uri){navigate(uri);$('query').value=''}else $(input).focus()};
+        $(form).onsubmit=e=>{e.preventDefault();const text=$(input).value,direct=address(text,false),uri=direct||searchAddress(text);if(uri){navigate(uri);if(!direct)submittedSearch(text,uri);$('query').value=''}else $(input).focus()};
     }
     $('url').onfocus=()=>{const t=active();if(!t?.config&&!t?.home)$('url').value=t?.pending||t?.uri||'';$('url').select()};
-    $('url').onblur=()=>{$('url').value=active()?.config?'glass://settings':active()?.home?'':compactUrl(active()?.pending||active()?.uri||'')};
+    $('url').onblur=()=>displayAddress(active());
     window.addEventListener('resize',pane);
     const observer=new ResizeObserver(position);
     ['page','chat'].forEach(id=>observer.observe($(id)));
-    if(isDesktop){initWorkspace();startPolish()}
-    apply(pref.theme);drawHome();initDesktop();pane();
+    if(isDesktop){glassArc.prepare();initWorkspace();startPolish()}
+    apply(pref.theme);drawHome();initDesktop();if(isDesktop)glassArc.initialize();pane();if(isDesktop){arcCustom.init();host('windowLayout',{style:glassArc.currentStyle()})}
 }
 setup();

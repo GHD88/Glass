@@ -61,9 +61,11 @@ sealed partial class Glass {
     }
 
     async void ExtractTabs(Args a){
+        int epoch=aiAccessEpoch;
         var parts=new List<object>();
         try{
             foreach(Args item in (System.Collections.ArrayList)a["sources"]){
+                if(!aiPageAccess||epoch!=aiAccessEpoch)return;
                 Page p;
                 int id=Number(item,"id");
                 if(id<1||parts.Count>=4||!pages.TryGetValue(id,out p)||!p.loaded||p.loading||p.view.IsDisposed)break;
@@ -83,6 +85,6 @@ sealed partial class Glass {
                 }finally{if(asleep&&!p.view.IsDisposed)Suspend(p,false);}
             }
         }catch(Exception){parts.Clear();}
-        Send("extracted",new{parts,token=Number(a,"token")});
+        if(aiPageAccess&&epoch==aiAccessEpoch)Send("extracted",new{parts,token=Number(a,"token")});
     }
 }

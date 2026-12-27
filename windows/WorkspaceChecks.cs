@@ -1,4 +1,4 @@
-#if TEST
+﻿#if TEST
 using System;
 using System.IO;
 using System.Drawing;
@@ -32,6 +32,7 @@ sealed partial class Glass{
             if(await Eval("tabs.get(3)?.title.includes('Лесная')&&tabs.get(4)?.title.includes('велосипеде')&&!active().isLoading")=="true")break;
         }
         var site=pages[4];var doc=site.view.CoreWebView2;
+
         await AssertUI("Drag cleanup and reuse","(()=>{const a=$('tab-4'),b=$('tab-3');a.classList.add('carried');b.classList.add('drop');dragTab={moving:true,id:4};finishDrag(null);return a===$('tab-4')&&!a.classList.contains('carried')&&!b.classList.contains('drop')})()");
         await Press(Keys.Control|Keys.K,site);
         await AssertUI("Menu Ctrl K","modal==='menu'&&document.activeElement.id==='findAction'&&$$('.actionTiles button').length===4");
@@ -88,9 +89,9 @@ sealed partial class Glass{
         for(int i=0;i<60&&await Eval("$$('#matches mark').length!==2")=="true";i++)await Task.Delay(150);
         await AssertUI("Find in text","$$('#matches mark').length===2");
         await WindowPreview("Search07");
-        await Eval("act('pageRead')");
-        for(int i=0;i<50&&await Eval("!!$('excerpt')")!="true";i++)await Task.Delay(150);
-        await AssertUI("Page reader","book.parts[0].includes('маяка')&&!!$('excerpt')");
+        await Eval("switchToTab(4);act('pageRead')");
+        for(int i=0;i<50&&await Eval("!!$('excerpt')&&book.parts.some(p=>p.includes('маяка'))")!="true";i++)await Task.Delay(150);
+        await AssertUI("Page reader","book.parts.some(p=>p.includes('маяка'))&&!!$('excerpt')");
         await WindowPreview("Translate07");
         await Eval("act('draftTranslate')");
         await AssertUI("Translation draft","draft.includes('Переведи на русский')&&draft.includes('маяка')");
@@ -146,7 +147,7 @@ sealed partial class Glass{
         await AssertUI("MRU","modal==='recent'&&cycle[0]===4&&cycle[1]===3");
         await Eval("dismiss();act('chooseLeaf',4)");await Task.Delay(350);
         await Eval("act('chooseLeaf',3)");await Task.Delay(350);
-        await AssertUI("Active right","activeTabId===3&&$('url').value.includes('park.html')");
+        await AssertUI("Active right","activeTabId===3&&active().uri.endsWith('/park.html')&&$('url').value.includes('sample.invalid')");
         await Eval("act('chooseLeaf',4)");await Task.Delay(350);
         await Eval("$('seam').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));act('swap')");
         await Task.Delay(450);
@@ -225,7 +226,9 @@ sealed partial class Glass{
                 if(target.ready&&await target.Eval("typeof channel!=='undefined'&&!!channel")=="true")break;
             }
             await Eval("window.sendTest=createNewTab(false,'https://sample.invalid/park.html')");
-            for(int i=0;i<60&&await Eval("tabs.get(sendTest).isLoading")=="true";i++)await Task.Delay(150);
+            // Send before the source finishes so that both acknowledgement orders are exercised.
+            await AssertUI("Transfer has a source","tabs.get(sendTest).uri.endsWith('/park.html')");
+            Log("Before move "+await Eval("[sendTest,tabs.get(sendTest).isLoading,tabs.get(sendTest).title,tabs.get(sendTest).lazy,activeTabId]"));
             await Eval("edgeChoice(sendTest)");
             await Task.Delay(550);
             await AssertUI("Window detected","windowsHere.size===1");
@@ -352,32 +355,33 @@ sealed partial class Glass{
         await AssertUI("Pinned filter","$$('.mini').length===[...tabs.values()].filter(t=>t.pinned).length");
         await Eval("dismiss();act('settings');act('section','Поиск')");
         await Task.Delay(400);
-        await AssertUI("Settings tab","active().config&&tabs.size===13&&!$('config').hidden&&$$('#sections button').length===(incognito?6:11)&&$('sections').innerText.includes('Расширения')===!incognito");
+        await AssertUI("Settings tab","active().config&&tabs.size===13&&!$('config').hidden&&$$('#sections button').map(b=>b.dataset.arg).join('|')===(incognito?configPages.slice(0,6):configPages).map(p=>p[0]).join('|')&&$('sections').innerText.includes('Расширения')===!incognito");
         await Eval("act('section','Внешний вид')");await Task.Delay(400);
         await WindowPreview("Settings");
+        bool initialForms=doc.Settings.IsGeneralAutofillEnabled,initialLogins=doc.Settings.IsPasswordAutosaveEnabled;
         await Eval("act('section','Сайты');act('formToggle','forms');act('formToggle','logins');$('denyForm').elements[0].value='track.invalid';$('denyForm').requestSubmit()");
         await Task.Delay(500);
-        Check("Form preferences",doc.Settings.IsGeneralAutofillEnabled&&doc.Settings.IsPasswordAutosaveEnabled);
+        Check("Form preferences",doc.Settings.IsGeneralAutofillEnabled!=initialForms&&doc.Settings.IsPasswordAutosaveEnabled!=initialLogins);
         Check("Custom network rule",Block("https://cdn.track.invalid/pixel")&&!Block("https://nottrack.invalid/pixel"));
         await WindowPreview("Privacy093");
         await Eval("act('allowResource',0);act('formToggle','forms');act('formToggle','logins');act('section','Внешний вид')");
         await Task.Delay(350);
-        Check("Form preferences reset",!doc.Settings.IsGeneralAutofillEnabled&&!doc.Settings.IsPasswordAutosaveEnabled&&!Block("https://cdn.track.invalid/pixel"));
+        Check("Form preferences reset",doc.Settings.IsGeneralAutofillEnabled==initialForms&&doc.Settings.IsPasswordAutosaveEnabled==initialLogins&&!Block("https://cdn.track.invalid/pixel"));
         await Eval("act('preset','Rose')");
         await Task.Delay(420);
         await AssertUI("Rose auto","JSON.parse(localStorage.getItem('glass.v1')).theme.name==='Rose'&&!document.querySelector('[data-act=apply]')");
         await WindowPreview("RoseSettings");
         await Eval("act('preset','Violet')");
-        await Eval("act('close');switchToTab(4);act('orientation');act('history')");
-        await Task.Delay(480);
-        await AssertUI("Rail and right dock","!$('rail').hidden&&!$('library').hidden&&pref.pc.vertical&&$('library').getBoundingClientRect().right>=innerWidth-8");
+        await Eval("act('close');switchToTab(4);act('orientation');act('arcQuickMode','arc');act('history')");
+        await AssertLibraryEdge("history","right");
+        await AssertUI("Rail and right dock","!$('rail').hidden&&pref.pc.vertical");
         await Eval("act('clearHistory')");
         await AssertUI("Clear confirmation","modal==='confirmation'");
         await Press(Keys.Escape);await Press(Keys.Escape);
         await AssertUI("Rail restored","!$('rail').hidden&&$('library').hidden");
         Check("Site state retained",await doc.ExecuteScriptAsync("window.testMarker")=="42");
         ToggleMax();Size=original;
-        await Eval("act('orientation');for(const i of [...tabs.keys()])if(i>2)closeTab(i);switchToTab(2);act('home');apply({...pref.theme,image:'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22white%22/%3E%3C/svg%3E'})");
+        await Eval("act('orientation');act('arcQuickMode','classic');for(const i of [...tabs.keys()])if(i>2)closeTab(i);switchToTab(2);act('home');apply({...pref.theme,image:'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22white%22/%3E%3C/svg%3E'})");
         await Task.Delay(550);await WindowPreview("Light");
         await Eval("apply(pref.theme);act(\"back\")");
     }

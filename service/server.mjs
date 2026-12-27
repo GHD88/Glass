@@ -3,6 +3,8 @@ import {rateLimit} from 'express-rate-limit';
 import helmet from 'helmet';
 import {makeDatabase} from './database.mjs';
 import {registerDownload} from './downloads.mjs';
+import {registerPasskeys} from './passkey.mjs';
+import {registerIdentity} from './google-identity.mjs';
 import {promisify} from 'node:util';
 import {scrypt,randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -20,7 +22,8 @@ const derive=(pw,salt)=>promisify(scrypt)(pw,salt,64,{N:131072,r:8,p:1,maxmem:17
 app.use(helmet({contentSecurityPolicy:{directives:{'upgrade-insecure-requests':null}},strictTransportSecurity:false}));
 app.get('/healthz',async(req,res)=>{
     res.set('Cache-Control','no-store');
-    await db.get('SELECT 1 AS ok');
+    try{await db.get('SELECT 1 AS ok')}
+    catch{return res.status(503).json({ok:false})}
     res.json({ok:true,database:env.DATABASE_URL?'postgres':'sqlite',feedbackConfigured:!!(mail||(env.HOST67_MAIL_TOKEN&&env.HOST67_MAIL_FROM))});
 });
 app.use('/api',(req,res,next)=>{
@@ -36,7 +39,7 @@ const mail=env.SMTP_HOST&&env.SMTP_USER&&env.SMTP_PASS&&env.SMTP_FROM?nodemailer
  auth:{user:env.SMTP_USER,pass:env.SMTP_PASS},disableFileAccess:true,disableUrlAccess:true,connectionTimeout:10000,socketTimeout:15000
 }):null;
 app.post('/api/feedback',limit(4),express.json({limit:'6mb'}),async(req,res)=>{
- const {text,image}=req.body;
+ const {text,image}=req.body||{};
  if(typeof text!=='string'||!text.trim()||text.length>2500)return res.sendStatus(400);
  const attachments=[];
  if(image){
@@ -53,7 +56,7 @@ app.post('/api/feedback',limit(4),express.json({limit:'6mb'}),async(req,res)=>{
  try{
    if(env.HOST67_MAIL_TOKEN&&env.HOST67_MAIL_FROM){
      const response=await fetch('https://app.host67.com/api/v1/email/send',{
-       method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
+       method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),
        headers:{Authorization:'Bearer '+env.HOST67_MAIL_TOKEN,'Content-Type':'application/json'},
        body:JSON.stringify({from:env.HOST67_MAIL_FROM,to,subject,text,attachments:attachments.map(a=>({filename:a.filename,content:a.content.toString('base64')}))})
      });
@@ -68,6 +71,48 @@ app.post('/api/feedback',limit(4),express.json({limit:'6mb'}),async(req,res)=>{
    res.json({ok:true});
  }catch{return res.sendStatus(503)}
 });
+// Authenticated lightweight wake-ups contain no vault payloads or credentials.
+const wakeListeners=new Map();
+let watchCount=0;
+function wakeVault(login){
+ for(const finish of wakeListeners.get(login)||[])finish();
+}
+async function vaultClock(login){
+ const prefix=login+':';
+ const row=await db.get('SELECT COUNT(*) AS items, COALESCE(SUM(rev),0) AS revision FROM vaults WHERE login=? OR substr(login,1,?)=?',login,prefix.length,prefix);
+ return row.items+':'+row.revision;
+}
+app.post('/api/sync/watch',limit(480),express.json({limit:'1kb'}),async(req,res)=>{
+ res.set('Cache-Control','no-store');
+ const key=digest((req.get('Authorization')||'').replace(/^Bearer /,''));
+ const session=async()=>db.get('SELECT login FROM sessions WHERE key=? AND expires>?',key,Date.now());
+ const user=await session();
+ if(!user)return res.sendStatus(401);
+ const version=req.body?.version;
+ if(typeof version!=='string'||(version!==''&&!/^\d{1,20}:\d{1,20}$/.test(version)))return res.sendStatus(400);
+ const callbacks=wakeListeners.get(user.login)||new Set();
+ if(watchCount>=512||callbacks.size>=10)return res.sendStatus(429);
+ let finish,timer;
+ const wake=new Promise(resolve=>{
+    finish=()=>{
+        clearTimeout(timer);res.off('close',finish);
+        if(callbacks.delete(finish)){--watchCount;if(!callbacks.size)wakeListeners.delete(user.login)}
+        resolve();
+    };
+    callbacks.add(finish);++watchCount;wakeListeners.set(user.login,callbacks);
+    res.once('close',finish);timer=setTimeout(finish,8000);timer.unref?.();
+ });
+ try{
+    let next=await vaultClock(user.login);
+    if(version===next&&!res.destroyed){
+        await wake;
+        if(res.destroyed)return;
+        if(!await session())return res.sendStatus(401);
+        next=await vaultClock(user.login);
+    }
+    if(!res.destroyed)res.json({version:next});
+ } finally{finish()}
+});
 // Every successful write must be based on the last version seen by that device.
 app.post('/api/sync',limit(600),express.json({limit:'4mb'}),async(req,res)=>{
  const key=digest((req.get('Authorization')||'').replace(/^Bearer /,''));
@@ -79,7 +124,7 @@ app.post('/api/sync',limit(600),express.json({limit:'4mb'}),async(req,res)=>{
    const entries=await db.all('SELECT login,rev FROM vaults WHERE substr(login,1,?)=?',prefix.length,prefix);
    return res.json({entries:entries.map(row=>({scope:row.login.slice(user.login.length+1),rev:row.rev}))});
  }
- if(!['profile','history','passwords'].includes(scope)&&!(typeof scope==='string'&&/^history\/\d{4}-(0[1-9]|1[0-2])$/.test(scope)))return res.sendStatus(400);
+ if(!['profile','history','passwords','avatar','profile-name','device-links'].includes(scope)&&!(typeof scope==='string'&&/^history\/\d{4}-(0[1-9]|1[0-2])$/.test(scope)))return res.sendStatus(400);
  // Colons are forbidden in logins. Existing RC4 rows remain unchanged.
  const vault=scope==='profile'?user.login:user.login+':'+scope;
  const current=async()=>({scope,...(await db.get('SELECT rev,payload FROM vaults WHERE login=?',vault)||{rev:0,payload:null})});
@@ -88,19 +133,55 @@ app.post('/api/sync',limit(600),express.json({limit:'4mb'}),async(req,res)=>{
  const written=rev===0?
    await db.run('INSERT INTO vaults VALUES (?,1,?) ON CONFLICT(login) DO NOTHING',vault,payload):
    await db.run('UPDATE vaults SET rev=rev+1,payload=? WHERE login=? AND rev=?',payload,vault,rev);
+ if(written.changes)wakeVault(user.login);
  return res.json(written.changes?{rev:rev+1,scope}:{conflict:true,...await current()});
 });
-let busy=false;
+const passkeys=await registerPasskeys(app,db,env.GLASS_ORIGIN);
+const identity=await registerIdentity(app,db,env,limit);
+// Preserve the existing single scrypt worker: each derivation may use ~128 MiB.
+// A bounded FIFO lets legitimate concurrent users wait without doubling host memory.
+const ACCOUNT_QUEUE_LIMIT=24,ACCOUNT_QUEUE_MS=15000;
+let accountActive=false;
+const accountQueue=[];
+function acquireAccount(res){
+ if(res.destroyed)return Promise.resolve(false);
+ if(!accountActive){accountActive=true;return Promise.resolve(true)}
+ if(accountQueue.length>=ACCOUNT_QUEUE_LIMIT)return Promise.resolve(false);
+ return new Promise(resolve=>{
+   let timer;
+   const entry={finish(allowed){
+     clearTimeout(timer);res.off('close',cancel);
+     const index=accountQueue.indexOf(entry);
+     if(index>=0)accountQueue.splice(index,1);
+     resolve(allowed);
+   }};
+   const cancel=()=>entry.finish(false);
+   accountQueue.push(entry);
+   res.once('close',cancel);
+   timer=setTimeout(cancel,ACCOUNT_QUEUE_MS);timer.unref?.();
+ });
+}
+function releaseAccount(){
+ const entry=accountQueue[0];
+ if(entry)entry.finish(true);else accountActive=false;
+}
 app.post('/api/account',limit(24),express.json({limit:'64kb'}),async(req,res)=>{
- const {action,login,password,data}=req.body;
- await db.run('DELETE FROM sessions WHERE expires<=?',Date.now());
+ const {action,login,password,data}=req.body||{};
  if(['register','login'].includes(action)){
    if(typeof login!=='string'||!/^[a-z0-9._-]{3,32}$/.test(login)||typeof password!=='string'||password.length<12||password.length>128)return res.sendStatus(400);
-   if(busy)return res.sendStatus(429);
-   busy=true;
+   if(!await acquireAccount(res)){
+     if(!res.destroyed)res.set('Retry-After','5').sendStatus(429);
+     return;
+   }
    try{
+     if(res.destroyed)return;
+     // Read the account only after taking the slot so concurrent register/login
+     // of the same username observes the preceding committed operation.
+     await db.run('DELETE FROM sessions WHERE expires<=?',Date.now());
      const user=await db.get('SELECT * FROM users WHERE login=?',login);
+     if(res.destroyed)return;
      const salt=user?.salt||rand(), hash=await derive(password,salt);
+     if(res.destroyed)return;
      if(action==='register'){
        if(user)return res.sendStatus(409);
        const inserted=await db.run('INSERT INTO users VALUES (?,?,?,NULL) ON CONFLICT(login) DO NOTHING',login,salt,hash);
@@ -108,9 +189,11 @@ app.post('/api/account',limit(24),express.json({limit:'64kb'}),async(req,res)=>{
      }else if(!user||!timingSafeEqual(hash,user.hash))return res.sendStatus(401);
      const token=rand();
      await db.run('INSERT INTO sessions VALUES (?,?,?)',digest(token),login,Date.now()+30*86400000);
+     passkeys.notePasswordSession(token);identity.notePasswordSession(token);
      return res.json({login,token})
-   }finally{busy=false}
+   }finally{releaseAccount()}
  }
+ await db.run('DELETE FROM sessions WHERE expires<=?',Date.now());
  const key=digest((req.get('Authorization')||'').replace(/^Bearer /,''));
  const session=await db.get('SELECT login FROM sessions WHERE key=? AND expires>?',key,Date.now());
  if(!session)return res.sendStatus(401);

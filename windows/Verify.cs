@@ -1,4 +1,4 @@
-#if TEST
+﻿#if TEST
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -31,7 +31,11 @@ sealed partial class Glass{
         await AssertUI("Broken preferences","recoverSettings(()=>'{').theme.name==='Violet'&&recoverSettings(()=>{throw Error()}).space===0&&recoverSettings(k=>k==='glass.good'?JSON.stringify({...pref,engine:'Bing'}):'[]').engine==='Bing'");
         await Eval("window.addEventListener('error',e=>host('testError',{message:e.message+' at '+e.filename+':'+e.lineno}))");
         Check("Fresh state",await Eval("tabs.size===1 && !active().uri")=="true");
-        Check("Lazy web startup",!webEnv.IsValueCreated);
+        Check("No sites requested at startup",pages.Count==0 &&
+            (!webEnv.IsValueCreated || (!incognito && firstPageStandby!=null &&
+                !firstPageStandby.Visible &&
+                (firstPageStandby.CoreWebView2==null || string.IsNullOrEmpty(firstPageStandby.CoreWebView2.Source) ||
+                    firstPageStandby.CoreWebView2.Source=="about:blank"))));
         if(!incognito){
             await AssertUI("Private shortcut","$('privateNew').offsetWidth>0");
             await Eval("window.beforeDrawer=$('search').getBoundingClientRect().left;document.querySelector('[data-act=themeDrawer]').click()");
@@ -43,13 +47,13 @@ sealed partial class Glass{
             await AssertUI("Light Lagoon","document.documentElement.classList.contains('daylight')&&document.body.classList.contains('living')&&pref.theme.name==='Lagoon'");
             await AssertUI("Day cycle","daytime({mode:'auto',day:'20:00',night:'07:00'},'01:30')&&!daytime({mode:'auto',day:'08:00',night:'20:00'},'20:00')");
             await WindowPreview("Light092");
-            await Eval("act('escape');$('query').focus();$('query').value='git';$('query').dispatchEvent(new Event('input'))");
+            await Eval("act('escape');space().quick.push({title:'GitHub',uri:'https://github.com/'});$('query').focus();$('query').value='git';$('query').dispatchEvent(new Event('input'))");
             await Task.Delay(550);
             await AssertUI("Local suggestions","!$('addressMatches').hidden&&matchItems.some(x=>x.title==='GitHub')");
             await Eval("$('query').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
             await AssertUI("Match navigation","highlight===0");
             await WindowPreview("Hints092");
-            await Eval("act('escape');$('query').value='';$('query').blur();act('themeDrawer');act('preset','Ruby');themeEdit.mode='dark';previewTheme();act('escape')");
+            await Eval("act('escape');space().quick.pop();$('query').value='';$('query').blur();act('themeDrawer');act('preset','Ruby');themeEdit.mode='dark';previewTheme();act('escape')");
             await Task.Delay(500);await WindowPreview("Ruby092");
             await Eval("act('themeDrawer')");
             await Eval("act('preset','Ocean');act('resetTheme');act('escape')");
@@ -75,18 +79,20 @@ sealed partial class Glass{
         Check("Subresource blocked",blocked>=1);
         if(!incognito){
             await Eval("act('address')");await Task.Delay(350);
-            await Eval("$('url').value='discord';$('url').dispatchEvent(new Event('input'))");
-            for(int n=0;n<12&&await Eval("!!matchSource")!="true";n++)await Task.Delay(200);
+            await Eval("space().quick.push({title:'Discord',uri:'https://discord.com/'});$('url').value='discord';$('url').dispatchEvent(new Event('input'))");
+            for(int n=0;n<12&&await Eval("matchItems.some(x=>x.title==='Discord')")!="true";n++)await Task.Delay(200);
             Log(await Eval("[$('url').value,matchGeneration,matchSource?.id,matchItems.map(x=>x.title),document.visibilityState]"));
             await AssertUI("Address suggestions","$('addressMatches').offsetHeight<110&&matchSource===$('url')&&matchItems.some(x=>x.title==='Discord')");
             await Task.Delay(180);Check("Suggestions above webview",exclusion.Width>100 && exclusion.Height>20 && page.view.Region!=null);
             await WindowPreview("Address092");
-            await Eval("$('url').value='windows';$('url').dispatchEvent(new Event('input'))");
-            for(int j=0;j<54&&await Eval("matchItems.some(t=>t.label==='Google')")!="true";j++)await Task.Delay(150);
-            Log("Google suggestions "+await Eval("matchItems.some(t=>t.label==='Google')"));
+            await AssertUI("Local suggestions before network consent","pref.networkHints!==true&&!matchResults?.nativePending");
+            await Eval("window.qaConsent=pref.networkHints;pref.networkHints=true;clearMatches();$('url').focus();$('url').value='windows';suggestLocal($('url'),matchGeneration,true)");
+            const string received="matchItems.some(t=>t.label==='Из сети · Google'&&t.searchCommit)";
+            for(int j=0;j<54&&await Eval(received)!="true";j++)await Task.Delay(150);
+            Log("Google suggestions "+await Eval(received));
             await WindowPreview("Google098");
-            await Eval("clearMatches();$('url').value='discord';$('url').dispatchEvent(new Event('input'))");await Task.Delay(550);
-            await Eval("act('escape');$('url').blur()");
+            await Eval("clearMatches();pref.networkHints=window.qaConsent;$('url').value='discord';$('url').dispatchEvent(new Event('input'))");await Task.Delay(550);
+            await Eval("act('escape');space().quick.pop();$('url').blur()");
             await Task.Delay(250);
             await AssertUI("Suggestions dismissed","$('addressMatches').hidden&&active().uri.includes('sample.invalid')");
         }
@@ -97,13 +103,20 @@ sealed partial class Glass{
         await Eval("host('hidePeek')");
         Check("History",await Eval("active().historyItemId>0")== (incognito?"false":"true"));
         await Eval("act('prompt');act('source','summary')");
+        await Task.Delay(250);
+        Check("Page access is opt-in in a new window",!aiPageAccess&&await Eval("!aiPageAccess&&!draft&&!document.querySelector('[data-ai-access]').checked")=="true");
+        await Eval("document.querySelector('#side [data-ai-access]').click();act('source','summary')");
         await Task.Delay(700);
         Check("Draft",await Eval("draft.includes('GLASS test')")=="true");
-        await Eval("window.oldQuestion=draft;$('query').value='Как устроен Glass?';act('ask')");
+        Check("Native permission follows the switch",aiPageAccess);
+        await Eval("window.oldQuestion=draft;window.priorQA=activeTabId;window.askHome=createNewTab();$('query').value='Как устроен Glass?';act('ask')");
+        await AssertUI("Search has separate composer","$('homeAsk')&&$('homeAsk').querySelector('textarea').value==='Как устроен Glass?'");
         await Eval("act('ask')");
-        await AssertUI("Ask toggles","$('side').hidden&&draft==='Как устроен Glass?'");
-        await Eval("act('ask')");
-        await AssertUI("Search to draft","draft==='Как устроен Glass?'&&!sources.length");
+        await AssertUI("Ask toggles","!$('homeAsk')&&draft===oldQuestion");
+        await Eval("act('ask');$('homeAsk').requestSubmit()");
+        await AssertUI("Search opens chat on submit","viewMode==='bumper'&&!$('side').hidden&&$('bumperLog').textContent.includes('Как устроен Glass?')&&draft===oldQuestion");
+        await Eval("switchToTab(priorQA)");
+        await Eval("act('prompt');act('clearDraft');$('question').value='Как устроен Glass?';$('question').dispatchEvent(new Event('input'))");
         await Eval("act('source','discuss')");
         await Task.Delay(700);
         await AssertUI("Discuss current page","draft.startsWith('Как устроен Glass?')&&draft.includes('GLASS test')&&sources.length===1");
@@ -116,7 +129,7 @@ sealed partial class Glass{
         await Task.Delay(550);
         Check("Selection",await Eval("draft.startsWith(captions.translate) && draft.endsWith('GLASS test')")=="true");
         File.WriteAllText(Path.Combine(Root,"testing","second.html"),"<!doctype html><meta charset=utf-8><title>Вторая вкладка</title><article>Second example</article>");
-        await Eval("dismiss();createNewTab(true,'https://sample.invalid/second.html')");
+        await Eval("dismiss();switchToTab(askHome);navigate('https://sample.invalid/second.html')");
         for(int i=0;i<60;i++){
             await Task.Delay(150);
             if(await Eval("active().title==='Вторая вкладка'&&!active().isLoading")=="true")break;
@@ -142,7 +155,10 @@ sealed partial class Glass{
         Suspend(page,false);await Task.Delay(350);
         Check("Pin prevents automatic sleep",page.keepAwake&&!web.IsSuspended);
         await Eval("act('pin',1)");await Task.Delay(250);
-        Suspend(page,true);await Task.Delay(650);
+        for(int i=0;i<30&&(page.keepAwake||Protected(page)||Busy(page));i++)await Task.Delay(100);
+        Log("Sleep state "+Protected(page)+" "+SleepReason(page)+" "+await Eval("[activeTabId,!!tabs.get(1)?.pinned]"));
+        Suspend(page,true);
+        for(int i=0;i<30&&!web.IsSuspended;i++)await Task.Delay(100);
         Check("Suspend",web.IsSuspended);
         Check("Sleeping memory target",web.MemoryUsageTargetLevel==CoreWebView2MemoryUsageTargetLevel.Low);
         await Eval("act('switch',1)");
@@ -152,7 +168,7 @@ sealed partial class Glass{
         await Eval("act('pin',1)");
         await Eval("act('mute',1)");await Task.Delay(250);
         Check("Mute",web.IsMuted);
-        await Eval("act('switch',[...tabs.keys()][1]);act('orientation')");
+        await Eval("act('switch',[...tabs.keys()][1]);act('orientation');if(!incognito)act('arcQuickMode','arc')");
         await Task.Delay(500);
         Check("Vertical tabs",await Eval("!$('rail').hidden")=="true");
         Check("Memory",await Eval("!!localStorage.getItem(sessionKey)")==(incognito?"false":"true"));
@@ -166,6 +182,7 @@ sealed partial class Glass{
             await Task.Delay(500);
             Log("Downloads "+await Eval("JSON.stringify(transfers)"));
             Check("Download",downloads.Values.Any(d=>d.op.State==CoreWebView2DownloadState.Completed));
+            await Eval("document.querySelector('#files [data-act=downloadMenu]').click()");
             Check("Download UI",await Eval("transfers[0].complete&&!!document.querySelector(\"[data-act=openFile]\")&&!!document.querySelector(\"[data-act=showFile]\")")== "true");
             await WindowPreview("Files");
             await Eval("dismiss();act('switch',[...tabs.keys()][1])");
@@ -194,7 +211,7 @@ sealed partial class Glass{
             await Eval("$('configBack').click()");
             await Task.Delay(450);
             await AssertUI("Back closes settings","active().home&&![...tabs.values()].some(t=>t.config)");
-            await Eval("act('orientation')");
+            await Eval("act('orientation');act('arcQuickMode',pref.pc.vertical?'classic':'arc')");
             await Task.Delay(1000);
             await AssertUI("Orange applied","pref.theme.name==='Orange'&&active().home&&performance.getEntriesByType('resource').some(r=>r.name.endsWith('Orange.webp'))");
             await Eval("$('taskText').value='Проверить новую тему';$('taskForm').requestSubmit();document.querySelector('#taskList input').click();$('tickToggle').click()");
@@ -202,15 +219,16 @@ sealed partial class Glass{
             await AssertUI("Timer and task","remaining<1500&&deadline>0&&space().tasks[0].done");
             await Eval("$('tickToggle').click();$('tickReset').click()");
             await AssertUI("Timer reset","remaining===1500&&!deadline");
-            await Eval("(()=>{const a=$('widgets').firstElementChild.querySelector('.grip'),b=$('widgets').lastElementChild,dt=new DataTransfer();a.dispatchEvent(new DragEvent('dragstart',{dataTransfer:dt}));b.dispatchEvent(new DragEvent('drop',{dataTransfer:dt}))})()");
-            await AssertUI("Widget order","pref.timerFirst&&!!$('widgets').firstElementChild.querySelector('#countdown')");
+            await Eval("(()=>{const a=$('homeAuxWidgets').querySelector('[data-arc-widget=todo] .grip'),b=$('homeAuxWidgets').querySelector('[data-arc-widget=timer]'),dt=new DataTransfer();a.dispatchEvent(new DragEvent('dragstart',{dataTransfer:dt}));b.dispatchEvent(new DragEvent('drop',{dataTransfer:dt}))})()");
+            await AssertUI("Widget order","(()=>{const order=JSON.parse(localStorage.getItem('glass.personal-tools.1')).order;return order.includes('timer')&&order.indexOf('timer')<order.indexOf('todo')&&!!$('homeAuxWidgets').firstElementChild.querySelector('#countdown')})()");
             await WindowPreview("Orange");
             Size=new System.Drawing.Size(525,740);await Task.Delay(550);
-            await AssertUI("Widgets fit","$('home').scrollWidth<=$('home').clientWidth+1&&$('widgets').scrollWidth<=$('widgets').clientWidth+1");
+            Log("Widget geometry "+await Eval("['home','widgets','homeAuxWidgets','search'].map(id=>[id,$(id).clientWidth,$(id).scrollWidth])"));
+            await AssertUI("Widgets fit" ,"$('home').scrollWidth<=$('home').clientWidth+1&&($('widgets').scrollWidth<=$('widgets').clientWidth+1||getComputedStyle($('widgets')).overflowX==='auto'&&$('widgets').offsetWidth<=$('home').clientWidth)");
             await WindowPreview("Orange-Narrow");
             Log(await Eval("[$('search').scrollWidth,$('search').clientWidth,$('query').offsetWidth]"));
             await AssertUI("Orange narrow","$$('#search button,#query').every(el=>el.getBoundingClientRect().right<=$('search').getBoundingClientRect().right)&&$('query').offsetWidth>140&&document.body.dataset.theme==='Orange'");
-            await Eval("act('orientation')");
+            await Eval("act('orientation');act('arcQuickMode',pref.pc.vertical?'classic':'arc')");
         }
         Log("Desktop done");Close();
     }

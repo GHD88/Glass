@@ -2,11 +2,11 @@
 const widgetOptions={
     clock:['history','Часы и дата',true],quick:['globe','Быстрые ссылки',true],
     groups:['folder-open','Группы вкладок',true],todo:['check','Задачи пространства',false],
-    timer:['zap','Таймер фокусировки',false],glow:['sparkles','Подсветка под курсором',true]
+    timer:['zap','Таймер фокусировки',false],weather:['sun','Погода',true],calendar:['calendar','Календарь',true],board:['pencil','Доска заметок',false],glow:['sparkles','Подсветка под курсором',true]
 };
 const enabledWidget=k=>pref.widgets?.[k]??widgetOptions[k][2];
 function widgetSettings(){
-    return '<h3>Стартовая страница</h3><div class="settings">'+Object.entries(widgetOptions).map(([k,[icon,label]])=>
+    return '<h3>Стартовая страница</h3><div class="settings">'+Object.entries(widgetOptions).filter(([k])=>!incognito||!['weather','calendar','board'].includes(k)).map(([k,[icon,label]])=>
         `<label class="setting">${ico(icon)}<span>${label}</span><input type="checkbox" data-widget="${k}" ${enabledWidget(k)?'checked':''}></label>`).join('')+'</div>';
 }
 function bindWidgetSettings(){
@@ -15,9 +15,12 @@ function bindWidgetSettings(){
         save();renderWidgets();
     });
 }
-let widgetTick,deadline=0,remaining=1500;
+let widgetTick,deadline=0,remaining=1500,widgetDate='';
 function tickWidgets(){
     const now=new Date();
+    if(!incognito&&enabledWidget('calendar')&&typeof arcCustom!=='undefined'){
+        const day=now.toDateString();if(day!==widgetDate){widgetDate=day;arcCustom.dayChanged()}
+    }
     if(!$('today').hidden){
         const time=now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
         const date=now.toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'long'});
@@ -32,7 +35,7 @@ function tickWidgets(){
     }
     clearTimeout(widgetTick);
     if(deadline)widgetTick=setTimeout(tickWidgets,Math.max(20,deadline-Date.now()-(remaining-1)*1000));
-    else if(!$('today').hidden)widgetTick=setTimeout(tickWidgets,60000-Date.now()%60000);
+    else if(!$('today').hidden||(!incognito&&enabledWidget('calendar')))widgetTick=setTimeout(tickWidgets,60000-Date.now()%60000);
     if(!$('countdown'))return;
     const key=remaining+'-'+!!deadline;
     if($('countdown').dataset.state===key)return;
@@ -43,6 +46,7 @@ function tickWidgets(){
 }
 function renderWidgets(){
     const root=$('widgets'),todo=enabledWidget('todo'),timer=enabledWidget('timer');
+    $('home').classList.toggle('home-dashboard',isDesktop&&!incognito);
     for(const [id,key] of [['quick','quick'],['groups','groups'],['today','clock']])$(id).hidden=!enabledWidget(key);
     root.hidden=!todo&&!timer;
     root.innerHTML=(todo?`<section class="glass"><strong>Задачи</strong><small id="todoCount"></small>
@@ -59,7 +63,7 @@ function renderWidgets(){
         };
         $('tickReset').onclick=()=>{deadline=0;remaining=1500;tickWidgets()};
     }else {deadline=0;remaining=1500}
-    arrangeWidgets();
+    if(typeof arcCustom!=="undefined"&&!incognito){arcCustom.addWidgets(root);arcCustom.arrange(root)}else arrangeWidgets();
     if(todo){
         const tasks=space().tasks??=[];
         function refresh(){

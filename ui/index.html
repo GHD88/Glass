@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <title>GLASS</title>
 <script defer src="tabGroups.js"></script>
+<script defer src="tabTree.js"></script>
+<link rel="stylesheet" href="tab-tree.css">
 <script defer src="surface.js"></script>
 <script defer src="marks.js"></script>
 <script defer src="toolbar.js"></script>
@@ -15,9 +17,21 @@
 <link rel="stylesheet" href="desktop.css">
 <link rel="stylesheet" href="assistant.css">
 <script defer src="assistant.js"></script>
+<link rel="stylesheet" href="arc-ai.css"><script defer src="arc-ai.js"></script>
+<link rel="stylesheet" href="bumper.css"><script defer src="bumper.js"></script>
 <script defer src="icons.js"></script><script defer src="commands.js"></script>
 <script defer src="storage.js"></script><script defer src="favorites.js"></script><script defer src="history.js"></script>
-<script defer src="tabs.js"></script><script defer src="desktop.js"></script><link rel="stylesheet" href="performance.css"><script defer src="performance.js"></script><script defer src="duo.js"></script><script defer src="workspace.js"></script><script defer src="reading.js"></script><link rel="stylesheet" href="widgets.css"><script defer src="widgets.js"></script><script defer src="extras.js"></script><script defer src="polish.js"></script><script defer src="comfort.js"></script><link rel="stylesheet" href="connect.css"><script defer src="qrcode.js"></script><script defer src="connect.js"></script><link rel="stylesheet" href="finish.css"><script defer src="finish.js"></script><link rel="stylesheet" href="ideas.css"><script defer src="ideas.js"></script><link rel="stylesheet" href="release.css"><script defer src="release.js"></script><link rel="stylesheet" href="welcome.css"><script defer src="welcome.js"></script><script defer src="daily.js"></script><script defer src="app.js"></script>
+<script defer src="tabs.js"></script><script defer src="desktop.js"></script><link rel="stylesheet" href="performance.css"><script defer src="tray-mode.js"></script><script defer src="performance.js"></script><script defer src="duo.js"></script><script defer src="workspace.js"></script><script defer src="reading.js"></script><link rel="stylesheet" href="widgets.css"><script defer src="widgets.js"></script><script defer src="extras.js"></script><script defer src="polish.js"></script><script defer src="profile-security.js"></script><script defer src="comfort.js"></script><link rel="stylesheet" href="connect.css"><script defer src="qrcode.js"></script><script defer src="connect.js"></script><link rel="stylesheet" href="finish.css"><script defer src="finish.js"></script><link rel="stylesheet" href="ideas.css"><script defer src="ideas.js"></script><link rel="stylesheet" href="release.css"><script defer src="release.js"></script><link rel="stylesheet" href="welcome.css"><script defer src="welcome.js"></script><link rel="stylesheet" href="services-hub.css"><script defer src="services-hub.js"></script><script defer src="identity.js"></script><script defer src="daily.js"></script><link rel="stylesheet" href="g-command.css"><script defer src="g-command.js"></script>
+<link rel="stylesheet" href="g-tab-tools.css"><script defer src="g-tab-tools.js"></script>
+<link rel="stylesheet" href="g-screenshot.css"><script defer src="g-screenshot.js"></script>
+<link rel="stylesheet" href="tour.css"><script defer src="tour.js"></script>
+<script defer src="arc-layout.js"></script>
+<link rel="stylesheet" href="arc-media.css"><script defer src="arc-media.js"></script>
+<script defer src="arc-custom.js"></script><link rel="stylesheet" href="arc-custom.css">
+<link rel="stylesheet" href="gestures.css"><script defer src="gestures.js"></script>
+<link rel="stylesheet" href="video-translation.css"><script defer src="video-translation.js"></script>
+<link rel="stylesheet" href="domain-reputation.css"><script defer src="domain-reputation.js"></script>
+<script defer src="app.js"></script>
 <link rel="stylesheet" href="workspace.css">
 
 <link rel="stylesheet" href="duo.css">
@@ -30,17 +44,27 @@
 <link rel="stylesheet" href="toolbar.css">
 <link rel="stylesheet" href="surface.css">
 <link rel="stylesheet" href="daily.css">
+<link rel="stylesheet" href="focus.css">
 
+<link rel='stylesheet' href='hover-tip.css'>
+<script defer src='hover-tip.js'></script>
+<link rel='stylesheet' href='panel-text.css'>
+<link rel='stylesheet' href='motion.css'>
+<link rel='stylesheet' href='typography.css'>
+<link rel='stylesheet' href='arc-layout.css'>
+<script defer src='motion.js'></script>
+<link rel="stylesheet" href="refinements.css">
+<link rel="stylesheet" href="schemes.css">
 </head>
 <body>
 <header id="strip">
 <button data-act="home" class="brand" title="Главная"><img src="glass.svg" alt="GLASS"></button>
-<button id="orientation" class="pc" data-act="orientation" data-i="panel-left" title="Вертикальные вкладки · Ctrl+Shift+U"></button>
+<button id="orientation" class="pc" data-act="orientation" data-i="panels-top-left" title="Стиль браузера · Ctrl+Shift+U" aria-label="Выбрать стиль браузера"></button>
 <div id="tabs"></div><button data-act="new" data-i="plus" title="Новая вкладка · Ctrl+T"></button>
 <div id="drag"></div>
 <button id="privateFlag" hidden data-act="incognito" title="Вернуться в обычный режим · Ctrl+Shift+N" aria-label="Инкогнито. Вернуться в обычный режим"><span data-i="hat-glasses"></span><span>Инкогнито</span><span data-i="arrow-left"></span></button>
 <button class="pc" id="shield" data-act="guard" data-i="shield-check" title="Защита от рекламы и трекеров"></button>
-<button class="pc" id="transfers" data-act="recentFiles" data-i="download" title="Последние загрузки · Все загрузки Ctrl+J"></button>
+<button class="pc" id="transfers" data-act="recentFiles" data-i="download" title="Последние загрузки · История загрузок Ctrl+J" aria-label="Загрузки и история загрузок"></button>
 <button class="pc" id="overview" data-act="overview" data-i="layout-grid" title="Обзор вкладок · Ctrl+Shift+E"></button>
 <button data-act="tablist" data-i="chevron-down" title="Все вкладки"></button>
 <div id="win"><button data-act="minimize" data-i="minus" title="Свернуть"></button><button data-act="maximize" data-i="square" title="Развернуть"></button><button data-act="exit" data-i="x" title="Закрыть окно"></button></div>
@@ -49,6 +73,7 @@
 <section id="rail" hidden>
   <div class="railHead"><b>Вкладки</b><span id="tabCount"></span><button data-act="new" data-i="plus" title="Новая вкладка"></button></div>
   <div id="railTabs"></div>
+  <div id="remoteTabsRail" hidden></div>
   <div class="railFoot"><button data-act="favorites"><span data-i="bookmark"></span>Закладки</button><button data-act="history"><span data-i="history"></span>История</button><button data-act="settings"><span data-i="settings"></span>Настройки</button></div>
 </section>
 <section id="left">
@@ -83,6 +108,7 @@
 <div id="widgets" hidden></div><section id="groups">
 <div class="groupTitle"><span data-i="folder-open"></span><strong>Группы вкладок</strong><div class="grow"></div><button data-act="addGroup" title="Добавить группу" aria-label="Добавить группу"><span data-i="plus"></span></button><button data-act="groups">Все группы <span data-i="arrow-right"></span></button></div>
 <div id="cards"></div>
+<script defer src="password-csv.js"></script>
 <script defer src="vault.js"></script>
 <script defer src="sync.js"></script>
 </section>

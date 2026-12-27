@@ -1,8 +1,45 @@
 'use strict';
 let viewMode='writer',sources=[],libraryType='',records=[],keyOrigin=0,libraryFocus,sideFocus,flyFocus;
 let suspendedView=null;
+// This grant belongs to the current shell. Never put it in preferences or cloud sync.
+let aiPageAccess=false;
+function aiAccessSwitch(){
+    return '<label class="aiAccess"><span>Чтение вкладок для ИИ</span><input type="checkbox" role="switch" data-ai-access '+(aiPageAccess?'checked':'')+'></label>';
+}
+function allowAiRead(){
+    if(aiPageAccess)return true;
+    toast('Разрешите чтение вкладок в панели ИИ или в настройках ИИ');
+    return false;
+}
+function setAiPageAccess(on){
+    aiPageAccess=on===true;
+    host('aiPageAccess',{enabled:aiPageAccess});
+    for(const input of $$('[data-ai-access]'))input.checked=aiPageAccess;
+    if(!aiPageAccess){
+        ++batch;clips=[];
+        glassBumper.revokePage();
+        if(viewMode==='pickTabs'&&!$('side').hidden)pickTabs();
+    }
+    toast(aiPageAccess?'Чтение по запросу разрешено до закрытия окна':'Чтение выключено. Уже созданные черновики сохранены.');
+}
 let section='Внешний вид',libraryVersion=0,anchor,previousConfig=0;
-const isFlyout=()=>isDesktop&&['profileMenu','markFolder','markMenu','translateNow','addons','recentFiles','splitPicker','moveRoom','downloads','menu','tabOptions','tablist','guard','groups','group','quickList','spaces','about'].includes(modal);
+const isFlyout=()=>isDesktop&&['gMenu','profileMenu','markFolder','markMenu','translateNow','addons','recentFiles','splitPicker','moveRoom','downloads','menu','tabOptions','tablist','guard','groups','group','quickList','spaces','about','arcNotifications'].includes(modal);
+// Resolve from the button that initiated the action, not the contents of its menu.
+let panelClickSide='',dialogAnchorSide='',panelClickSequence=0,lastLibrarySide='right';
+function elementPanelSide(node){
+    if(!node?.isConnected)return '';
+    const r=node.getBoundingClientRect();
+    return r.width>0&&r.height>0?(r.left+r.right<innerWidth?'left':'right'):'';
+}
+function librarySide(){return $('library')?.dataset.panelSide==='left'?'left':'right'}
+function modalPanelSide(){
+    const id={gMenu:'glassCommandButton',profileMenu:elementPanelSide($('profileButton'))?'profileButton':'glassCommandButton',recentFiles:'transfers',addons:'addonButton',translateNow:'translateButton'}[modal];
+    return (id&&elementPanelSide($(id)))||dialogAnchorSide||elementPanelSide(anchor)||'right';
+}
+function requestedLibrarySide(){
+    return panelClickSide||(modal?modalPanelSide():'')||(libraryType?librarySide():lastLibrarySide);
+}
+
 function initWorkspace(){
     initDuo();initToolbar();initSurface();
     if(!incognito)$('shield').insertAdjacentHTML('beforebegin','<button id="privateNew" data-act="incognito" title="Перейти в инкогнито · Ctrl+Shift+N" aria-label="Инкогнито">'+ico('hat-glasses')+'<span>Инкогнито</span></button>');
@@ -13,9 +50,10 @@ function initWorkspace(){
     $('side').insertAdjacentHTML('afterbegin',`
       <div id="divider" tabindex="0" role="separator" aria-label="Ширина панели ИИ" aria-orientation="vertical"></div>
       <button id="toPage" data-act="hideAI">${ico('arrow-left')}Назад к странице</button>
-      <div id="services"></div><div id="modes"></div><div id="desk"></div>
+      <div id="services"></div><div id="modes"></div>${aiAccessSwitch()}<div id="desk"></div>
       <div id="webTools" hidden><div class="line">${button('aiHome','square-pen','Новый чат')}<span id="hostName"></span>${button('aiReload','refresh-cw','Обновить')}</div>
       <button data-act="external">${ico('external-link')}Открыть в обычном браузере</button></div>`);
+    document.addEventListener('change',e=>{if(e.target.matches('[data-ai-access]'))setAiPageAccess(e.target.checked)});
     $('bar').querySelector('[data-act=ai]').innerHTML=ico('sparkles')+'ИИ';
     $('search').querySelector('[data-act=ask]').innerHTML=ico('sparkles')+'ИИ';
     $('query').placeholder='Поиск или адрес сайта';
@@ -34,6 +72,30 @@ function initWorkspace(){
         if(isFlyout()&&!$('dialog').contains(e.target))closeFlyout(false);
         anchor=e.target.closest('button,.tab');
     },true);
+    document.addEventListener('click',e=>{
+        const trigger=e.target.closest('button,[data-act]');
+        if(!trigger)return;
+        const token=++panelClickSequence;
+        panelClickSide=trigger.closest('#library')?librarySide():trigger.closest('#dialog,#sideMenu')?modalPanelSide():elementPanelSide(trigger);
+        setTimeout(()=>{if(panelClickSequence===token)panelClickSide=''},0);
+    },true);
+    // Do not collapse before the clicked element has received its action. The
+    // side panel changes page geometry during dismissal, so a pointerdown
+    // collapse would move the intended target underneath the user's pointer.
+    new MutationObserver(()=>host('chatVisible',{visible:!$('side').hidden&&['bumper','chat'].includes(viewMode)}))
+        .observe($('side'),{attributes:true,attributeFilter:['hidden','inert']});
+    const outsideChat=e=>{
+        if(e.button!==0&&e.type!=='contextmenu'&&e.button!==1)return;
+        const panel=$('side'),target=e.target;
+        if(!panel||panel.hidden||!['bumper','chat'].includes(viewMode)||!(target instanceof Element))return;
+        if(target.closest('#side,#overlay,#sideMenu,[data-act=ai],[data-act=ask],[data-act=bumperOpen]'))return;
+        setTimeout(()=>{
+            if(!panel.hidden&&['bumper','chat'].includes(viewMode))hideAssistant(false,true);
+        },0);
+    };
+    document.addEventListener('click',outsideChat,true);
+    document.addEventListener('auxclick',outsideChat,true);
+    document.addEventListener('contextmenu',outsideChat,true);
     new ResizeObserver(()=>{if(isFlyout())anchorFlyout()}).observe($('dialog'));
 }
 function rememberFocus(){return {id:keyOrigin,el:document.activeElement}}
@@ -46,7 +108,7 @@ function restoreFocus(f){
     }));
 }
 function resizeSide(w){
-    pref.pc.width=Math.max(356,Math.min(w,innerWidth-$('rail').offsetWidth-$('library').offsetWidth-390));
+    pref.pc.width=Math.max(356,Math.min(w,innerWidth-$('rail').offsetWidth-($('arcRail')?.offsetWidth||0)-$('library').offsetWidth-390));
     fitWorkspace();
 }
 function fitWorkspace(){
@@ -61,7 +123,7 @@ function fitWorkspace(){
     $('chat2').hidden=!paired;
     railLayout();
     const available=innerWidth-$('library').offsetWidth-$('rail').offsetWidth-390;
-    const room=innerWidth-$('rail').offsetWidth-$('library').offsetWidth;
+    const room=innerWidth-$('rail').offsetWidth-($('arcRail')?.offsetWidth||0)-$('library').offsetWidth;
     const cap=pair.includes(activeTabId)&&room>=1090?room-734:available;
     const w=Math.min(cap,Math.max(356,pref.pc.width||Math.round(innerWidth*.34)));
     $('side').style.width=full?'100%':w+'px';
@@ -80,7 +142,7 @@ function syncWorkspace(t){
     if(t.config){
         $('home').hidden=$('page').hidden=true;$('bar').hidden=false;
         if(document.activeElement!==$('url'))$('url').value='glass://settings';
-        $('protocol').innerHTML=ico('settings');
+        $('protocol').classList.remove('domainWarning');$('protocol').innerHTML=ico('settings');
         $('protocol').title='Настройки GLASS';
         if(!$('config').childElementCount)renderConfig();
     }
@@ -88,16 +150,17 @@ function syncWorkspace(t){
     if($('translatePage'))$('translatePage').disabled=t.home||t.config||t.lazy;
 }
 function assistantView(mode,id=provider(),body=''){
+    if(viewMode==='bumper'&&mode!=='bumper'&&typeof glassBumper!=='undefined')glassBumper.leave();
     if(typeof stopRead==='function'&&['words','pageRead','fileRead'].includes(viewMode))stopRead();
     if(mode==='both'&&innerWidth<1100)return;
     if($('side').hidden)sideFocus=!active().home&&!active().config&&document.activeElement!==$('url')?{id:activeTabId}:rememberFocus();
     closeLibrary(false);dismiss();
     revealPanel($('side'));
-    viewMode=mode;paired=mode==='both';
+    viewMode=mode;paired=mode==='both';host('chatVisible',{visible:['bumper','chat'].includes(mode)});
     if(pref.ai!==id){pref.ai=id;save()}
     const webMode=paired||mode==='chat';
-    $('services').innerHTML=[-1,-2].map(n=>`<button data-act="provider" aria-pressed="${n===id}" data-arg="${n}">${ico(aiIcon(n))}${aiName(n)}</button>`).join('')+button('hideAI','x','Закрыть панель');
-    $('modes').innerHTML=`<button data-act="prompt" aria-pressed="${mode==='writer'||mode==='pickTabs'}">Черновик</button><button data-act="chatMode" aria-pressed="${mode==='chat'}">Чат</button>`;
+    $('services').innerHTML=(mode==='bumper'?'<div class="bumperServiceHeader">'+ico('sparkles')+'<span><b>GLASS AI</b><small>Встроенный помощник</small></span></div>':[-1,-2].map(n=>`<button data-act="provider" aria-pressed="${n===id}" data-arg="${n}">${ico(aiIcon(n))}${aiName(n)}</button>`).join(''))+button('hideAI','x','Закрыть панель');
+    $('modes').innerHTML=`<button data-act="bumperOpen" aria-pressed="${mode==='bumper'}">${h(glassBumper.name())}</button><button data-act="prompt" aria-pressed="${mode==='writer'||mode==='pickTabs'}">Черновик</button><button data-act="chatMode" aria-pressed="${mode==='chat'}">Веб-чаты</button>`;
     $('desk').hidden=webMode;$('webTools').hidden=$('chatArea').hidden=!webMode;
     $('desk').innerHTML=body;
     $('desk').scrollTop=0;
@@ -119,7 +182,7 @@ function assistantView(mode,id=provider(),body=''){
         refreshDraft();
     }
     fitWorkspace();host('focus');
-    ($('question')||$('desk').querySelector('input,select')||$('services').querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
+    ($('bumperInput')||$('question')||$('desk').querySelector('input,select')||$('services').querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
 }
 let priorDraft=null;
 function rememberDraft(){
@@ -136,67 +199,114 @@ function refreshDraft(){
     $('question').value=draft;draftStatus();
     $('sources').innerHTML=sources.map((t,i)=>`<div class="line"><span>${i+1}</span><div><b title="${h(t.title)}">${h(t.title)}</b><small>${h(t.uri?domain(t.uri):'Локальный файл')}</small></div></div>`).join('')||'<small>Можно задать вопрос без источников.</small>';
 }
-function hideAssistant(){
+function hideAssistant(focus=true,preserveDraft=true){
+    if(viewMode==='bumper'&&typeof glassBumper!=='undefined')glassBumper.leave(preserveDraft);
     stopRead();
     if($('side').hidden)return;
-    concealPanel($('side'));paired=false;batch++;fitWorkspace();restoreFocus(sideFocus);
+    concealPanel($('side'));paired=false;batch++;fitWorkspace();if(focus)restoreFocus(sideFocus);
 }
 function closeLibrary(focus=true){
     if(!libraryType)return;
-    stopTasks();libraryType='';libraryVersion++;concealPanel($('library'),true);
+    closeDownloadMenu(false,false);closeEntryMenu();stopTasks();libraryType='';libraryVersion++;concealPanel($('library'),true);
     const prior=suspendedView;suspendedView=null;
+    if(focus&&prior==='bumper'&&typeof glassBumper!=='undefined'){glassBumper.open();return}
     if(focus&&prior){revealPanel($('side'));paired=prior==='both'}
     fitWorkspace();if(focus)restoreFocus(libraryFocus);
 }
-function library(type){
-    const fav=type==='favorites',panel=$('library'),term=$('filter')?.value||'';
+function beginLibraryPanel(type,{side=requestedLibrarySide()}={}){
+    const panel=$('library');
     if(!libraryType)libraryFocus=isFlyout()?flyFocus:rememberFocus();
     $('toast').hidden=true;
     dismiss();
-    if(!$('side').hidden){suspendedView=viewMode;concealPanel($('side'));paired=false}
-    stopTasks();libraryType=type;const version=++libraryVersion;
+    if(!$('side').hidden){if(viewMode==='bumper'&&typeof glassBumper!=='undefined')glassBumper.leave();suspendedView=viewMode;concealPanel($('side'));paired=false}
+    stopTasks();libraryType=type;
+    const version=++libraryVersion;
+    if(librarySide()!==side){
+        panel.panelMotion?.cancel();
+        panel.classList.remove('leaving');
+        panel.hidden=true;panel.inert=true;
+    }
+    panel.dataset.panelSide=side;panel.dataset.panelKind=type;lastLibrarySide=side;
     revealPanel(panel);
-    panel.innerHTML=dockHeader(type)+(type==='downloads'?'<div id="files"></div>'+row('folder','folder-down','Папка загрузок'):`
+    return {panel,version};
+}
+function library(type,{searchOnly=false,side=requestedLibrarySide()}={}){
+    const fav=type==='favorites',term=$('filter')?.value||'';
+    closeDownloadMenu(false,false);const {panel,version}=beginLibraryPanel(type,{side});
+    panel.innerHTML=dockHeader(type)+(type==='downloads'?'<input id="downloadFilter" type="text" aria-label="Поиск загрузок по названию или сайту" placeholder="Найти загрузку"><div id="files"></div>'+row('folder','folder-down','Папка загрузок'):`
         <input type="text" id="filter" aria-label="Поиск по названию или адресу" placeholder="Название или адрес">
-        <div id="entries"></div>${fav?(incognito?'':importButtons()):'<button class="muted" data-act="clearHistory">Очистить историю</button>'}`);
-    if(type==='downloads'){fitWorkspace();host('focus');transferList();host('downloads');panel.querySelector('[aria-pressed=true]').focus();return}
+        ${fav?'':'<label class="profileHistoryFilter"><input type="checkbox" id="historySearchOnly"'+(searchOnly?' checked':'')+'><span>Только отправленные запросы</span></label>'}
+        <div id="entries"></div>${fav?(incognito?'':importButtons()):'<button id="clearLibraryHistory" class="muted" data-act="clearHistory">Очистить всю историю</button>'}`);
+    if(type==='downloads'){fitWorkspace();host('focus');$('downloadFilter').oninput=transferList;transferList();host('downloads');panel.querySelector('[aria-pressed=true]').focus();return}
     fitWorkspace();host('focus');$('filter').value=term;$('filter').focus();
-    records=[];loadLibrary(type,version);
+    records=[];
+    if($('historySearchOnly')){
+        const filter=$('historySearchOnly'),clear=$('clearLibraryHistory');
+        clear.hidden=filter.checked;
+        filter.onchange=()=>{clear.hidden=filter.checked;resultLimit=80;renderLibrary();$('entries').scrollTop=0};
+    }
+    loadLibrary(type,version);
+}
+function closeEntryMenu(focus=false){
+    const menu=document.querySelector('#entries .entryActions:not([hidden])');
+    if(!menu)return false;
+    menu.hidden=true;
+    const trigger=$('entries')?.querySelector('[aria-controls="'+menu.id+'"]');
+    trigger?.setAttribute('aria-expanded','false');
+    if(focus)trigger?.focus({preventScroll:true});
+    return true;
 }
 function renderLibrary(){
     const term=$('filter').value.trim().toLowerCase(),now=new Date(),yesterday=new Date();
     yesterday.setDate(now.getDate()-1);
+    const searchOnly=libraryType==='history'&&!!$('historySearchOnly')?.checked;
     let last='',count=0;
     $('entries').innerHTML=records.map((l,i)=>{
-        if(!(l.title+' '+l.uri).toLowerCase().includes(term)||++count>resultLimit)return '';
+        const query=l.localSearch?l.title:null;
+        if((searchOnly&&!query)||!((query||l.title)+' '+l.uri).toLowerCase().includes(term)||++count>resultLimit)return '';
         let heading='',time='';
         if(libraryType==='history'){
             const date=new Date(l.timestamp),day=date.toDateString();
             if(last!==day)heading='<h3>'+(day===now.toDateString()?'Сегодня':day===yesterday.toDateString()?'Вчера':date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}))+'</h3>';
             last=day;time=date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
         }
-        return heading+`<div class="line entry"><button data-act="visit" data-arg="${i}" title="${h(l.uri)}">${site(l)}<span>${h(l.title)}<small>${h(domain(l.uri))}</small></span></button><small>${time}</small>${button('entryMenu','ellipsis','Действия',i)}</div>
-        <div id="actions${i}" class="entryActions" hidden><button data-act="visitNew" data-arg="${i}">В новой вкладке</button><button data-act="erase" data-arg="${i}">Удалить</button></div>`;
-    }).join('')+(count>resultLimit?row('moreResults','plus','Ещё результаты','',count-resultLimit):'')||'<p>'+(term?'Нет результатов. Попробуйте другое название или адрес.':libraryType==='history'?'История пока пуста. Здесь появятся посещённые страницы.':'Сохраните страницу через Ctrl+D, чтобы добавить закладку.')+'</p>';
+        return heading+`<div class="line entry"><button data-act="visit" data-arg="${i}" title="${h(l.uri)}">${query?ico('search'):site(l)}<span>${h(query||compactLinkTitle(l.title,l.uri))}<small>${query?'Поисковый запрос · ':''}${h(compactUrl(l.uri))}</small></span></button><small>${time}</small><button type="button" class="entryMore" data-act="entryMenu" data-arg="${i}" aria-label="Действия" title="Действия" aria-expanded="false" aria-controls="actions${i}">${ico('ellipsis')}</button></div>
+        <div id="actions${i}" class="entryActions" hidden><button type="button" data-act="visitNew" data-arg="${i}">${ico('external-link')} В новой вкладке</button><button type="button" data-act="visitBackground" data-arg="${i}">${ico('panels-top-left')} В фоне</button><button type="button" data-act="copyEntry" data-arg="${i}">${ico('link-2')} Копировать адрес</button><button type="button" data-act="erase" data-arg="${i}">${ico('trash-2')} Удалить</button></div>`;
+    }).join('')+(count>resultLimit?row('moreResults','plus','Ещё результаты','',count-resultLimit):'')||'<p>'+(term?'Нет результатов. Попробуйте другое название или адрес.':searchOnly?'История поиска пока пуста.':libraryType==='history'?'История пока пуста. Здесь появятся посещённые страницы.':'Сохраните страницу через Ctrl+D, чтобы добавить закладку.')+'</p>';
 }
 
 function anchorFlyout(){
-    const el=$('dialog'),r=(modal==='profileMenu'?$('profileButton'):modal==='translateNow'?$('translateButton'):modal==='recentFiles'?$('transfers'):modal==='addons'?$('addonButton'):modal==='menu'?document.querySelector('#bar [data-act=menu]'):modal==='tablist'?document.querySelector('#strip [data-act=tablist]'):anchor)?.getBoundingClientRect();
+    const dock=Math.max(0,Math.min(innerHeight-80,parseFloat(getComputedStyle(document.body).getPropertyValue('--dockInset'))||0));
+    const bottom=innerHeight-dock;
+    const el=$('dialog');
+    if(modal==='arcNotifications'){
+        const button=document.querySelector('[data-act=arcNotifications].arcBell');
+        const rect=button?.getBoundingClientRect();
+        const top=Math.max(8,Math.min(rect&&rect.height>0?rect.bottom+8:Math.max(46,$('bar').getBoundingClientRect().bottom+8),Math.max(8,bottom-170)));
+        el.style.cssText='top:'+top+'px;left:'+Math.max(6,innerWidth-el.offsetWidth-12)+'px;max-height:'+Math.min(460,Math.max(100,bottom-top-8))+'px;';
+        position();return;
+    }
+    const r=(modal==='gMenu'?$('glassCommandButton'):modal==='profileMenu'?(elementPanelSide($('profileButton'))?$('profileButton'):$('glassCommandButton')):modal==='translateNow'?$('translateButton'):modal==='recentFiles'?$('transfers'):modal==='addons'?$('addonButton'):modal==='menu'?document.querySelector('#bar [data-act=menu]'):modal==='tablist'?document.querySelector('#strip [data-act=tablist]'):anchor)?.getBoundingClientRect();
     if(modal==='splitPicker'&&!$('page').hidden&&$('left').clientWidth>=730&&!pair.includes(activeTabId)){
         const box=$('page').getBoundingClientRect(),width=$('left').getBoundingClientRect().right-box.right-14;
-        el.style.cssText='top:'+box.top+'px;left:'+(box.right+8)+'px;width:'+width+'px;height:'+box.height+'px;max-height:'+box.height+'px';
-        position();return;
+        const height=Math.min(box.height,bottom-box.top-8);
+        if(width>=180&&height>=72){
+            el.style.cssText='top:'+box.top+'px;left:'+(box.right+8)+'px;width:'+width+'px;height:'+height+'px;max-height:'+height+'px';
+            position();return;
+        }
     }
     const tab=modal==='tabOptions'&&r;
     const rail=tab&&!$('rail').hidden;
     const x=modal==='splitPicker'?$('left').getBoundingClientRect().right-el.offsetWidth-8:tab?(rail?r.right+6:r.left):(r?.right||innerWidth)-el.offsetWidth+6;
-    const y=modal==='splitPicker'?Math.max($('bar').getBoundingClientRect().bottom,$('bookShelf').getBoundingClientRect().bottom)+6:Math.min(innerHeight-190,Math.max(44,rail?Math.min(r.top,innerHeight-el.offsetHeight-8):r?.bottom||44));
+    const desiredY=modal==='splitPicker'?Math.max($('bar').getBoundingClientRect().bottom,$('bookShelf').getBoundingClientRect().bottom)+6:Math.max(44,rail?Math.min(r.top,bottom-el.offsetHeight-8):r?.bottom||44);
+    // Leave room for the scrollable body, even in a short docked window.
+    const y=Math.max(6,Math.min(desiredY,Math.max(6,bottom-190)));
     const limit=innerWidth-el.offsetWidth-6,space=branchMin+branchGap+8;
     let left=Math.max(6,Math.min(limit,x));
     // Keep a full column available even for a tab near the middle.
     if((tab||modal==='menu')&&limit>=space&&left<space&&innerWidth-left-el.offsetWidth<space)
         left=left>limit/2?space:innerWidth-el.offsetWidth-space;
-    el.style.cssText='top:'+y+'px;max-height:'+(innerHeight-y-8)+'px;left:'+left+'px';
+    el.style.cssText='top:'+y+'px;max-height:'+Math.max(0,bottom-y-8)+'px;left:'+left+'px';
     layoutBranch();
     position();
 }
@@ -211,6 +321,7 @@ function embedded(type,title,body){
         return true;
     }
     if(type==='themes'&&active().config){$('sectionBody').innerHTML=body;return true}
+    dialogAnchorSide=panelClickSide||(modal?modalPanelSide():'')||elementPanelSide(document.activeElement)||'right';
     $('dialog').style.cssText='';
     if(!isFlyout())flyFocus=rememberFocus();
     return false;
@@ -233,28 +344,58 @@ function renderConfig(){
     const opt=pref.pc;
     configFrame();
     if(dailySettings())return;
-    if(['Перенос данных','Расширения','О Glass'].includes(section))return renderExtras();
+    if(['Облачная синхронизация','Перенос данных','Расширения','О Glass'].includes(section))return renderExtras();
     if(section==='Главная'){
         $('sectionBody').innerHTML=widgetSettings()+'<h3>Ссылки</h3><div class="settings">'+row('quickList','layout-grid','Быстрый доступ')+row('groups','folder-open','Сохранённые группы')+'</div><h3>Окно</h3>'+screenOptions()+toolSettings();
         bindWidgetSettings();bindToolSettings();return;
     }
     if(section==='Внешний вид')return showThemes();
     const pages={
-        'Вкладки':'<h3>Расположение и запуск</h3><div class="settings">'+row('orientation','panel-left','Панель вкладок','',opt.vertical?'Слева':'Сверху')+densitySetting()+
-        (incognito||additional?'<p>Это окно не восстанавливается после закрытия.</p>':row('restoreMode','history','Восстанавливать вкладки','',opt.restore?'Вкл.':'Выкл.'))+
+        'Вкладки':'<h3>Расположение и запуск</h3><div class="settings">'+row('orientation','panels-top-left',incognito?'Панель вкладок':'Стиль браузера','',incognito?(opt.vertical?'Слева':'Сверху'):glassArc.currentLabel())+densitySetting()+treeSettings()+
+        (incognito||additional?'<p>Вкладки этого окна не сохраняются для восстановления.</p>':'<p>При обычном запуске восстанавливаются вкладки основного окна. После аварийного закрытия Glass предложит восстановить их или начать заново.</p>')+
         '</div><h3>Производительность</h3><div class="settings">'+ecoRow()+'<label class="setting">Приостанавливать фоновые вкладки<select id="rest" '+(opt.eco?'disabled':'')+'>'+[0,5,15,30,60].map(i=>`<option value="${i}" ${i===opt.rest?'selected':''}>${i?i+' мин':'Никогда'}</option>`).join('')+'</select></label>'+
-        row('tasks','monitor','Диспетчер задач')+'</div><p>Ctrl + 1–8 переключают вкладки по порядку, Ctrl + 9 открывает последнюю.</p>',
-        'Поиск':'<h3>Поисковая система</h3><div class="settings">'+Object.keys(engines).map(v=>row('chooseEngine','globe',v,v,v===pref.engine?'Выбрано':'')).join('')+'</div><p>При вводе поискового запроса Glass получает варианты от выбранной системы. В инкогнито используются только локальные совпадения.</p>',
-        'Приватность':exceptionRows()+row('filterMode','shield-check','Фильтр рекламы','',opt.filter?'Вкл.':'Выкл.')+row('history','history','История')+row('incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито')+(incognito?row('endPrivate','x','Завершить инкогнито'):'')+'<p>При переключении режимов приватные вкладки остаются открытыми. История инкогнито не записывается. Скачанные файлы остаются на компьютере.</p>'+(incognito?comfortSettings():row('section','lock-keyhole','Пароли и параметры сайтов','Сайты')),
-        'ИИ':row('prompt','sparkles','Черновик','',aiName(provider()))+row('localOpen','monitor','Локальный чат Ollama')+'<p>Сайты ChatGPT и Gemini открываются по запросу. Страницы не отправляются автоматически. Для локального чата запустите Ollama с установленной моделью.</p>'
+        row('tasks','monitor','Диспетчер задач')+'</div><p>Ctrl + 1–8 переключают вкладки по порядку, Ctrl + 9 открывает последнюю.</p>'+traySettings(),
+        'Поиск':'<h3>Поисковая система</h3><div class="settings">'+Object.keys(engines).map(v=>row('chooseEngine','globe',v,v,v===pref.engine?'Выбрано':'')).join('')+'</div>' +
+            (!incognito?'<section class="networkHintsInfo" id="networkHintsInfo"><h3>Сетевые подсказки</h3><strong class="networkHintsStatus">'+h(networkHintsStatus())+'</strong><p>'+h(networkHintsDisclosure())+'</p>'+
+                (pref.networkHints===true?'':row('allowNetworkHints','search','Разрешить сетевые подсказки'))+'</section>':'<p>В режиме инкогнито сетевые подсказки не отправляются.</p>')+
+            '<p>Подсказки показаны одним списком: сетевые выше, посещённые страницы и недавний поиск ниже.</p>',
+        'Приватность':exceptionRows()+row('filterMode','shield-check','Фильтр рекламы','',opt.filter?'Вкл.':'Выкл.')+row('history','history','История')+row('incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито')+(incognito?row('endPrivate','x','Завершить инкогнито'):'')+'<p>При переключении режимов приватные вкладки остаются открытыми. История инкогнито не записывается. Скачанные файлы остаются на компьютере.</p>'+(incognito?comfortSettings():row('section','lock-keyhole','Пароли и параметры сайтов','Сайты')+(pref.networkHints===true?row('revokeNetworkHints','shield-check','Отозвать согласие на сетевые подсказки') :'')),
+        'ИИ':aiAccessSwitch()+'<p>До закрытия этого окна помощник сможет читать выбранные страницы, выделения и снимки только по вашей команде. Отправка в чат требует отдельного действия.</p>'+row('prompt','sparkles','Черновик','',aiName(provider()))+row('localOpen','monitor','Локальный чат Ollama')+'<p>Сайты ChatGPT и Gemini открываются по запросу. Для локального чата запустите Ollama с установленной моделью.</p>'
     };
-    $('sectionBody').innerHTML=pages[section];bindDeny();
+    $('sectionBody').innerHTML=pages[section];bindDeny();bindTreeSettings();
+    if(typeof renderGestureSettings==='function')renderGestureSettings();
+    if(typeof renderDomainReputationSettings==='function')renderDomainReputationSettings();
     if($('tabDensity'))$('tabDensity').onchange=e=>{pref.pc.density=e.target.value;updateDensity();save()};
 }
+function askNetworkHintsConsent(){
+    if(incognito||pref.networkHints===true)return;
+    dialog('networkHintsConsent','Сетевые подсказки','search',
+        '<p>'+h(networkHintsDisclosure())+'</p><p>После разрешения Glass автоматически показывает сетевые подсказки в обычном режиме.</p>'+
+        '<div class="line"><button type="button" class="primary" id="allowNetworkHints">Разрешить</button><button type="button" class="secondary" data-act="dismiss">Не сейчас</button></div>');
+    $('allowNetworkHints').onclick=()=>{
+        if(setNetworkHintsConsent(true)){
+            dismiss();if(active()?.config)renderConfig();
+            toast('Сетевые подсказки разрешены');
+        }
+    };
+}
+function revokeNetworkHintsConsent(){
+    if(incognito||pref.networkHints!==true)return;
+    dialog('networkHintsRevoke','Отозвать согласие?','shield-check',
+        '<p>Glass перестанет отправлять набираемые слова поисковой системе. Локальные подсказки останутся доступными.</p>'+
+        '<div class="line"><button type="button" class="primary" id="revokeNetworkHints">Отозвать согласие</button><button type="button" class="secondary" data-act="dismiss">Отмена</button></div>');
+    $('revokeNetworkHints').onclick=()=>{
+        if(setNetworkHintsConsent(false)){dismiss();if(active()?.config)renderConfig();toast('Согласие отозвано')}
+    };
+}
 function workspaceAction(action,arg){
+    if(glassArc.action(action,arg))return true;
+    if(action==='escape'&&(closeDownloadMenu(true)||closeEntryMenu(true)))return true;
+    if(typeof glassCommand!=='undefined'&&glassCommand.action(action,arg))return true;
     if(dailyAction(action,arg)||toolbarAction(action,arg)||navigationAction(action,arg)||clusterAction(action,arg))return true;
     if(releaseAction(action,arg)||ideasAction(action,arg))return true;
     if(connectAction(action,arg))return true;
+    if(trayAction(action))return true;
     if(comfortAction(action,arg))return true;
     if(extrasAction(action,arg))return true;
     if(perfAction(action,arg))return true;
@@ -262,7 +403,7 @@ function workspaceAction(action,arg){
     const id=+arg,rec=records[id],t=active();
     switch(action){
     case 'escape':
-        if(!$('addressMatches').hidden){clearMatches();break}
+        if(matchSource){clearMatches();break}
         if(isFlyout())closeFlyout();
         else if(modal)dismiss();
         else if(libraryType)closeLibrary();
@@ -272,31 +413,38 @@ function workspaceAction(action,arg){
         else if(t.config)act('back');
         else $('query').blur();
         break;
-    case 'downloads':case 'history':case 'favorites':
-        if(libraryType===action)closeLibrary();else library(action);break;
+    case 'downloads':case 'history':case 'favorites':{
+        const side=requestedLibrarySide();
+        if(libraryType===action&&librarySide()===side)closeLibrary();else library(action,{side});break;
+    }
     case 'closeLibrary':closeLibrary();break;
     case 'entryMenu':{
-        const menu=$('actions'+id),open=menu.hidden;
-        $$('.entryActions').forEach(e=>e.hidden=true);menu.hidden=!open;
+        const menu=$('actions'+id);if(!menu)break;
+        const open=menu.hidden;closeEntryMenu();menu.hidden=!open;
+        const trigger=$('entries')?.querySelector('[data-act=entryMenu][data-arg="'+id+'"]');
+        trigger?.setAttribute('aria-expanded',String(open));
         if(open&&libraryType==='favorites'&&!menu.querySelector('[data-act=editBookmark]'))menu.insertAdjacentHTML('afterbegin',button('editBookmark','pencil','Изменить название',id));
-        if(open)menu.querySelector('button').focus();break;
+        if(open)menu.querySelector('button').focus();else trigger?.focus({preventScroll:true});break;
     }
-    case 'visit':case 'visitNew':
+    case 'visit':case 'visitNew':case 'visitBackground':
+        if(!rec||!web(rec.uri))break;
+        if(action==='visitBackground'){closeEntryMenu(true);createNewTab(false,rec.uri);break}
         closeLibrary(false);if(action==='visitNew')createNewTab(true,rec.uri);else navigate(rec.uri);break;
+    case 'copyEntry':
+        if(rec&&web(rec.uri)){closeEntryMenu(true);navigator.clipboard.writeText(rec.uri).then(()=>toast('Адрес скопирован'),()=>toast('Не удалось скопировать адрес'))}break;
     case 'editBookmark':if(libraryType==='favorites'&&rec)editMark(rec);break;
     case 'erase':{
-        const type=libraryType,refresh=()=>{if(type===libraryType)library(type)};
+        const type=libraryType,searchOnly=!!$('historySearchOnly')?.checked,refresh=()=>{if(type===libraryType)library(type,{searchOnly})};
         if(type==='history')removeHistoryItem(rec.id,refresh);
         else removeFavorite(rec.uri,()=>{for(const tab of tabs.values())if(tab.uri===rec.uri)tab.isFavorite=false;updateStar();removeMarkPlacement(rec.uri);refreshBookmarks();refresh()});
         break;
     }
-    case 'ai':if($('side').hidden)assistantView('writer');else hideAssistant();break;
-    case 'ask':{
-        const q=$('query').value.trim();
-        if(!$('side').hidden&&(!q||q===draft)){hideAssistant();break}
-        if(q&&q!==draft){rememberDraft();draft=q;sources=[]}
-        assistantView('writer');break;
-    }
+    case 'ai':
+        if(!$('side').hidden)hideAssistant();
+        else if(viewMode==='writer'&&(draft.trim()||sources.length))assistantView('writer');
+        else glassBumper.open();
+        break;
+    case 'ask':toggleHomeQuestion();break;
     case 'undoDraft':{
         if(!priorDraft)break;
         const old=priorDraft;priorDraft={text:draft,items:sources.slice()};
@@ -305,8 +453,8 @@ function workspaceAction(action,arg){
     case 'provider':assistantView(paired?'both':viewMode==='writer'?'writer':'chat',id);break;
     case 'chatMode':assistantView('chat');break;
     case 'clearDraft':rememberDraft();draft='';sources=[];refreshDraft();break;
-    case 'new':case 'switch':case 'address':case 'next':case 'previous':closeLibrary(false);return false;
-    case 'menu':commandMenu([...ideaMenu(),
+    case 'new':case 'switch':case 'address':case 'next':case 'previous':if(libraryType!=='notes')closeLibrary(false);return false;
+    case 'gMenu':case 'menu':commandMenu([...ideaMenu(),
         ['tablist','list-filter','Все вкладки'],...(recentlyClosed.length?[['restore','rotate-ccw','Вернуть вкладку','','Ctrl+Shift+T']]:[]),
         ...(!t.pinned?[['editCluster','folder',liveGroup(t)?'Настроить группу':'Добавить в группу',activeTabId]]:[]),
         ...(eligible(activeTabId)?[['copyAddress','link-2','Скопировать адрес',activeTabId]]:[]),
@@ -318,17 +466,19 @@ function workspaceAction(action,arg){
         ['focusMode','maximize-2',focusMode?'Выйти из фокуса':'Режим фокуса','','Ctrl+Shift+F'],
         ['spaces','layers','Пространства','',space().title],...(incognito?[]:[['profileMenu','user-round','Аккаунт Glass'],['connect','monitor','Мои устройства']]),['feedback','message-circle','Обратная связь'],
         ['home','house','Главная','','Alt+Home'],['overview','layout-grid','Обзор вкладок','','Ctrl+Shift+E'],
-        ['orientation','panel-left','Вкладки '+(pref.pc.vertical?'сверху':'слева'),'','Ctrl+Shift+U'],
+        ['orientation','panels-top-left',incognito?'Вкладки '+(pref.pc.vertical?'сверху':'слева'):'Стиль браузера','','Ctrl+Shift+U'],
         ['favorites','bookmark','Закладки','','Ctrl+B'],['history','history','История','','Ctrl+H'],
-        ['downloads','download','Загрузки','','Ctrl+J'],['guard','shield-check','Фильтр рекламы'],
+        ['downloads','download','История загрузок','','Ctrl+J','скачанные файлы история загрузок'],['guard','shield-check','Фильтр рекламы'],
         ['quickList','layout-grid','Быстрый доступ'],['groups','folder-open','Группы вкладок'],
         ['pageFind','search','Найти на странице','','Ctrl+F'],['findWords','search','Поиск во вкладках','','Ctrl+Shift+K'],['voiceBox','mic','Команды'],['tasks','monitor','Диспетчер задач','','Ctrl+Shift+M'],['settings','settings','Настройки','','Ctrl+,'],...(incognito?[]:[['extras','file-up','Перенос данных']]),['about','info','О браузере','','1.0']
-    ]);break;
+    ],action==='gMenu');break;
     case 'themeDrawer':closeLibrary(false);if(!$('side').hidden)hideAssistant();showThemes();$('dialog').querySelector('[data-act=dismiss]').focus();break;
     case 'themes':openConfig('Внешний вид');break;
     case 'engine':openConfig('Поиск');break;
     case 'section':section=arg;renderConfig();break;
-    case 'chooseEngine':pref.engine=arg;save();renderConfig();break;
+    case 'chooseEngine':clearMatches();pref.engine=arg;save();renderConfig();break;
+    case 'allowNetworkHints':askNetworkHintsConsent();break;
+    case 'revokeNetworkHints':revokeNetworkHintsConsent();break;
     case 'apply':pref.theme=themeEdit;themeEdit=null;changed();renderConfig();toast('Оформление сохранено');break;
     case 'orientation':case 'filterMode':
         if(!t.config||modal)return false;
@@ -344,13 +494,47 @@ function workspaceAction(action,arg){
     case 'reload':if(t.config){renderConfig();break}return false;
     case 'bookmark':if(!t.config)return false;library('favorites');break;
     case 'openFile':
-        if(!transfers.some(f=>f.id===id&&f.complete))break;
-        if(!/\.(txt|png|jpe?g|gif|webp|pdf|mp[34]|wav|webm)$/i.test(transfers.find(f=>f.id===id).name)){
-            dialog('openConfirm','Открыть файл?','info','<p>'+h(transfers.find(f=>f.id===id).name)+'</p><p>Открывайте файлы только из знакомых источников.</p><button class="primary" data-act="confirm">Открыть файл</button>');
-            navAction=()=>host('openFile',{id});break;
-        }
+        if(!transfers.some(f=>f.id===id&&f.complete&&!f.missing))break;
         return false;
     default:return false;
     }
     return true;
+}
+
+let homeQuestion='';
+function toggleHomeQuestion(){
+    if($('homeAsk'))return $('homeAsk').closeQuestion();
+    if(!$('side').hidden)hideAssistant(false,true);
+    clearMatches();
+    const search=$('search'),query=$('query'),id=activeTabId;
+    if(!search.getBoundingClientRect().width)return;
+    const box=document.createElement('form');box.id='homeAsk';box.autocomplete='off';
+    box.innerHTML='<header>'+ico('sparkles')+'<b>'+h(glassBumper.name())+'</b><button type="button" aria-label="Закрыть">'+ico('x')+'</button></header>'+
+        '<div class="askLine"><textarea placeholder="Задайте вопрос…" maxlength="12000" aria-label="Вопрос ИИ"></textarea><button type="submit" aria-label="Отправить">'+ico('arrow-up')+'</button></div>';
+    document.body.append(box);search.dataset.chatOpen='';
+    const input=box.querySelector('textarea'),events=new AbortController(),signal=events.signal;
+    input.value=query.value.trim()||homeQuestion;
+    box.closeQuestion=()=>{
+        homeQuestion=input.value;events.abort();box.remove();delete search.dataset.chatOpen;
+    };
+    function place(){
+        const r=search.getBoundingClientRect();
+        if(id!==activeTabId||!r.width)return box.closeQuestion();
+        box.style.width=r.width+'px';box.style.left=r.left+'px';
+        box.style.top=Math.max(8,Math.min(r.top,innerHeight-box.offsetHeight-8))+'px';
+    }
+    box.querySelector('header button').onclick=()=>{box.closeQuestion();query.focus()};
+    box.onsubmit=e=>{
+        e.preventDefault();const q=input.value.trim();if(!q)return;
+        input.value='';query.value='';box.closeQuestion();glassBumper.open();
+        if($('bumperInput')){glassBumper.prefill(q);$('bumperForm').requestSubmit()}
+    };
+    document.addEventListener('keydown',e=>{
+        if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();box.closeQuestion();query.focus()}
+        else if(e.target===input&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();box.requestSubmit()}
+    },{signal,capture:true});
+    document.addEventListener('pointerdown',e=>{if(!box.contains(e.target))box.closeQuestion()},{signal,capture:true});
+    window.addEventListener('resize',place,{signal});
+    $('home').addEventListener('scroll',place,{signal});
+    place();input.focus();
 }

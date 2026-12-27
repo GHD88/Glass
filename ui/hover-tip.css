@@ -1,0 +1,20 @@
+#glassHoverTip{position:fixed;z-index:1100;top:0;left:0;max-width:min(310px,calc(100vw - 14px));box-sizing:border-box;padding:6px 9px;border:1px solid var(--keyline,rgba(201,178,235,.28));border-radius:8px;background:color-mix(in srgb,var(--surface,#211831) 97%,transparent);box-shadow:0 6px 18px rgba(0,0,0,.24);color:var(--ink,#f7f2ff);font:500 12px/1.35 "Segoe UI",sans-serif;white-space:normal;overflow-wrap:anywhere;opacity:0;transform:translateY(3px);pointer-events:none;transition:opacity 135ms ease,transform 150ms ease}
+#glassHoverTip.shown{opacity:1;transform:translateY(0)}
+body.still #glassHoverTip{transition:none;transform:none}
+@media (prefers-reduced-motion:reduce){#glassHoverTip{transition:none;transform:none}}
+/* Toasts are status messages: wrap rather than hiding the useful part after an ellipsis. */
+body #toast{box-sizing:border-box;max-width:min(calc(100vw - 24px),680px);width:max-content;white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-overflow:clip;opacity:1}
+@media (prefers-reduced-motion:no-preference){
+    body:not(.still,.eco) #toast{
+        transition:opacity 140ms ease,transform 150ms ease,display 150ms allow-discrete;
+    }
+    body:not(.still,.eco) #toast[hidden]{opacity:0;transform:translate(-50%,-4px)}
+    @starting-style{
+        body:not(.still,.eco) #toast:not([hidden]){opacity:0;transform:translate(-50%,-4px)}
+    }
+    .pc04:not(.eco,.still) #overlay.floating #dialog.gMenu{
+        animation:glassGReveal 165ms cubic-bezier(.2,.7,.25,1);
+        transform-origin:top left;
+    }
+}
+@keyframes glassGReveal{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:none}}

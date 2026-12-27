@@ -8,7 +8,7 @@ function roomLook(){
 function initIdeas(){
     if(!incognito){
         try{pref.notes=JSON.parse(localStorage.getItem('glass.notes.097')||'[]')}catch{pref.notes=[]}
-        window.addEventListener('storage',e=>{if(e.key==='glass.notes.097'){pref.notes=JSON.parse(e.newValue||'[]');if(modal==='notes')act('notes')}});
+        window.addEventListener('storage',e=>{if(e.key==='glass.notes.097'){try{const notes=JSON.parse(e.newValue||'[]');pref.notes=Array.isArray(notes)?notes:[];refreshGlassNoteClips()}catch{}}});
     }
     const lock=$('protocol');
     lock.tabIndex=0;lock.role='button';lock.ariaLabel='Разрешения сайта';
@@ -42,10 +42,8 @@ function initIdeas(){
         }else if(m.type==='receiving'&&transferPending&&m.token===transferPending.token&&m.from===transferPending.to){
             armTransfer(transferPending,60000);
         }else if(m.type==='got'&&transferPending&&m.token===transferPending.token&&m.from===transferPending.to){
-            clearTimeout(transferPending.timer);
-            const {id,uri}=transferPending;transferPending=null;
-            if(tabs.get(id)?.uri===uri&&!tabs.get(id).isLoading)closeTab(id);
-            toast(tabs.has(id)?'Копия открыта. Исходная вкладка изменилась и оставлена здесь':'Вкладка перенесена');
+            transferPending.received=true;
+            finishConfirmedMove(transferPending.id);
         }
     };
     announce('hello');
@@ -64,11 +62,23 @@ function edgeChoice(id){
         row('moveWindow','plus','Новое окно','new')+'<h3>Открытые окна</h3><div id="destinations"></div><p>В другом окне ссылка откроется заново. Данные форм и история переходов останутся здесь до закрытия вкладки.</p>');
     $('destinations').dataset.id=id;windowsHere.clear();windowList();announce('find');
 }
+function finishConfirmedMove(id){
+    const m=transferPending;
+    if(!m?.received||m.id!==id)return;
+    const t=tabs.get(id);
+    // A slow source WebView can finish after the destination. Never close a
+    // redirected, failed or newly edited tab just because delivery succeeded.
+    const same=t&&t.uri===m.uri&&(!t.pending||t.pending===m.uri)&&!t.failure;
+    if(same&&t.isLoading)return;
+    clearTimeout(m.timer);transferPending=null;
+    if(same)closeTab(id);
+    toast(tabs.has(id)?'Копия открыта. Исходная вкладка изменилась и оставлена здесь':'Вкладка перенесена');
+}
 function armTransfer(m,ms){
     clearTimeout(m.timer);
     m.timer=setTimeout(()=>{
         if(transferPending!==m)return;
-        transferPending=null;toast('Нет подтверждения. Вкладка оставлена здесь');
+        transferPending=null;toast(m.received?'Копия открыта. Исходная вкладка ещё загружается':'Нет подтверждения. Вкладка оставлена здесь');
     },ms);
 }
 let pendingDrop;
@@ -117,12 +127,12 @@ function recentStep(direction){
 }
 function dockHeader(type){
     return '<div class="line dockHead">'+[['history','history','История'],['favorites','bookmark','Закладки'],['downloads','download','Загрузки']].map(([key,icon,label])=>
-        `<button data-act="${key}" aria-pressed="${type===key}">${ico(icon)}${label}</button>`).join('')+button('closeLibrary','x','Закрыть')+'</div>';
+        `<button data-act="${key}" aria-label="${key==='downloads'?'История загрузок':label}" aria-pressed="${type===key}">${ico(icon)}${label}</button>`).join('')+button('closeLibrary','x','Закрыть')+'</div>';
 }
 function ideaMenu(){
     return [
         ['diagnostics','monitor','Диагностика запуска'],['sets','columns-2','Сохранённые пары'],['shelf','bookmark','Полка ссылок','',shelf.length],
-        ['notes','file-text-sparkles','Мои заметки'],['undoSet','history','Вернуть закрытую группу','',closedSets.length],
+        ['undoSet','history','Вернуть закрытую группу','',closedSets.length],
         ['pipToggle','monitor','Автоматическое видео в окне','',pref.pc.pipSuggest!==false?'Вкл.':'Выкл.'],
         ...(eligible(activeTabId)?[['access','shield-check','Разрешения сайта'],['snippet','pencil','Выделение в заметки'],['edgeChoice','monitor','Перенести вкладку',activeTabId]]:[])
     ];
@@ -230,8 +240,8 @@ function ideasEvent(message,a){
             position();toast('Добавлено в сравнение · '+domain(a.uri));
         }else{
             const notes=[entry,...(pref.notes||[])].slice(0,100);
-            if(!incognito){try{localStorage.setItem('glass.notes.097',JSON.stringify(notes))}catch{toast('Не хватает места для заметки');break}}
-            pref.notes=notes;toast(incognito?'Заметка до закрытия окна':'Сохранено в «Мои заметки»');
+            if(!incognito){try{localStorage.setItem('glass.notes.097',JSON.stringify(notes));glassCloud.notifyLocalChange()}catch{toast('Не хватает места для заметки');break}}
+            pref.notes=notes;refreshGlassNoteClips();toast(incognito?'Заметка до закрытия окна':'Сохранено в «Мои заметки»');
         }
         break;
     }
@@ -246,7 +256,7 @@ function ideasAction(action,arg){
     case 'recentNext':case 'recentBack':recentStep(action==='recentNext'?1:-1);break;
     case 'access':
         if(!eligible(id)||t.lazy)return true;
-        dialog('access','Разрешения сайта','shield-check','<h3>'+h(new URL(t.uri).origin)+'</h3><div class="dailyZoom"><button data-act="zoomOut">−</button><button id="sitePercent" data-act="zoomReset">'+(t.scale||100)+'%</button><button data-act="zoomIn">+</button></div><div id="grants">Загрузка…</div>'+row('clearGrants','rotate-ccw','Сбросить разрешения')+row('clearOrigin','trash-2','Очистить данные сайта')+'<p>Сброс возвращает настройку по умолчанию. Чтобы остановить текущий доступ, обновите страницу.</p>'+(incognito?'':row('passwordRule','lock-keyhole','Сохранение паролей на сайте','',(pref.pc.noPasswords||[]).includes(new URL(t.uri).hostname)?'Запрещено':'Как в настройках'))+button('reloadAccess','refresh-cw','Обновить страницу'));
+        dialog('access','Разрешения сайта','shield-check','<h3>'+h(new URL(t.uri).origin)+'</h3><div class="dailyZoom"><button data-act="zoomOut">−</button><button id="sitePercent" data-act="zoomReset">'+(t.scale||100)+'%</button><button data-act="zoomIn">+</button></div><div id="grants">Загрузка…</div>'+row('clearGrants','rotate-ccw','Сбросить разрешения')+row('clearOrigin','trash-2','Очистить данные сайта')+'<p>Сброс возвращает настройку по умолчанию. Чтобы остановить текущий доступ, обновите страницу.</p>'+(incognito?'':row('passwordRule','lock-keyhole','Сохранение паролей на сайте','',(pref.pc.noPasswords||[]).includes(new URL(t.uri).hostname)?'Запрещено':'Как в настройках'))+(!incognito&&new URL(t.uri).protocol==='https:'?row('cardsFill','lock-keyhole','Заполнить картой…'):'')+button('reloadAccess','refresh-cw','Обновить страницу'));
         host('accessList',{tabId:id,uri:t.uri});break;
     case 'passwordRule':{
         if(incognito||!eligible(id))break;
@@ -262,12 +272,18 @@ function ideasAction(action,arg){
         if(t&&action==='offerYes'){switchToTab(id);host('floatVideo',{tabId:id})}
         if(t&&action==='offerNo'){(pref.pc.pipBlocked??=[]).push(domain(t.uri));save()}break;
     case 'snippet':dismiss();if(eligible(id))host('source',{tabId:id,mode:'snippet'});break;
-    case 'notes':
-        dialog('notes','Мои заметки','pencil',(pref.notes||[]).map((v,i)=>`<section class="noteCard"><p>${h(v.text)}</p><div class="line">${row('noteLink','globe',v.title,i,domain(v.uri))}${button('noteRemove','trash-2','Удалить',i)}</div></section>`).join('')||'<p>Выделите текст на сайте и выберите «Выделение в заметки» в меню.</p>');break;
-    case 'noteRemove':pref.notes.splice(+arg,1);if(!incognito)localStorage.setItem('glass.notes.097',JSON.stringify(pref.notes));act('notes');break;
-    case 'noteLink':createNewTab(true,pref.notes[+arg].uri);break;
-    case 'clip':pairClip(id);break;
-    case 'pairClips':compareClips();break;
+    case 'notes':openGlassNotes();break;
+    case 'noteRemove':{
+        const notes=(pref.notes||[]).filter((_,i)=>i!==+arg);
+        try{
+            if(!incognito){localStorage.setItem('glass.notes.097',JSON.stringify(notes));glassCloud.notifyLocalChange()}
+            pref.notes=notes;refreshGlassNoteClips();
+        }catch{toast('Не удалось удалить выделение.')}
+        break;
+    }
+    case 'noteLink':{const uri=pref.notes?.[+arg]?.uri;if(web(uri))createNewTab(true,uri);break}
+    case 'clip':if(allowAiRead())pairClip(id);break;
+    case 'pairClips':if(allowAiRead())compareClips();break;
     case 'edgeChoice':edgeChoice(id);break;
     case 'dragPair':{const [base,right]=arg.split('-').map(Number);joinPair(1,right,base);break}
     case 'moveWindow':{
@@ -335,4 +351,83 @@ function shiftNeighbors(d){
         node.style.transform=end;
         if(motion)slideTab(node,start,end||'none');
     }
+}
+
+
+const glassPlainNotesKey='glass.notes.personal.v1', glassLegacyDraftKey='glass.side.note.v1';
+let glassPrivateNotes=[],glassNotesDraft=null;
+function readPlainGlassNotes(){
+    if(incognito)return glassPrivateNotes;
+    try{
+        const list=JSON.parse(localStorage.getItem(glassPlainNotesKey)||'[]');
+        if(!Array.isArray(list))return [];
+        return list.filter(n=>n&&typeof n.id==='string'&&typeof n.text==='string'&&n.text.length<=6000).slice(0,120);
+    }catch{return []}
+}
+function savePlainGlassNotes(list){
+    if(incognito)glassPrivateNotes=list;
+    else localStorage.setItem(glassPlainNotesKey,JSON.stringify(list));
+}
+function glassNoteClipsMarkup(){
+    const clips=(pref.notes||[]).map((v,i)=>'<section class="noteCard"><p>'+h(v.text)+'</p><div class="line">'+row('noteLink','globe',v.title,i,domain(v.uri))+button('noteRemove','trash-2','Удалить',i)+'</div></section>').join('');
+    return clips?'<h3>Выделения с сайтов</h3>'+clips:'<p>Выделите фрагмент на сайте и выберите «Выделение в заметки», чтобы сохранить его со ссылкой.</p>';
+}
+function refreshGlassNoteClips(){
+    if(libraryType==='notes'&&$('glassNoteClips'))$('glassNoteClips').innerHTML=glassNoteClipsMarkup();
+}
+function openGlassNotes(editId=undefined,notice='',unsaved=undefined){
+    const restoringDraft=editId===undefined,prior=restoringDraft?glassNotesDraft:null;
+    if(restoringDraft)editId=prior?.id??null;
+    const list=readPlainGlassNotes(),edit=list.find(n=>n.id===editId);
+    let legacyDraft='';
+    if(!incognito&&!edit)try{legacyDraft=(localStorage.getItem(glassLegacyDraftKey)||'').slice(0,6000)}catch{}
+    const panel=$('library');
+    if(libraryType!=='notes'||panel.hidden||modal)beginLibraryPanel('notes',{side:modal?requestedLibrarySide():libraryType==='notes'?librarySide():requestedLibrarySide()});
+    panel.innerHTML='<header id="glassNotesHead" class="line" aria-label="Мои заметки">'+ico('pencil')+'<h2>Мои заметки</h2>'+button('closeLibrary','x','Закрыть заметки')+'</header><div id="glassNotesScroll">'+
+        '<form id="glassPlainNotes" class="glassPlainNotes"><label for="glassPlainNoteText">'+(edit?'Изменить заметку':'Новая заметка')+'</label>'+
+        '<textarea id="glassPlainNoteText" rows="4" maxlength="6000" required placeholder="Запишите мысль, ссылку или задачу"></textarea>'+
+        '<small>'+(incognito?'Только на время этого окна инкогнито.':legacyDraft?'Подставлен черновик из старой «Панели рядом». Сохраните его как заметку.':'Личные заметки хранятся на этом устройстве.')+'</small>'+
+        '<p id="glassPlainNoteStatus" role="status">'+h(notice)+'</p><div class="line">'+
+        '<button type="submit" class="primary">Сохранить</button>'+(edit?'<button type="button" id="cancelPlainGlassNote">Отмена</button>':'')+'</div></form>'+
+        (list.length?'<h3>Личные заметки</h3>'+list.map((n,i)=>'<section class="noteCard"><p class="glassPlainNoteText">'+h(n.text)+'</p>'+
+        '<div class="glassPlainNoteHeader"><button type="button" data-edit-plain="'+i+'">Изменить</button><button type="button" data-drop-plain="'+i+'" aria-label="Удалить заметку">'+ico('trash-2')+'Удалить</button></div></section>').join(''):'')+
+        '<div id="glassNoteClips">'+glassNoteClipsMarkup()+'</div></div>';
+    const form=$('glassPlainNotes'),input=$('glassPlainNoteText');
+    if(!form||!input)return;
+    input.value=unsaved!==undefined?unsaved:prior?prior.text:edit?.text||legacyDraft;
+    glassNotesDraft={id:edit?.id??null,text:input.value};
+    input.oninput=()=>{glassNotesDraft={id:edit?.id??null,text:input.value}};
+    const setStatus=msg=>{$('glassPlainNoteStatus').textContent=msg};
+    $('cancelPlainGlassNote')?.addEventListener('click',()=>{glassNotesDraft=null;openGlassNotes(null)});
+    form.onsubmit=e=>{
+        e.preventDefault();
+        const text=input.value.trim();
+        if(!text)return setStatus('Введите текст заметки.');
+        const now=readPlainGlassNotes();
+        if(edit&&!now.some(n=>n.id===edit.id))return setStatus('Заметка уже удалена в другом окне.');
+        if(!edit&&now.length>=120)return setStatus('Сохранено 120 заметок. Удалите ненужную, чтобы добавить новую.');
+        try{
+            const next=edit?now.map(n=>n.id===edit.id?{id:n.id,text}:n):[{id:crypto.randomUUID(),text},...now];
+            savePlainGlassNotes(next);
+            if(!incognito&&legacyDraft&&text===legacyDraft.trim())try{localStorage.removeItem(glassLegacyDraftKey)}catch{}
+            glassNotesDraft=null;openGlassNotes(null,'Заметка сохранена.','');
+        }catch{setStatus('Не удалось сохранить заметку. Текст остался в поле.')}
+    };
+    for(const n of panel.querySelectorAll('[data-edit-plain]'))n.onclick=()=>openGlassNotes(list[+n.dataset.editPlain]?.id);
+    for(const n of panel.querySelectorAll('[data-drop-plain]'))n.onclick=()=>{
+        const id=list[+n.dataset.dropPlain]?.id,card=n.closest('.noteCard');
+        if(!id||!card||card.querySelector('.glassNoteConfirm'))return;
+        const confirm=document.createElement('div');confirm.className='glassNoteConfirm';
+        confirm.innerHTML='<small>Удалить личную заметку без возможности восстановления?</small><div class="line"><button type="button" class="primary">Удалить</button><button type="button" class="secondary">Отмена</button></div>';
+        card.append(confirm);
+        const [yes,no]=confirm.querySelectorAll('button');
+        no.onclick=()=>{confirm.remove();n.focus()};
+        yes.onclick=()=>{
+            const draft=input.value,nextEdit=edit?.id===id?null:(edit?.id??null);
+            try{savePlainGlassNotes(readPlainGlassNotes().filter(v=>v.id!==id));openGlassNotes(nextEdit,'Заметка удалена.',draft)}
+            catch{openGlassNotes(nextEdit,'Не удалось удалить заметку.',draft)}
+        };
+        no.focus();
+    };
+    fitWorkspace();host('focus');input.focus({preventScroll:true});
 }

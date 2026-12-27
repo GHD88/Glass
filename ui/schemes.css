@@ -1,0 +1,27 @@
+.schemeBar{display:grid;grid-template-columns:1fr 1fr 1.18fr;border:1px solid var(--line);border-radius:18px;padding:4px;gap:3px;margin:0 0 16px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.schemeBar button{display:flex;align-items:center;justify-content:center;min-width:0;gap:7px;min-height:40px;padding:4px 6px;font-size:14px;font-weight:550;border-radius:14px;color:var(--muted);transition:background .16s,color .16s}
+.schemeBar button svg{height:17px;width:17px}
+.schemeBar button[aria-pressed=true]{color:var(--ink);background:color-mix(in srgb,var(--accent) 15%,var(--panel));box-shadow:0 2px 6px #0001,inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+@media(max-width:500px){.schemeBar button{font-size:12px;flex-direction:column;gap:5px;padding:7px 2px;white-space:nowrap;line-height:1.15}}
+@media(prefers-reduced-motion:reduce){.schemeBar button{transition:none}}
+.pc04 .schemeBar{max-width:510px;margin-inline:auto}
+.pc04 .presets [data-act=preset][aria-pressed=true]{background:color-mix(in srgb,var(--accent) 9%,var(--surface));color:var(--ink)}
+.pc04 .presets .chosen .ic{background:color-mix(in srgb,var(--preset) 58%,#160b2b);color:white}
+.pc04 .presets [data-act=preset] div{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 8%,transparent)}
+.pc04:not(.private){--schemeGlow:color-mix(in srgb,var(--accent) 17%,transparent)}
+html.daylight .pc04:not(.private){--ink:color-mix(in srgb,var(--accent) 7%,#171226);--tint:color-mix(in srgb,var(--accent) 39%,#170e29);--muted:color-mix(in srgb,var(--accent) 12%,#474052);--panel:color-mix(in srgb,var(--accent) 3%,white);--surface:color-mix(in srgb,var(--accent) 4%,white);--line:color-mix(in srgb,var(--accent) 11%,#231a3622);--arcHomeShade:linear-gradient(160deg,#fff1,transparent 65%)}
+html.daylight .pc04:not(.private,.customWall)::before{background:var(--wall) center / cover no-repeat}
+html.daylight .pc04:not(.private,.customWall,.living)[data-arc-layout=classic] #home{background:transparent}
+html.daylight .pc04:not(.private) #fx-vignette{background:none}
+html.daylight .pc04:not(.private) #t stop:nth-child(odd){stop-color:var(--tint)}
+html.daylight .pc04:not(.private) #t stop:nth-child(even){stop-color:color-mix(in srgb,var(--tint) 62%,var(--accent))}
+html.daylight .pc04:not(.private) #home :is(.tile,.card,.tool,.pill,.circle,#search,#widgets section,#homeAsk){background:linear-gradient(125deg,#fffffff0,#ffffffba),var(--schemeGlow);border-color:#ffffffed;box-shadow:0 8px 26px #2413420b,0 1px 5px #1e0f3a09,inset 0 0 0 1px var(--schemeGlow);color:var(--ink)}
+html.daylight .pc04:not(.private) #home #search{background:linear-gradient(110deg,#fffe,#ffffffad),color-mix(in srgb,var(--accent) 16%,white);box-shadow:0 10px 32px var(--schemeGlow),inset 0 0 0 1px var(--schemeGlow)}
+html.daylight .pc04:not(.private) #home #search:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+html.daylight .pc04:not(.private) #home :is(.tile,.tool,.pill,.circle):hover{background:var(--panel)}
+html.daylight .pc04:not(.private) .schemeBar button[aria-pressed=true]{background:var(--tint);color:white}
+html.daylight .pc04:not(.private) :is(#strip,#bar,#rail,#bookShelf){border-color:color-mix(in srgb,var(--ink) 10%,transparent)}
+html.daylight .pc04:not(.private) #home #today span{color:var(--ink)}
+html.daylight .pc04:not(.private) :is(#homeAsk,#bumperForm) textarea{color:var(--ink);background:transparent}
+html.daylight .pc04:not(.private)[data-surface=solid] #home :is(.card,#widgets section,.pill,#search,.tool){background:var(--panel)}
+

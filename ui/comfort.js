@@ -1,13 +1,81 @@
 'use strict';
+// Decode only canonical xn-- labels emitted by URL. Bound loops and
+// integers to avoid malicious hostnames exhausting the UI thread.
+function glassDecodeIdn(label){
+    if(!/^xn--[a-z0-9-]{1,59}$/i.test(label))return '';
+    const p=label.slice(4).toLowerCase(),d=p.lastIndexOf('-');
+    let out=d<0?[]:Array.from(p.slice(0,d),x=>x.charCodeAt(0)),at=d<0?0:d+1,n=128,i=0,bias=72;
+    const digit=x=>x>='a'&&x<='z'?x.charCodeAt(0)-97:x>='0'&&x<='9'?x.charCodeAt(0)-22:36;
+    const adapt=(delta,count,first)=>{delta=first?Math.floor(delta/700):Math.floor(delta/2);delta+=Math.floor(delta/count);let k=0;while(delta>455){delta=Math.floor(delta/35);k+=36}return k+Math.floor(36*delta/(delta+38))};
+    while(at<p.length){
+       const old=i;let w=1;
+       for(let k=36;;k+=36){
+          if(at>=p.length)return '';
+          const v=digit(p[at++]),t=k<=bias?1:k>=bias+26?26:k-bias;
+          if(v>=36||i+v*w>0x7fffffff)return '';
+          i+=v*w;if(v<t)break;
+          if(w*(36-t)>0x7fffffff)return '';w*=36-t;
+       }
+       const count=out.length+1;bias=adapt(i-old,count,old===0);
+       n+=Math.floor(i/count);i%=count;
+       if(n>0x10ffff||n>=0xd800&&n<=0xdfff||count>63)return '';
+       out.splice(i++,0,n);
+    }
+    try{return String.fromCodePoint(...out)}catch{return ''}
+}
+function glassDomainSafety(uri){
+    try{
+       const u=new URL(uri);
+       if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return null;
+       let idn=false,mixed=false;
+       for(const label of u.hostname.split('.')){
+          if(!/^xn--/.test(label))continue;
+          idn=true;const decoded=glassDecodeIdn(label);
+          const scripts=[/\p{Script=Latin}/u,/\p{Script=Cyrillic}/u,/\p{Script=Greek}/u].filter(re=>re.test(decoded));
+          if(scripts.length>1)mixed=true;
+       }
+       if(mixed)return {host:u.hostname,level:'mixed'};
+       if(idn)return {host:u.hostname,level:'idn'};
+    }catch{}
+    return null;
+}
+function glassPaintDomainSafety(t){
+    const target=$('protocol');if(!target)return;
+    target.classList.remove('domainWarning');
+    if(t?.failure==='reputation'){target.classList.add('domainWarning');target.innerHTML=ico('shield-off');target.title='Переход остановлен по локальному списку предупреждений';return;}
+    if(t?.home||t?.config)return;
+    const risk=glassDomainSafety(t?.pending||t?.uri||'');
+    if(!risk)return;
+    const warning=risk.level==='mixed';
+    const message=warning?'Проверьте адрес: домен смешивает разные алфавиты. Это может быть имитация другого сайта.':'Международный домен. Проверьте адрес.';
+    target.title+=(target.title?' · ':'')+message+' '+risk.host;
+    if(warning){
+       target.classList.add('domainWarning');
+       target.innerHTML=ico('shield-off');
+    }
+}
+function glassGeneratorDialog(){
+    dialog('passwordGenerate','Генератор паролей','lock-keyhole',
+        '<p>Пароль создаётся криптографическим генератором на этом устройстве. Он не сохраняется автоматически.</p><label class="setting">Длина<select id="generatedLength"><option>16</option><option selected>20</option><option>24</option><option>32</option><option>48</option><option>64</option></select></label><div class="passwordGenerator"><input id="generatedSecret" readonly type="password" aria-label="Созданный пароль" autocomplete="off" spellcheck="false"><button type="button" id="generatedReveal" class="secondary">Показать</button></div><div class="welcomeActions"><button type="button" id="generatedRefresh" class="secondary">Создать новый</button><button type="button" id="generatedCopy" class="primary">Копировать</button></div><p id="generatedState" role="status"></p>');
+    const input=$('generatedSecret'),state=$('generatedState'),length=$('generatedLength');
+    if(!input||!state||!length)return;
+    const generate=()=>{try{input.value=glassPasswordGenerate(+length.value);input.type='password';$('generatedReveal').textContent='Показать';state.textContent='Пароль готов.'}catch{input.value='';state.textContent='Не удалось создать пароль.'}};
+    $('generatedReveal').onclick=()=>{input.type=input.type==='password'?'text':'password';$('generatedReveal').textContent=input.type==='password'?'Показать':'Скрыть'};
+    $('generatedCopy').onclick=async()=>{if(!input.value)return;try{await navigator.clipboard.writeText(input.value);if(input.isConnected)state.textContent='Скопировано. Удалите пароль из буфера обмена после вставки.'}catch{if(input.isConnected){input.type='text';input.focus();input.select();state.textContent='Нажмите Ctrl+C для копирования.'}}};
+    $('generatedRefresh').onclick=generate;length.onchange=generate;generate();
+}
 function comfortSettings(){
     const opt=pref.pc;
     const toggle=(key,name,icon)=>row('formToggle',icon,name,key,opt[key]?'Вкл.':'Выкл.');
-    return (incognito?'':`<h3>Пароли и формы</h3><div class="settings">
-        ${toggle('logins','Предлагать сохранение паролей','lock-keyhole')}
-        ${toggle('forms','Автозаполнение форм','file')}
+    return glassProfileSecuritySettings()+(incognito?'':`<h3>Пароли и формы</h3><div class="settings">
+        ${toggle('logins','Предлагать сохранение паролей WebView2','lock-keyhole')}
+        ${toggle('forms','Автозаполнение личных данных в формах','file')}
+        ${row('passwordAuditToggle','shield-check','Автоматическая проверка паролей Glass','',opt.passwordAudit!==false?'Вкл.':'Выкл.')}
+        ${row('passwordOpen','lock-keyhole','Менеджер и импорт паролей Glass')}
+        ${row('passwordGenerate','lock-keyhole','Генератор паролей')}
         ${row('formClear','trash-2','Удалить сохранённые пароли','logins')}
         ${row('formClear','trash-2','Очистить автозаполнение','forms')}</div>
-        <p>Данные хранятся в профиле WebView2. Чтобы исключить сайт, нажмите замок слева от адреса. В инкогнито сохранение отключено.</p>`)+
+        <p>Личные данные и встроенные пароли хранятся в профиле WebView2. Отключение сохранения паролей не удаляет ранее сохранённые записи и не запрещает их заполнение. Встроенное автозаполнение WebView2 не включает карты; отдельный локальный менеджер Glass требует PIN и отдельного подтверждения. Проверка повторов и слабых паролей работает только в отдельном хранилище Glass. Чтобы исключить сайт из сохранения, откройте его разрешения. В инкогнито сохранение отключено.</p>`)+
         `<h3>Фильтр сайтов</h3><p>Запретить загрузку ресурсов с домена и его поддоменов. Прямой переход на сайт останется доступен. Изменения вступят в силу после обновления страницы.</p>
         <form id="denyForm"><input type="text" aria-label="Домен для блокировки" placeholder="ads.example.com" maxlength="255" required><button class="primary">Добавить</button></form>
         ${(opt.denied||[]).map((name,i)=>row('allowResource','shield-off',name,i,'Убрать')).join('')}`;
@@ -28,8 +96,12 @@ function bindDeny(){
     };
 }
 function comfortAction(action,arg){
+    if(glassProfileSecurityAction(action))return true;
     const t=active(),opt=pref.pc;
     switch(action){
+    case 'passwordGenerate':glassGeneratorDialog();break;
+    case 'passwordOpen':if(!incognito)openConfig('Облачная синхронизация');break;
+    case 'passwordAuditToggle':if(!incognito){opt.passwordAudit=opt.passwordAudit===false;save(false);renderConfig()}break;
     case 'formToggle':
         if(incognito||!['forms','logins'].includes(arg))break;
         opt[arg]=!opt[arg];save();syncOptions();renderConfig();break;

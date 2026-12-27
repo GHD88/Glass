@@ -24,7 +24,7 @@ sealed partial class Glass {
         exceptions.Clear();
         if(a.ContainsKey("allowed"))foreach(var s in (System.Collections.ArrayList)a["allowed"])
             exceptions.Add(Convert.ToString(s));
-        foreach(var p in pages.Values)if(p.loaded)Lean(p,p.view.CoreWebView2.IsSuspended);
+        foreach(var p in pages.Values)if(p.loaded&&!p.view.IsDisposed)Lean(p,p.view.CoreWebView2.IsSuspended);
         nextSweep=DateTime.MinValue;
     }
     void Lean(Page p,bool low){
@@ -41,7 +41,7 @@ sealed partial class Glass {
         if(p.keepAwake)return "Закреплена";
         if(p.loading)return "Загрузка страницы";
         if(p.view.CoreWebView2.IsDocumentPlayingAudio)return "Звук";
-        if(downloads.Values.Any(d=>d.tab==p.id&&d.op.State==CoreWebView2DownloadState.InProgress))return "Скачивание файла";
+        if(downloads.Values.Any(d=>d.tab==p.id&&TransferBusy(d)))return "Скачивание файла";
 
         return "";
     }

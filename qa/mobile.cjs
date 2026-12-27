@@ -1,0 +1,95 @@
+const {chromium}=require('playwright-core'),path=require('node:path'),{pathToFileURL}=require('node:url'),assert=require('node:assert/strict')
+;(async()=>{
+ const b=process.env.QA_WEBKIT?await require('playwright-core').webkit.launch():await chromium.launch({channel:'chrome'})
+ try{
+ const sample=await b.newPage({viewport:{width:390,height:510}})
+ const samples=[]
+ for(const [color,title,sections] of [['#7850a5','Маршрут',['Отель у реки','Центральный парк','Музей искусства']],['#197569','Список дел',['Забронировать билеты','Собрать рюкзак','Купить карту']]]){
+   await sample.setContent('<style>body{margin:0;font:19px system-ui;color:#222}h1{background:'+color+';padding:50px 18px;color:white}p{margin:18px;padding:24px;background:#f3f5f8;border-radius:20px}</style><h1>'+title+'</h1>'+sections.map((s,i)=>'<p>'+(i+1)+'　'+s+'</p>').join(''))
+   samples.push('data:image/jpeg;base64,'+(await sample.screenshot({type:'jpeg'})).toString('base64'))
+ }
+ await sample.close()
+ for (const [width,height,ios] of [[390,844,true],[320,568,false],[844,390,true],[412,892,false],[768,1024,true],[1024,768,false],[1366,1024,true]]){
+   const p=await b.newPage({viewport:{width,height},hasTouch:true,isMobile:true,deviceScaleFactor:2})
+   p.setDefaultTimeout(16000)
+   const errors=[]
+   p.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
+   await p.addInitScript(ios=>{
+     window.sent=[]
+     if(ios)window.webkit={messageHandlers:{glass:{postMessage:m=>sent.push(m)}}}
+     else window.GlassAndroid={postMessage:s=>sent.push(JSON.parse(s))}
+   },ios)
+   await p.goto(pathToFileURL(path.resolve(__dirname,'../mobile/index.html')).href)
+   const run=s=>p.evaluate(s),tap=(a,extra='')=>p.locator('[data-do="'+a+'"]'+extra+':visible').first().click()
+   const shot=async n=>{await p.waitForTimeout(300);await p.screenshot({path:'mobile-'+width+'-'+n+'.png',scale:'css'})}
+   const check=async()=>assert(await run("['home','content','dock','panel','urlbar','ai'].every(id=>{const e=$(id);return !e.offsetWidth||e.scrollWidth<=e.clientWidth+1})"))
+   await shot('home');await check()
+   assert.equal(await p.locator('#topTabs,.topTab').count(),0)
+   await tap('themes');await shot('themes');await check()
+   await tap('scheme','[data-id="1"]');await check();await shot('day-palettes')
+   await tap('close');await p.reload();assert(await run("state.mode==='light'&&document.documentElement.classList.contains('daylight')"))
+   await shot('day');await tap('themes');await tap('theme','[data-id="5"]')
+   assert(await run("state.mode==='dark'&&!document.documentElement.classList.contains('daylight')"))
+   await tap('theme','[data-id="4"]');await tap('close');await p.reload()
+   assert.equal(await run('state.theme'),'Orange')
+   await tap('add');await p.fill('[name="title"]','<Тест>');await p.fill('[name="uri"]','example.org')
+   await p.click('#edit .primary');await tap('quick')
+   await p.waitForTimeout(100)
+   assert.equal(await run("sent.find(m=>m.message===1).args.uri"),'https://example.org/')
+   assert(await run("sent.filter(m=>m.message==='layout').at(-1).args.rects[0].h>0"))
+   await run("receive({message:6,args:{tabId:active.id,uri:'https://example.org/',title:'Тест <img>',status:200}})")
+   await tap('menu');await tap('bookmark');await p.waitForSelector('#results .item')
+   assert(await run("sent.filter(m=>m.message==='layout').at(-1).args.rects.length===0&&!document.querySelector('#results img')"))
+   await tap('close');await tap('menu');await tap('history');await p.waitForSelector('#results .item')
+   await tap('clearAsk');await tap('clear');await p.waitForSelector('#results p');await tap('close')
+   await tap('new');await p.fill('#query','стекло');await p.press('#query','Enter')
+   assert(await run("active.uri.startsWith('https://www.google.com/search?q=')"))
+   await run("receive({message:6,args:{tabId:active.id,uri:active.uri,title:'Поиск',status:200}})")
+   await tap('assistant');await p.fill('#draft','мой текст')
+   assert(await run("!access&&$('attach').disabled&&!sent.some(m=>m.message==='readPage')"))
+   await p.click('#allowRead');await tap('attach')
+   await p.click('#allowRead')
+   await run("receive({message:'pageText',args:{...sent.filter(m=>m.message==='readPage').at(-1).args,text:'Late reply'}})")
+   assert.equal(await p.inputValue('#draft'),'мой текст')
+   await p.click('#allowRead');await tap('attach')
+   await run("receive({message:'pageText',args:{...sent.filter(m=>m.message==='readPage').at(-1).args,text:'Пример'}})")
+   assert((await p.inputValue('#draft')).includes('Пример'))
+   await p.fill('#draft','мой текст');await tap('chat','[data-id="-2"]')
+   await tap('dismiss');await tap('assistant');assert.equal(await p.inputValue('#draft'),'мой текст')
+   assert(await run('state.ai===-2&&sent.filter(m=>m.message===1&&m.args.tabId<0).length===2'))
+   await tap('dismiss')
+   await run("receive({message:'error',args:{tabId:active.id}})")
+   await tap('retry')
+   await tap('tabs');await check()
+   await p.evaluate(images=>{
+     tabs.forEach((t,i)=>{
+       t.title=['Маршрут','Список дел'][i]
+       receive({message:'preview',args:{tabId:t.id,uri:t.uri,frame:i+1,image:images[i]}})
+     })
+   },samples)
+   await p.waitForFunction(()=>document.querySelectorAll('.snap img').length===2)
+   await p.evaluate(images=>{
+     const t=tabs[1],blank=document.createElement('canvas').toDataURL('image/jpeg')
+     for(const [frame,uri,image] of [[1,t.uri,images[0]],[3,'https://different.invalid/',images[0]],[4,t.uri,blank]])
+       receive({message:'preview',args:{tabId:t.id,uri,frame,image}})
+   },samples)
+   await p.waitForTimeout(120)
+   assert(await run("tabs[1].frame===2&&!localStorage.getItem(key).includes('base64')"))
+   await tap('organize')
+   await p.fill('#organize [name=name]','Проект')
+   await p.locator('#members input:not(:checked)').first().check()
+   await p.click('#organize .primary');await tap('fold');assert.equal(await p.locator('.tab').count(),0)
+   await tap('fold');assert.equal(await p.locator('.tab').count(),2)
+   await shot('tabs');await p.locator('#content [data-do="removeTab"]').first().click();await tap('restore')
+   await p.reload();assert(await run("!access&&tabs.length===2&&sent.filter(m=>m.message===1).length===1&&tabs.every(t=>t.group==='Проект')"))
+   await p.waitForFunction(()=>tabs.filter(t=>t.preview).length===1)
+   await tap('tabs');assert.equal(await p.locator('.snap img').count(),1);await tap('close')
+   await run("receive({message:'systemBack'})");assert.equal(await run("tabs.length"),1)
+   await run("receive({message:'popup',args:{uri:'javascript:123'}})");assert.equal(await run("tabs.length"),1)
+   await run("for(let i=0;i<15;i++)openTab()");await tap('tabs');await check()
+   await p.setViewportSize({width:height,height:width});await check()
+   assert.deepEqual(errors,[]);console.log('PASS',width,height,ios?'WK bridge mock':'Android bridge mock')
+   await p.close()
+ }
+ }finally{await b.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})

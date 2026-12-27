@@ -21,6 +21,12 @@ Copy-Item -Path "$PSScriptRoot\filters" -Destination $Destination -Recurse -Forc
 Copy-Item -Path "$PSScriptRoot\..\README.md","$PSScriptRoot\..\Wallpapers.md" -Destination $Destination -Force
 Copy-Item "$PSScriptRoot\..\LICENSE" $Destination -Force
 $refs = @('System.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Core.dll','System.Net.Http.dll','Microsoft.CSharp.dll','System.IO.Compression.dll','System.Security.dll')
+$refs += "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF\System.Speech.dll"
+# Windows built-in OCR; metadata is part of Windows, no external binaries.
+$refs += "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\System.Runtime.WindowsRuntime.dll"
+$refs += "$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll"
+foreach($contract in 'Media','Foundation','Storage','Graphics','Globalization'){$refs += "$env:WINDIR\System32\WinMetadata\Windows.$contract.winmd"}
+
 Copy-Item "$PSScriptRoot\..\ROADMAP.md" $Destination -Force
 foreach ($component in 'Core','WinForms') {
     $lib = "Microsoft.Web.WebView2.$component.dll"
@@ -30,7 +36,12 @@ foreach ($component in 'Core','WinForms') {
 Copy-Item "$Sdk\runtimes\win-x64\native\WebView2Loader.dll" $Destination -Force
 $parameters = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',"/win32icon:$PSScriptRoot\Glass.ico","/win32manifest:$PSScriptRoot\Glass.manifest","/out:$Destination\Glass.exe")
 foreach($ref in $refs) { $parameters += "/reference:$ref" }
-if ($TestBuild) { $parameters += '/define:TEST' }
+if ($TestBuild) {
+    $parameters += '/define:TEST'
+    foreach($lib in 'UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll'){
+       $parameters += "/reference:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF\$lib"
+    }
+}
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @parameters "$PSScriptRoot\*.cs"
 if ($LASTEXITCODE) {throw 'Glass compilation failed'}
 Write-Output "$Destination\Glass.exe"

@@ -71,6 +71,7 @@ function siteZoom(id,t,scale){
     if(id===activeTabId)displaySite(t);
 }
 function dailyEvent(message,a){
+    if(typeof gestureEvent==='function'&&gestureEvent(message,a))return true;
     const t=tabs.get(a.tabId);
     if(message==='siteAction'){
         if(!t||!eligible(a.tabId))return true;
@@ -118,7 +119,7 @@ function dailySettings(){
     $('sectionBody').innerHTML='<h3>Настройки этого устройства</h3><p>Копия хранится в профиле Glass. В неё входят тема, поиск, расположение кнопок и параметры вкладок. Пароли, история и данные сайтов не копируются.</p><div class="settings">'+row('saveBackup','download','Сохранить настройки')+(raw?row('restoreBackup','history','Восстановить настройки'):'')+'</div><h3>Сброс браузера</h3><p>Удаляет местные данные Glass, включая пароли, расширения и копию настроек. Скачанные файлы остаются.</p>'+row('resetGlass','trash-2','Сбросить Glass');
     return true;
 }
-const copiedOptions=['width','vertical','density','tools','hideMarks','noPeek','rest','eco','ratio','dockSpace','offerTranslation','translateTo'];
+const copiedOptions=['width','vertical','density','tools','hideMarks','rest','eco','ratio','dockSpace','offerTranslation','translateTo'];
 function dailyAction(action,arg){
     const id=activeTabId,t=active();
     switch(action){
@@ -148,7 +149,7 @@ function dailyAction(action,arg){
         confirmAction('Очистить данные сайта?',new URL(uri).origin+' · Вы можете выйти из аккаунта. Будут удалены cookies, хранилища и разрешения сайта.',()=>host('clearOrigin',{tabId:id,uri}));break;
     }
     case 'clearGrants':host(action,{tabId:id,uri:t.uri});break;
-    case 'forgetDownloads':host(action);break;
+    case 'forgetDownloads':closeDownloadMenu(false);confirmAction('Очистить историю загрузок?','Скачанные файлы останутся на устройстве. Активные загрузки не затрагиваются.',()=>host(action));break;
     case 'saveBackup':
         try{
             const pc=Object.fromEntries(copiedOptions.filter(k=>k in pref.pc).map(k=>[k,pref.pc[k]]));

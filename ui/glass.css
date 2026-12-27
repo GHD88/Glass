@@ -32,7 +32,7 @@ p{font-size:14px;line-height:1.55}
 .tab.current{border-color:var(--line);background:linear-gradient(135deg,var(--haze),#ffffff0d)}
 .tab.current .house{color:var(--tint)}
 .tab>button:first-child{padding:0 10px 0 12px;flex:1;min-width:0;justify-content:flex-start;font-size:13px;font-weight:450}
-.tab button:first-child span:last-child,.row>span:not(.ic),.quick>span:last-child,.cardHead b,#domain,#draft span,#space span:not(.ic),#modalName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab button:first-child span:last-child,.row>span:not(.ic),.quick>span:last-child,.quickLaunch>span:last-child,.cardHead b,#domain,#draft span,#space span:not(.ic),#modalName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tab img,.spin{width:16px;height:16px;flex-shrink:0}
 .spin{border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -103,7 +103,7 @@ main{margin:auto 0;width:min(100%,964px);display:flex;flex-direction:column;alig
 .b-notion{color:black;background:white;border-radius:21%}
 .b-notion .ic{width:87%;height:87%}
 .b-epicgames,.b-twitch{color:white}
-.calendar,.ali{display:grid;place-items:center;width:100%;height:100%;font-size:13px;background:white;color:#3975e1;border:4px solid #4d86fb;border-bottom-color:#30ac70;border-right-color:#ffbf3d;border-radius:4px}
+b.calendar,b.ali{display:grid;place-items:center;width:100%;height:100%;font-size:13px;background:white;color:#3975e1;border:4px solid #4d86fb;border-bottom-color:#30ac70;border-right-color:#ffbf3d;border-radius:4px}
 .ali{border:0;color:white;background:linear-gradient(135deg,#ff9612,#ee132a);font-weight:700}
 .amazonText{font-size:14px;letter-spacing:-.7px;border-bottom:2px solid orange;border-radius:22%}
 .generic{border-radius:30%;font-weight:600;font-size:1.1em;background:var(--lit);text-transform:uppercase}
@@ -297,3 +297,17 @@ footer{width:100%;gap:8px;justify-content:center;padding:0}
   .setting{font-size:12px}.setting small{font-size:12px;min-width:36px}
   .setting input[type=range]{width:18%}
 }
+
+/* Speed-dial shortcuts: independent, keyboard-accessible removal control. */
+.quickSlot{position:relative;display:flex;align-items:center;min-width:0}
+.quickLaunch{display:flex;flex-direction:column;gap:inherit;width:100%;min-width:0;font:inherit}
+.quickLaunch>span:last-child{width:100%;text-shadow:0 2px 6px #000}
+.quickLaunch:hover:not(:disabled){background:transparent}
+.quickSlot .quickRemove{position:absolute;top:0;right:0;z-index:2;min-width:0;min-height:0;width:26px;height:26px;border-radius:50%;--sz:14px;opacity:0;pointer-events:none;border:1px solid var(--tint);background:var(--panel);color:var(--tint);transition:opacity .15s,background .15s,color .15s;box-shadow:0 2px 8px #0004}
+.quickSlot:hover .quickRemove,.quickSlot:focus-within .quickRemove,.quickSlot .quickRemove:focus-visible{opacity:1;pointer-events:auto}
+.quickSlot .quickRemove:hover{background:#a72850;color:white}
+.quickSlot .quickRemove:focus-visible{outline:2px solid var(--tint);outline-offset:1px}
+.daylight .pc04 .quickLaunch>span:last-child{text-shadow:none}
+@media (hover:none),(pointer:coarse){.quickSlot .quickRemove{opacity:1;pointer-events:auto}}
+@media(max-height:620px){.pc04 #home .quickSlot .quickRemove{width:22px;height:22px;--sz:12px}}
+@media(forced-colors:active){.quickSlot .quickRemove{background:ButtonFace;color:ButtonText;border-color:ButtonText}}

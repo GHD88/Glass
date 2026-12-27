@@ -16,9 +16,73 @@ using Args=System.Collections.Generic.Dictionary<string,object>;
 
 sealed partial class Glass {
     const string UpdateReleaseRoot="https://github.com/GHD88/Glass/releases/";
+    const string OfficialUpdateOrigin="https://glass-browser.host67.com";
+    const string MirrorManifestPath="/glass-update.json", MirrorInstallerPath="/Glass-1.0-Setup-x64.exe";
     const long MaxUpdateBytes=256L*1024*1024;
+    static readonly TimeSpan InstallerIdleBudget=TimeSpan.FromSeconds(60);
+    static readonly TimeSpan InstallerOverallBudget=TimeSpan.FromMinutes(20);
+    static HttpClient NewUpdateClient(bool download){
+        var client=new HttpClient(new HttpClientHandler{UseCookies=false,AllowAutoRedirect=false});
+        client.Timeout=download?Timeout.InfiniteTimeSpan:TimeSpan.FromSeconds(30);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Glass-Updater/1.0");
+        return client;
+    }
+    // Some .NET Framework HTTP streams ignore cancellation tokens during ReadAsync.
+    // Race cancellation against the read; the caller owns/disposes the response once we unwind.
+    static async Task<int> ReadWithCancel(Stream source,byte[] buffer,CancellationToken cancel){
+        cancel.ThrowIfCancellationRequested();
+        var read=source.ReadAsync(buffer,0,buffer.Length,cancel);
+        var interrupted=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using(cancel.Register(()=>interrupted.TrySetResult(true))){
+            if(await Task.WhenAny(read,interrupted.Task)!=read){
+                ObserveLateUpdateRead(read);
+                cancel.ThrowIfCancellationRequested();
+            }
+            int count=await read;
+            cancel.ThrowIfCancellationRequested();
+            return count;
+        }
+    }
+    static void ObserveLateUpdateRead(Task<int> read){
+        read.ContinueWith(t=>{var ignored=t.Exception;},CancellationToken.None,TaskContinuationOptions.OnlyOnFaulted|TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
+    }
+    static async Task<int> ReadInstallerChunk(Stream source,byte[] buffer,CancellationToken cancel,TimeSpan idleBudget){
+        using(var idle=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
+            idle.CancelAfter(idleBudget);
+            try{return await ReadWithCancel(source,buffer,idle.Token);}
+            catch(OperationCanceledException){
+                cancel.ThrowIfCancellationRequested();
+                throw new InvalidDataException("Загрузка остановилась: сервер перестал отправлять данные.");
+            }
+        }
+    }
+    static async Task WriteInstaller(HttpResponseMessage reply,OnlineManifest manifest,string staged,CancellationToken cancel,TimeSpan idleBudget,Action<int> progress){
+        if((int)reply.StatusCode==407)throw new InvalidDataException("Системный прокси требует авторизации (HTTP 407). Проверьте подключение Windows.");
+        reply.EnsureSuccessStatusCode();
+        if(reply.Content.Headers.ContentLength.HasValue&&reply.Content.Headers.ContentLength.Value!=manifest.Bytes)throw new InvalidDataException("Размер установщика не совпадает со сведениями об обновлении.");
+        using(var source=await reply.Content.ReadAsStreamAsync())
+        using(var target=new FileStream(staged,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,true)){
+            byte[] buffer=new byte[65536];long total=0;int last=-1,read;
+            while((read=await ReadInstallerChunk(source,buffer,cancel,idleBudget))>0){
+                total+=read;
+                if(total>manifest.Bytes)throw new InvalidDataException("Установщик больше ожидаемого размера.");
+                await target.WriteAsync(buffer,0,read,cancel);
+                int percent=(int)(total*100/manifest.Bytes);
+                if(percent!=last){if(progress!=null)progress(percent);last=percent;}
+            }
+            if(total!=manifest.Bytes)throw new InvalidDataException("Загрузка прервана.");
+        }
+    }
+    static void DeleteStagedUpdate(string path){
+        if(String.IsNullOrEmpty(path))return;
+        try{File.Delete(path);}
+        catch(IOException){}
+        catch(UnauthorizedAccessException){}
+        catch(System.Security.SecurityException){}
+    }
     sealed class OnlineManifest {
         public Version Version;
+        public bool FromMirror;
         public string Hash;
         public long Bytes;
     }
@@ -46,20 +110,119 @@ sealed partial class Glass {
         return uri!=null&&uri.Scheme=="https"&&uri.IsDefaultPort&&uri.UserInfo.Length==0&&
             (uri.Host=="github.com"||uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com");
     }
-    static async Task<HttpResponseMessage> GetUpdateFile(HttpClient client,string url,CancellationToken cancel){
+    static bool IsOfficialMirrorUrl(Uri uri){
+        return uri!=null&&uri.Scheme=="https"&&uri.IsDefaultPort&&uri.UserInfo.Length==0
+            &&uri.Host=="glass-browser.host67.com"&&uri.Query.Length==0&&uri.Fragment.Length==0
+            &&(uri.AbsolutePath==MirrorManifestPath||uri.AbsolutePath==MirrorInstallerPath);
+    }
+    static async Task<HttpResponseMessage> GetUpdateFile(HttpClient client,string url,CancellationToken cancel,bool mirror=false){
         var uri=new Uri(url);
         for(int i=0;i<5;i++){
-            if(!IsUpdateUrl(uri))throw new InvalidDataException("Неизвестный адрес обновления.");
+            if(!(mirror?IsOfficialMirrorUrl(uri):IsUpdateUrl(uri)))throw new InvalidDataException("Неизвестный адрес обновления.");
             var response=await client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,cancel);
             if((int)response.StatusCode>=300&&(int)response.StatusCode<400){
                 var location=response.Headers.Location;
                 response.Dispose();
+                if(mirror)throw new InvalidDataException("Официальный сервер обновлений неожиданно перенаправил запрос.");
                 if(location==null)throw new InvalidDataException("Отсутствует адрес загрузки.");
                 uri=new Uri(uri,location);continue;
             }
             return response;
         }
         throw new InvalidDataException("Слишком много перенаправлений.");
+    }
+    static bool IsUpdateTransportStatus(HttpStatusCode status){
+        int code=(int)status;
+        // Public GitHub assets may be blocked by a network with HTTP 403/451. The mirror is
+        // a separate owner-operated, pinned HTTPS origin and documents are verified independently.
+        return code==403||code==408||code==429||code==451||code==500||code==502||code==503||code==504;
+    }
+    static bool IsUpdateTlsError(Exception e){
+        for(;e!=null;e=e.InnerException){
+            if(e is System.Security.Authentication.AuthenticationException)return true;
+            var web=e as WebException;
+            if(web!=null&&(web.Status==WebExceptionStatus.TrustFailure||web.Status==WebExceptionStatus.SecureChannelFailure))return true;
+        }
+        return false;
+    }
+    static async Task<HttpResponseMessage> GetBudgetedUpdateFile(HttpClient client,string url,CancellationToken cancel,bool mirror=false,int seconds=15){
+        using(var budget=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
+            budget.CancelAfter(TimeSpan.FromSeconds(seconds));
+            return await GetUpdateFile(client,url,budget.Token,mirror);
+        }
+    }
+    // Only network/access failures on the public upstream trigger this fallback. Unexpected redirects, application/validation failures,
+    // a missing release, and bad signatures never cause retry against another origin.
+    static async Task<HttpResponseMessage> GetUpdateWithMirror(HttpClient client,string githubPath,string mirrorPath,CancellationToken cancel){
+        try{
+            var response=await GetBudgetedUpdateFile(client,UpdateReleaseRoot+githubPath,cancel,false,15);
+            if(!IsUpdateTransportStatus(response.StatusCode))return response;
+            response.Dispose();
+        }catch(HttpRequestException e){if(IsUpdateTlsError(e))throw;cancel.ThrowIfCancellationRequested();}
+        catch(OperationCanceledException){cancel.ThrowIfCancellationRequested();}
+        cancel.ThrowIfCancellationRequested();
+        return await GetBudgetedUpdateFile(client,OfficialUpdateOrigin+mirrorPath,cancel,true,30);
+    }
+    static async Task<OnlineManifest> ReadOnlineResponse(HttpResponseMessage reply,System.Web.Script.Serialization.JavaScriptSerializer json,CancellationToken cancel){
+        if(reply.StatusCode==HttpStatusCode.NotFound)return null;
+        if((int)reply.StatusCode==407)throw new InvalidDataException("Системный прокси требует авторизации (HTTP 407). Проверьте подключение Windows.");
+        reply.EnsureSuccessStatusCode();
+        if(reply.Content.Headers.ContentLength>16384)throw new InvalidDataException("Файл обновления слишком большой.");
+        using(var budget=CancellationTokenSource.CreateLinkedTokenSource(cancel))
+        using(var source=await reply.Content.ReadAsStreamAsync())
+        using(var memory=new MemoryStream()){
+            budget.CancelAfter(TimeSpan.FromSeconds(15));
+            byte[] buffer=new byte[4096];int read;
+            while((read=await ReadWithCancel(source,buffer,budget.Token))>0){
+                if(memory.Length+read>16384)throw new InvalidDataException("Файл обновления слишком большой.");
+                memory.Write(buffer,0,read);
+            }
+            var manifest=ReadUpdateManifest(json.Deserialize<Args>(Encoding.UTF8.GetString(memory.ToArray())));
+            manifest.FromMirror=IsOfficialMirrorUrl(reply.RequestMessage.RequestUri);
+            return manifest;
+        }
+    }
+    static async Task<OnlineManifest> SelectOnlineManifest(HttpClient client,Version installed,System.Web.Script.Serialization.JavaScriptSerializer json,CancellationToken cancel){
+        OnlineManifest primary;
+        bool retryMirror=false;
+        primary=null;
+        using(var response=await GetUpdateWithMirror(client,"latest/download/glass-update.json",MirrorManifestPath,cancel)){
+            // If GitHub's headers arrived but its body timed out, allow a separate mirror attempt.
+            // Malformed/untrusted manifests, TLS validation failures and unknown redirects never retry.
+            bool fromMirror=IsOfficialMirrorUrl(response.RequestMessage.RequestUri);
+            try{primary=await ReadOnlineResponse(response,json,cancel);}
+            catch(OperationCanceledException){if(fromMirror||!response.IsSuccessStatusCode||cancel.IsCancellationRequested)throw;retryMirror=true;}
+            catch(HttpRequestException e){if(fromMirror||!response.IsSuccessStatusCode||IsUpdateTlsError(e)||cancel.IsCancellationRequested)throw;retryMirror=true;}
+        }
+        if(retryMirror){
+            cancel.ThrowIfCancellationRequested();
+            using(var response=await GetBudgetedUpdateFile(client,OfficialUpdateOrigin+MirrorManifestPath,cancel,true,30))
+                primary=await ReadOnlineResponse(response,json,cancel);
+        }
+        // An authenticated but already-installed GitHub version is not a failure. Check whether
+        // the pinned official mirror advertises an independently signed, strictly newer version.
+        // An original 404, malformed or untrusted response, or transport-origin mirror response
+        // does not become an opportunity to retry validation with a different origin.
+        if(primary==null||primary.FromMirror||primary.Version>installed)return primary;
+        // The extra check must not turn a verified current version into a transient connection error.
+        // Never hide malformed/signature/TLS/redirect/authentication failures from the official mirror.
+        HttpResponseMessage secondary;
+        try{secondary=await GetBudgetedUpdateFile(client,OfficialUpdateOrigin+MirrorManifestPath,cancel,true,30);}
+        catch(OperationCanceledException){cancel.ThrowIfCancellationRequested();return primary;}
+        catch(HttpRequestException e){if(IsUpdateTlsError(e))throw;cancel.ThrowIfCancellationRequested();return primary;}
+        using(secondary){
+            if(IsUpdateTransportStatus(secondary.StatusCode))return primary;
+            // HTTP 401/407/etc. still propagate, as do invalid data and invalid signatures.
+            if(secondary.StatusCode!=HttpStatusCode.NotFound&&!secondary.IsSuccessStatusCode){
+                if((int)secondary.StatusCode==407)throw new InvalidDataException("Системный прокси требует авторизации (HTTP 407). Проверьте подключение Windows.");
+                secondary.EnsureSuccessStatusCode();
+            }
+            try{
+                var mirror=await ReadOnlineResponse(secondary,json,cancel);
+                return mirror!=null&&mirror.Version>installed&&mirror.Version>primary.Version?mirror:primary;
+            }catch(OperationCanceledException){cancel.ThrowIfCancellationRequested();return primary;}
+            catch(HttpRequestException e){if(IsUpdateTlsError(e))throw;cancel.ThrowIfCancellationRequested();return primary;}
+        }
     }
     static bool VerifyUpdate(FileStream input,OnlineManifest manifest,string file){
         if(input.Length!=manifest.Bytes||SetupVersion(file)!=manifest.Version)return false;
@@ -95,7 +258,7 @@ sealed partial class Glass {
         if(incognito||!ModeActive||IsDisposed)return;
         if(onlineUpdateBusy){ReportOnlineUpdate(onlineUpdateStatus,true);return;}
         if(pendingOnlineSetup!=null){
-            if(OtherGlassWindows()){ReportOnlineUpdate("Закройте остальные окна Glass и нажмите «Обновить».",false);return;}
+            if(OtherGlassWindows()){ReportOnlineUpdate("Закройте все остальные окна Glass (включая другие сеансы Windows), затем нажмите «Обновить».",false);return;}
             Close();return;
         }
         onlineUpdateBusy=true;
@@ -103,25 +266,12 @@ sealed partial class Glass {
         string staged=null;
         Form popup=null;
         try{
-            using(var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(3)))
-            using(var client=new HttpClient(new HttpClientHandler{UseCookies=false,AllowAutoRedirect=false})){
-                client.Timeout=TimeSpan.FromSeconds(30);
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Glass-Updater/1.0");
-                OnlineManifest manifest;
-                using(var reply=await GetUpdateFile(client,UpdateReleaseRoot+"latest/download/glass-update.json",cancel.Token)){
-                    if(reply.StatusCode==HttpStatusCode.NotFound){ReportOnlineUpdate("Новых обновлений пока нет.",false);return;}
-                    reply.EnsureSuccessStatusCode();
-                    if(reply.Content.Headers.ContentLength>16384)throw new InvalidDataException("Файл обновления слишком большой.");
-                    using(var source=await reply.Content.ReadAsStreamAsync())
-                    using(var memory=new MemoryStream()){
-                        byte[] buffer=new byte[4096];int read;
-                        while((read=await source.ReadAsync(buffer,0,buffer.Length,cancel.Token))>0){
-                            if(memory.Length+read>16384)throw new InvalidDataException();
-                            memory.Write(buffer,0,read);
-                        }
-                        manifest=ReadUpdateManifest(json.Deserialize<Args>(Encoding.UTF8.GetString(memory.ToArray())));
-                    }
-                }
+            OnlineManifest manifest;
+            using(var checkCancel=new CancellationTokenSource(TimeSpan.FromMinutes(3)))
+            using(var client=NewUpdateClient(false))
+                manifest=await SelectOnlineManifest(client,typeof(Glass).Assembly.GetName().Version,json,checkCancel.Token);
+            using(var cancel=new CancellationTokenSource(InstallerOverallBudget)){
+                if(manifest==null){ReportOnlineUpdate("Новых обновлений пока нет.",false);return;}
                 if(manifest.Version<=typeof(Glass).Assembly.GetName().Version){ReportOnlineUpdate("Установлена актуальная версия Glass.",false);return;}
                 if(IsDisposed||resetting)return;
                 if(!IsInstalledForUpdate()){
@@ -141,20 +291,13 @@ sealed partial class Glass {
                 popup.Show(Frame);
                 Directory.CreateDirectory(DeviceRoot);
                 staged=Path.Combine(DeviceRoot,"GlassUpdate-"+Guid.NewGuid().ToString("N")+".exe");
-                using(var reply=await GetUpdateFile(client,UpdateReleaseRoot+"download/v"+manifest.Version+"/Glass-1.0-Setup-x64.exe",cancel.Token)){
-                    reply.EnsureSuccessStatusCode();
-                    if(reply.Content.Headers.ContentLength.HasValue&&reply.Content.Headers.ContentLength.Value!=manifest.Bytes)throw new InvalidDataException();
-                    using(var source=await reply.Content.ReadAsStreamAsync())
-                    using(var target=new FileStream(staged,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,true)){
-                        byte[] buffer=new byte[65536];long total=0;int last=-1,read;
-                        while((read=await source.ReadAsync(buffer,0,buffer.Length,cancel.Token))>0){
-                            total+=read;if(total>manifest.Bytes)throw new InvalidDataException();
-                            await target.WriteAsync(buffer,0,read,cancel.Token);
-                            int percent=(int)(total*100/manifest.Bytes);
-                            if(percent!=last){meter.Value=percent;status.Text="Загрузка · "+percent+"%";last=percent;}
-                        }
-                        if(total!=manifest.Bytes)throw new InvalidDataException("Загрузка прервана.");
-                    }
+                using(var download=NewUpdateClient(true))
+                using(var reply=manifest.FromMirror
+                    ?await GetBudgetedUpdateFile(download,OfficialUpdateOrigin+MirrorInstallerPath,cancel.Token,true,30)
+                    :await GetUpdateWithMirror(download,"download/v"+manifest.Version+"/Glass-1.0-Setup-x64.exe",MirrorInstallerPath,cancel.Token)){
+                    await WriteInstaller(reply,manifest,staged,cancel.Token,InstallerIdleBudget,percent=>{
+                        if(!IsDisposed&&popup!=null&&!popup.IsDisposed){meter.Value=percent;status.Text="Загрузка · "+percent+"%";}
+                    });
                 }
                 status.Text="Проверяем подпись и целостность…";stop.Enabled=false;
                 bool verified=await Task.Run(()=>{
@@ -165,10 +308,10 @@ sealed partial class Glass {
                 pendingOnlineSetup=staged;pendingOnlineManifest=manifest;
                 if(pendingSetup!=null){
                     var superseded=pendingSetup;pendingSetup=null;
-                    try{File.Delete(superseded);}catch(IOException){}
+                    DeleteStagedUpdate(superseded);
                 }
                 if(OtherGlassWindows()){
-                    ReportOnlineUpdate("Обновление готово. Закройте остальные окна Glass и нажмите «Обновить».",false);
+                    ReportOnlineUpdate("Обновление готово. Закройте все остальные окна Glass (включая другие сеансы Windows), затем нажмите «Обновить».",false);
                     return;
                 }
                 status.Text="Обновление проверено. Перезапускаем Glass…";
@@ -177,12 +320,14 @@ sealed partial class Glass {
                 if(!IsDisposed){onlineUpdateBusy=false;popup.Dispose();popup=null;Close();}
             }
         }catch(OperationCanceledException){if(!IsDisposed)ReportOnlineUpdate("Обновление отменено или соединение прервано.",false);}
-        catch(Exception ex){
-            if(!IsDisposed)ReportOnlineUpdate(ex is InvalidDataException?ex.Message:"Не удалось проверить обновление. Попробуйте позже.",false);
+        catch(HttpRequestException error){
+            if(!IsDisposed)ReportOnlineUpdate(UpdateNetworkMessage(error),false);
+        }catch(Exception ex){
+            if(!IsDisposed)ReportOnlineUpdate(ex is InvalidDataException?ex.Message:"Не удалось обработать обновление Glass. Попробуйте позже.",false);
         }finally{
             onlineUpdateBusy=false;
             if(popup!=null)popup.Dispose();
-            if(staged!=null&&staged!=pendingOnlineSetup)try{File.Delete(staged);}catch(IOException){}
+            if(staged!=null&&staged!=pendingOnlineSetup)DeleteStagedUpdate(staged);
         }
     }
     bool LaunchOnlinePending(){

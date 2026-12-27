@@ -1,0 +1,45 @@
+.release-section{padding:80px 0;scroll-margin-top:100px}
+.release-heading{max-width:680px;margin-bottom:26px}
+.release-heading h2{margin:8px 0 12px}
+.release-heading>p:last-child{color:#554568}
+.release-featured{position:relative;overflow:hidden;padding:clamp(22px,6vw,58px);border:1px solid #6e48ae;border-radius:28px;color:#fff;background:radial-gradient(ellipse at 92% -45%,#8355e8 0%,transparent 73%),linear-gradient(145deg,#2c1556,#1a1031 70%);box-shadow:0 24px 70px #48287d42}
+.release-topline{display:flex;align-items:center;gap:8px 13px;flex-wrap:wrap;font-size:13px;font-weight:600;color:#e7dafa}
+.release-topline .release-version,.release-status{border-radius:100px;padding:5px 10px}
+.release-status{background:#e8dcff;color:#2d1457}
+.release-topline .release-version{border:1px solid #cba7ff;color:#f5ecff}
+.release-featured>h3{margin:22px 0 10px;font-size:clamp(29px,4.4vw,48px);line-height:1.04;letter-spacing:-.025em}
+.release-summary{color:#efdefe;max-width:56ch;font-size:clamp(15px,2.4vw,19px)}
+.release-highlights{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:26px 0}
+.release-highlights li{padding:16px;border:1px solid #ba94ff57;background:#1f133be6;border-radius:15px}
+.release-highlights li span{font-size:12px;color:#e1c9ff;font-weight:700;text-transform:uppercase;letter-spacing:.07em}
+.release-highlights h3{margin:5px 0 8px;font-size:18px}
+.release-highlights p{margin:0;color:#e7dafa;font-size:14px}
+.release-checksum{margin-top:19px;color:#efddff;font-size:13px}
+.release-checksum a{text-decoration:underline;text-underline-offset:4px}
+/* Collapsed archive uses native details, including keyboard and no-JS support. */
+.release-archive{margin-top:24px;padding:0 clamp(16px,3vw,26px);background:#f6f0ff;border:1px solid #e8defc;border-radius:20px;color:#2b2040}
+.release-archive>.release-archive-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 0;color:#3e226b;line-height:1.35;font-size:clamp(16px,2.1vw,19px);font-weight:680;letter-spacing:normal;list-style:none}
+.release-archive-copy{min-width:0;display:grid;gap:3px}
+.release-archive-count{color:#66537d;font-size:13px;font-weight:600;letter-spacing:normal}
+.release-archive-toggle:after{content:"";width:10px;height:10px;margin:0 6px 5px 0;flex:0 0 10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s ease}
+.release-archive[open]>.release-archive-toggle:after{transform:rotate(225deg);margin-top:5px;margin-bottom:0}
+.release-archive-hide,.release-archive[open]>.release-archive-toggle .release-archive-show{display:none}
+.release-archive[open]>.release-archive-toggle .release-archive-hide{display:inline}
+.release-archive>.release-archive-toggle:hover{color:#6b37be}
+.release-archive-list{padding-bottom:8px}
+.release-entry{border:0;border-top:1px solid #81719435}
+.release-archive .release-entry summary{cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 14px;padding:14px 0;color:#2b2040;font-size:15px;line-height:1.45;letter-spacing:normal}
+.release-archive .release-entry summary:after{transform:none;font-size:24px;line-height:1;justify-self:end}
+.release-archive .release-entry[open]>summary:after{transform:rotate(45deg)}
+.release-archive .release-entry summary:hover,.release-archive .release-entry[open]>summary{color:#65419b}
+.release-entry .release-version{color:#65419b;font:700 13px ui-monospace,monospace}
+.release-entry-name{min-width:0;font-weight:650;overflow-wrap:anywhere}
+.release-entry p{margin:0 0 12px;color:#574968}
+.release-entry ul{padding-left:22px}
+.release-version-note a{text-decoration:underline;text-underline-offset:3px}
+.release-section a:focus-visible,.release-archive-toggle:focus-visible,.release-entry summary:focus-visible,.release-version-note a:focus-visible{outline:2px solid #9859ff;outline-offset:3px;border-radius:4px}
+@media (max-width:550px){.release-section{padding:48px 0}.release-featured{border-radius:19px}.release-highlights{grid-template-columns:1fr}}
+@media(forced-colors:active){.release-featured,.release-highlights li,.release-archive{border-color:CanvasText}.release-topline .release-version,.release-status{border:1px solid CanvasText}}
+.sha-release code{overflow-wrap:anywhere}
+
+@media (prefers-reduced-motion:reduce){.release-archive summary:after{transition:none}.release-archive p{animation:none}}

@@ -117,24 +117,62 @@ $('.reopen').onclick=()=>{
 };
 all('.pages button').forEach((b,i)=>b.onclick=()=>{tour(i===2?1:0);if(i!==2){const bar=$('.duet input');bar.value=i?34:66;bar.dispatchEvent(new Event('input'))}});
 const modal=$('#modal');
+const feedbackTypes=new Set(['image/png','image/jpeg','image/webp']);
+const feedbackErrors={
+  400:'Сервер не принял отзыв. Проверьте текст и формат файла: PNG, JPEG или WebP.',
+  413:'Скриншот слишком большой. Прикрепите файл до 4 МБ.',
+  429:'Слишком много попыток. Подождите несколько минут или напишите по почте.',
+  503:'Отправка отзывов сейчас недоступна. Попробуйте позже или напишите по почте.'
+};
+let feedbackPanel;
+async function submitFeedback(e){
+  e.preventDefault();
+  const form=e.currentTarget, status=form.querySelector('[role=status]'),button=form.querySelector('[type=submit]');
+  if(button.disabled)return;
+  const input=form.querySelector('textarea'),attachment=form.querySelector('input[type=file]');
+  const text=input.value.trim(),file=attachment.files[0];
+  if(!text||text.length>2500){status.textContent='Введите текст отзыва, от 1 до 2500 символов.';input.focus();return}
+  if(file?.size>4*1024*1024){status.textContent=feedbackErrors[413];attachment.focus();return}
+  if(file&&(!file.size||!feedbackTypes.has(file.type))){status.textContent='Выберите непустой файл PNG, JPEG или WebP.';attachment.focus();return}
+  button.disabled=attachment.disabled=input.readOnly=true;
+  status.textContent='Отправляем… Сервер может просыпаться, подождите подтверждения.';
+  let image=null;
+  try{
+    if(file) image=await new Promise((ok,no)=>{
+      const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=reader.onabort=no;reader.readAsDataURL(file);
+    });
+  }catch{
+    status.textContent='Не удалось прочитать файл. Выберите его заново или отправьте отзыв без скриншота.';
+    button.disabled=attachment.disabled=input.readOnly=false;
+    return;
+  }
+  const controller=new AbortController();
+  const deadline=setTimeout(()=>controller.abort(),75000);
+  try{
+    const res=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({text,image}),signal:controller.signal});
+    if(!res.ok){
+      status.textContent=feedbackErrors[res.status]||'Сервер не подтвердил отправку. Попробуйте позже или напишите по почте.';
+      return;
+    }
+    const result=await res.json();
+    if(result?.ok!==true)throw Error('Missing receipt');
+    form.reset();status.textContent='Спасибо! Отзыв отправлен.';
+  }catch{
+    status.textContent='Не удалось подтвердить отправку. Текст сохранён в форме; проверьте соединение или напишите по почте.';
+  }finally{clearTimeout(deadline);button.disabled=attachment.disabled=input.readOnly=false}
+}
 function openDialog(id){
-  $('#content').replaceChildren($('#'+id).content.cloneNode(true));
-  modal.showModal();
+  const content=$('#content');
+  if(id==='feedback'){
+    if(!feedbackPanel){
+      feedbackPanel=document.createElement('div');
+      feedbackPanel.append($('#feedback').content.cloneNode(true));
+      feedbackPanel.querySelector('[data-feedback]').addEventListener('submit',submitFeedback);
+    }
+    if(!content.contains(feedbackPanel))content.replaceChildren(feedbackPanel);
+  }else content.replaceChildren($('#'+id).content.cloneNode(true));
+  if(!modal.open)modal.showModal();
   modal.scrollTop=0;
-  if(id==='feedback')$('#content form').onsubmit=async e=>{
-    e.preventDefault();
-    const form=e.target, status=form.querySelector('[role=status]'),button=form.querySelector('button');
-    const file=form.querySelector('input').files[0];
-    if(file?.size>4194304){status.textContent='Выберите фото до 4 МБ.';return}
-    button.disabled=true;status.textContent='Отправляем…';
-    try{
-      const image=file?await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(file)}):null;
-      const res=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:form.querySelector('textarea').value,image}),signal:AbortSignal.timeout(30000)});
-      if(!res.ok||!(await res.json()).ok)throw Error();
-      status.textContent='Спасибо! Отзыв отправлен.';form.reset()
-    }catch{status.textContent='Письмо не отправлено. Сейчас можно написать на goshabamper@dotmail.com.'}
-    finally{button.disabled=false}
-  };
 }
 all('[data-dialog]').forEach(b=>b.onclick=()=>openDialog(b.dataset.dialog));
 all('a.cta[download]').forEach(a=>a.addEventListener('click',()=>setTimeout(()=>openDialog('download'),120)));

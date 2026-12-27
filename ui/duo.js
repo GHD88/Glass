@@ -93,8 +93,8 @@ function setFocusMode(value){
 function switchRoom(n){
     if(!pref.spaces[n])return;
     if(active()&&inRoom(active()))lastRoomTab.set(space(),activeTabId);
-    space().vertical=pref.pc.vertical;
-    pref.space=n;pref.pc.vertical=space().vertical??pref.pc.vertical;changed();pair=[];railLayout();
+    if(incognito)space().vertical=pref.pc.vertical;
+    pref.space=n;if(incognito)pref.pc.vertical=space().vertical??pref.pc.vertical;else pref.pc.vertical=glassArc.currentStyle()!=='classic';changed();pair=[];railLayout();
     const last=lastRoomTab.get(space());
     const dest=inRoom(tabs.get(last)||{room:-1})?last:roomTabs()[0]?.[0];
     if(dest)switchToTab(dest);else createNewTab();

@@ -15,6 +15,8 @@ sealed partial class Glass {
     }
     void DailyAttach(Page page,CoreWebView2 core,CoreWebView2Environment env){
         if(page.id<1)return;
+        ArcAttach(page,core,env);
+        BumperAttach(page,core,env);
         core.ContextMenuRequested+=(s,e)=>{
             if(!IsWeb(core.Source)||!ModeActive||!page.view.Visible)return;
             var url=core.Source;
@@ -82,7 +84,7 @@ sealed partial class Glass {
         if(resetting||incognito||Shell.Contains("?"))return;
         if(storeBusy||changingExtensions||checkingRelease){Note("Дождитесь окончания обновления.");return;}
         if(System.Diagnostics.Process.GetProcessesByName(System.Diagnostics.Process.GetCurrentProcess().ProcessName).Length>1||
-           downloads.Values.Any(d=>d.op.State==CoreWebView2DownloadState.InProgress)){
+           downloads.Values.Any(TransferBusy)){
             Note("Закройте остальные окна Glass и завершите загрузки.");return;
         }
         if(MessageBox.Show(Frame,"Будут удалены закладки, настройки, пароли, расширения, история и данные сайтов Glass. Скачанные файлы и внешние копии останутся. Закрыть Glass и очистить профиль?","Сброс Glass",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
@@ -108,11 +110,12 @@ sealed partial class Glass {
                     await addon.RemoveAsync();File.Delete(file);
                     if(System.Text.RegularExpressions.Regex.IsMatch(sid,@"^[a-p]{32}\z"))RemoveStoreFolder(Path.Combine(StoreRoot(profile),sid));
                 }
-                foreach(var x in pages.Values.ToArray())x.view.Dispose();
+                ClearSiteNotices();foreach(var x in pages.Values.ToArray())x.view.Dispose();
                 pages.Clear();
                 foreach(var grant in await profile.GetNonDefaultPermissionSettingsAsync())
                     await profile.SetPermissionStateAsync(grant.PermissionKind,grant.PermissionOrigin,CoreWebView2PermissionState.Default);
                 await profile.ClearBrowsingDataAsync();
+                ClearPersistentDownloadHistory();
                 foreach(var k in new[]{"sync","releases","device","account"})File.Delete(Path.Combine(DeviceRoot,k+".location"));
                 await ui.CoreWebView2.ExecuteScriptAsync("localStorage.clear();sessionStorage.clear();");
                 await ui.CoreWebView2.Profile.ClearBrowsingDataAsync();

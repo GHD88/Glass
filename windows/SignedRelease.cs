@@ -66,7 +66,7 @@ sealed partial class Glass {
         }catch(Exception){Note("Обновление не подготовлено. Проверьте папку и подпись.");}
         finally{
             checkingRelease=false;
-            if(pendingSetup!=staged)try{File.Delete(staged);}catch(IOException){}
+            if(pendingSetup!=staged)DeleteStagedUpdate(staged);
         }
     }
     void LaunchPending(){

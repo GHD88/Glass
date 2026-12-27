@@ -1,0 +1,11 @@
+#gesturePreferences .gestureSetting select{max-width:60%;min-width:0}
+#gesturePreferences .settings>p{margin:4px 8px 10px;line-height:1.55}
+.gestureTrainingGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.gestureTrainingGrid>div{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:9px;display:grid;gap:3px;min-width:0}
+.gestureTrainingGrid small{color:var(--muted);overflow-wrap:anywhere}
+#gesturePractice{height:142px;overflow:hidden;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;border:1px dashed var(--tint);background:var(--panel);border-radius:12px;cursor:crosshair;touch-action:none;user-select:none;text-align:center}
+#gesturePracticeDot{width:24px;height:24px;position:relative;border-radius:50%;border:2px solid var(--tint);box-shadow:0 0 16px var(--lit);background:var(--haze);pointer-events:none;transition:transform 150ms ease}
+#gesturePractice.practicing #gesturePracticeDot{transition:none}
+#gesturePracticeResult{min-height:38px;line-height:1.4}
+@media(prefers-reduced-motion:reduce){#gesturePracticeDot{transition:none}}
+.still #gesturePracticeDot,.eco #gesturePracticeDot{transition:none}

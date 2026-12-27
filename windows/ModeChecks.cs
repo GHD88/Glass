@@ -9,7 +9,7 @@ sealed partial class Glass {
     async Task<Glass> WaitPrivate(){
         for(int i=0;i<80;i++){
             await Task.Delay(150);
-            if(alternate!=null&&alternate.ready&&await alternate.Eval("document.readyState==='complete' && document.querySelectorAll('.card').length===3 && !!document.body.style.getPropertyValue('--dockInset')")=="true")break;
+            if(alternate!=null&&alternate.ready&&await alternate.Eval("document.readyState==='complete' && !!active() && !!document.body.style.getPropertyValue('--dockInset')")=="true")break;
         }
         Check("Embedded private mode",alternate!=null&&alternateOn&&alternate.ready&&alternate.incognito&&!alternate.TopLevel&&alternate.Visible&&!surface.Visible&&alternate.Parent==this&&alternate.ClientSize==ClientSize);
         return alternate;

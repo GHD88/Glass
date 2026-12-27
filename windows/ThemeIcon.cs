@@ -6,7 +6,7 @@ using System.Windows.Forms;
 sealed partial class Glass {
     string iconTheme;
     void SetThemeIcon(string name) {
-        if(name==iconTheme || Array.IndexOf(new[]{"Violet","Ocean","Emerald","Rose","Orange","Lagoon","Ruby"},name)<0)return;
+        if(name==iconTheme || Array.IndexOf(new[]{"Violet","Ocean","Emerald","Rose","Orange","Lagoon","Ruby","Clay"},name)<0)return;
         string file=Path.Combine(Application.StartupPath,"ui","icons",name+".ico");
         try {
             var next=new Icon(file,SystemInformation.IconSize);

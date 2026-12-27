@@ -83,6 +83,13 @@
 .clusterList label:has(:checked){background:var(--haze)}
 .clusterList small{max-width:30%;margin-left:auto;color:var(--muted)}
 .clusterList input{accent-color:var(--accent);width:17px;height:17px;flex:none}
+#clusterForm .clusterList label[hidden]{display:none}
+#clusterForm .clusterList span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#clusterForm .clusterList span small{display:block;max-width:none;overflow:hidden;text-overflow:ellipsis}
+#clusterForm .clusterTools,#clusterForm .clusterSave{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.clusterTools button{background:var(--soft);border-radius:11px;padding:8px 10px}
+#clusterTotal{margin-left:auto;color:var(--muted)}
+#clusterForm .clusterSave input{width:18px;height:18px;accent-color:var(--accent)}
 .pc04:not(.plainSearch) :is(#address,#search,#addressMatches){--query:color-mix(in srgb,var(--accent) 29%,var(--ink,#faf8ff));background-image:linear-gradient(112deg,color-mix(in srgb,var(--accent) 17%,transparent),transparent 60%,color-mix(in srgb,var(--accent) 8%,transparent));border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
 .pc04:not(.plainSearch) :is(#address,#search) input{caret-color:var(--accent);color:var(--query)}
 .pc04:not(.plainSearch) :is(#address,#search) input::placeholder{color:color-mix(in srgb,var(--query) 76%,var(--muted))}
@@ -91,6 +98,6 @@
 .pc04:not(.still,.plainSearch) :is(#address,#search,#addressMatches button){transition:border-color .22s ease,box-shadow .22s ease,color .18s ease}
 .pc04.living:has(#home[hidden])::before,.pc04.living #home[hidden],.pc04.living:has(#left[hidden])::before,.pc04.living #left[hidden] #home{animation:none!important}
 @keyframes liftGlass{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.pc04:not(.still) :is(#side,#library,#desk,#addressMatches,#config article){animation:liftGlass .14s ease-out}
+.pc04:not(.still) :is(#side,#library,#desk,#config article){animation:liftGlass .14s ease-out}
 @media(prefers-reduced-motion:reduce){.pc04 *,.pc04 *::before,.pc04 *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){.pc04 [aria-pressed=true],.pc04 .tab.current,.pc04 :focus-visible{outline:2px solid Highlight!important;outline-offset:-2px}}

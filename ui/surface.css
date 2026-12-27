@@ -7,7 +7,16 @@
  box-shadow:inset 0 1px #ffffff18,0 12px 40px #08041552;
  animation:none;
 }
-.pc04 #main #library{width:min(386px,calc(100vw - 14px))}
+ .pc04 #main #library{width:min(386px,calc(100vw - 110px));max-width:calc(100vw - 14px)}
+.pc04 #main #library[data-panel-side=left]{left:calc(var(--libraryRailInset,0px) + 7px);right:auto;max-width:calc(100vw - var(--libraryRailInset,0px) - 110px)}
+.pc04 #library #glassNotesHead{flex:none;padding:3px 4px 11px;border-bottom:1px solid var(--keyline);gap:9px}
+.pc04 #library #glassNotesHead h2{flex:1;margin:0;font-size:17px;font-weight:650;min-width:0}
+.pc04 #library #glassNotesScroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:2px 3px 5px}
+.pc04 #library .glassPlainNotes textarea{min-height:112px}
+.pc04 #library .glassPlainNoteHeader{flex-wrap:wrap}
+.pc04 #library .glassNoteConfirm{margin-top:8px;display:grid;gap:8px}
+.pc04 #library .glassNoteConfirm .line{flex-wrap:wrap}
+.pc04 #library .glassNoteConfirm small{color:var(--ink)}
 .pc04 #main #side{padding:14px;gap:10px}
 .pc04 #main :is(#side,#library).leaving[hidden]{display:flex!important;pointer-events:none}
 .pc04 #main:has(#library:not([hidden])) #left{visibility:visible}
@@ -15,7 +24,7 @@
 .pc04 #library .entry{border:0;border-radius:12px;padding:2px 6px}
 .pc04 #library .entry:hover,.pc04 #library .transfer:hover{background:var(--soft)}
 .pc04 #library .transfer{border-radius:12px;padding-inline:8px}
-.pc04 #library #filter,.pc04 #side #question{background:color-mix(in srgb,var(--surface) 93%,var(--ink));color:inherit;border:1px solid var(--keyline);border-radius:12px}
+.pc04 #library :is(#filter,#downloadFilter),.pc04 #side #question{background:color-mix(in srgb,var(--surface) 93%,var(--ink));color:inherit;border:1px solid var(--keyline);border-radius:12px}
 .pc04 #library h3{color:var(--tint);font-size:13px;font-weight:600}
 .pc04 #divider{top:12%;height:76%}
 .pc04 #bar #installFromStore{width:auto;padding-inline:12px;gap:7px;background:var(--haze);color:var(--ink);border:1px solid var(--keyline);font-size:13px;--sz:15px;white-space:nowrap}
@@ -77,3 +86,22 @@
 @keyframes railBloom{from{opacity:0;translate:-10px 0}}
 @keyframes menuIn{from{opacity:.25;clip-path:inset(0 0 12% round 14px)}to{opacity:1;clip-path:inset(0 round 14px)}}
 @media(prefers-reduced-motion:reduce){.pc04 *{transition:none!important;animation:none!important}}
+
+.pc04.still [data-tab-exit-frame],.pc04.eco [data-tab-exit-frame]{display:none}
+@media(prefers-reduced-motion:reduce){[data-tab-exit-frame]{display:none}}
+.pc04 #bar #installFromStore:not([hidden]){display:inline-flex;flex:none;background:color-mix(in srgb,var(--accent) 26%,var(--panel));color:var(--ink);border-color:var(--accent);min-height:32px}
+.pc04 #bar #installFromStore:not([hidden]):hover{background:var(--lit)}
+.pc04 #bar #installFromStore:not([hidden]):disabled{opacity:.65}
+/* Native protocol launch confirmation inside the trusted Glass chrome. */
+#dialog.externalAppConfirm{width:min(470px,calc(100vw - 32px));max-width:100%;overflow:auto}
+.externalAppConfirm .content{display:flex;flex-direction:column;gap:14px}
+.externalAppCard{display:flex;gap:13px;align-items:center;padding:13px 15px;border:1px solid color-mix(in srgb,var(--accent) 38%,transparent);border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.externalAppGlyph{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:13px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.externalAppGlyph svg{width:21px;height:21px}
+.externalAppCard div{display:grid;gap:4px;min-width:0}
+.externalAppCard b{font-size:16px;overflow-wrap:anywhere}
+.externalAppCard small{opacity:.7;overflow-wrap:anywhere}
+#dialog.externalAppConfirm .content p{margin:0;padding:0;line-height:1.55;overflow-wrap:anywhere}
+.externalAppHint{opacity:.8;font-size:12px}
+.externalAppButtons{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px}
+.externalAppButtons button{flex:1 1 124px;min-height:40px;height:auto;white-space:normal;overflow-wrap:anywhere}

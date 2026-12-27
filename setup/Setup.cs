@@ -7,7 +7,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.Linq;
 [assembly:AssemblyTitle("GLASS — Установка")]
-[assembly:AssemblyVersion("1.0.0.10")]
+[assembly:AssemblyVersion("1.0.0.40")]
 [assembly:AssemblyProduct("Glass 1.0")]
 
 sealed partial class Setup : Form {
@@ -50,7 +50,7 @@ sealed partial class Setup : Form {
     static void Register(){
         using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(uninstallKey)){
             key.SetValue("DisplayName","Glass 1.0");
-            key.SetValue("DisplayVersion","1.0.0.10");
+            key.SetValue("DisplayVersion","1.0.0.20");
             key.SetValue("InstallLocation",target);
             key.SetValue("DisplayIcon",Path.Combine(target,"Glass.exe"));
             key.SetValue("UninstallString","\""+removalPath+"\" --uninstall");
@@ -58,7 +58,7 @@ sealed partial class Setup : Form {
             key.SetValue("NoRepair",1);
         }
     }
-    static void RemovePayload(string folder){
+    static void RemovePayload(string folder,bool verifyOnly=false){
         string prefix=Path.GetFullPath(folder)+"\\";
         var files=new System.Collections.Generic.List<string>();
         var dirs=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -79,6 +79,7 @@ sealed partial class Setup : Form {
             }
             if(File.Exists(file))using(var check=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None)){}
         }
+        if(verifyOnly)return;
         foreach(var file in files)if(File.Exists(file))File.Delete(file);
         foreach(var dir in dirs.OrderByDescending(x=>x.Length).Concat(new[]{folder}))
             if(Directory.Exists(dir)&&!Directory.EnumerateFileSystemEntries(dir).Any())Directory.Delete(dir);
@@ -144,12 +145,25 @@ sealed partial class Setup : Form {
                 Process.Start(new ProcessStartInfo(temp,"--remove-files"){WorkingDirectory=Path.GetTempPath(),UseShellExecute=false});
                 return 0;
             }
-            if(MessageBox.Show("Удалить Glass 1.0 и его ярлыки? Закройте браузер перед удалением.\n\nПрофиль, закладки и настройки останутся на компьютере.","Glass",MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return 0;
-            RemovePayload(target);
+            bool keep;
+            using(var dialog=new RemovalDialog()){
+                if(dialog.ShowDialog()!=DialogResult.OK)return 0;
+                keep=dialog.KeepData;
+            }
+            if(!keep&&OtherGlassRunning())throw new IOException("Закройте все открытые окна Glass и повторите попытку.");
+            // Verify all installed files before changing the approved profile. If WebView2
+            // is still releasing its files, keep the installation and uninstall entry so
+            // the owner can close/retry instead of silently retaining the old welcome state.
+            RemoveInstalledFiles(target,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),keep);
             CleanupLinks();
-            MessageBox.Show("Glass 1.0 удалён. Профиль сохранён.","Glass");
+            MessageBox.Show(keep?"Glass 1.0 удалён. Профиль сохранён.":"Glass 1.0 и его профиль удалены.","Glass");
             return 0;
         }catch(Exception e){MessageBox.Show("Не удалось завершить удаление. Закройте Glass и повторите попытку.\n"+e.Message,"Glass");return 1;}
+    }
+    static void RemoveInstalledFiles(string folder,string localData,bool keep){
+        RemovePayload(folder,true);
+        if(!keep)DeleteGlassProfile(localData);
+        RemovePayload(folder);
     }
     static void Unpack(string root, IProgress<int> meter){
         string prefix=Path.GetFullPath(root).TrimEnd('\\')+"\\";
@@ -225,6 +239,23 @@ sealed partial class Setup : Form {
         try{
             Locate();
             using(var form=new Setup())form.Render("Installer.png");
+            using(var dialog=new RemovalDialog()){
+                if(!dialog.KeepData)return 11;
+                dialog.RenderForVerify("Uninstaller.png");
+            }
+            var area=new Rectangle(-1920,40,1920,1000);
+            if(CenterIn(area,new Size(940,600))!=new Point(-1430,240)||FitTo(area,2,964,622)>=2)return 12;
+            string local=Path.Combine(verifyRoot,"FakeLocal");
+            string profile=Path.Combine(local,"GlassBrowser");
+            Directory.CreateDirectory(Path.Combine(profile,"Sub"));
+            string unrelated=Path.Combine(local,"Keep.txt"), synthetic=Path.Combine(profile,"Sub","Test.txt");
+            File.WriteAllText(unrelated,"keep");
+            File.WriteAllText(synthetic,"synthetic");
+            using(var locked=File.OpenRead(synthetic)){try{DeleteGlassProfile(local);return 13;}catch(IOException){}}
+            if(!File.Exists(synthetic))return 14;
+            DeleteGlassProfile(local);
+            if(Directory.Exists(profile)||File.ReadAllText(unrelated)!="keep")return 15;
+            DeleteGlassProfile(local);
             target=Path.Combine(verifyRoot,"Моя папка","Glass");
             Stage(target);
             Register();
@@ -255,6 +286,7 @@ sealed partial class Setup : Form {
         finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(uninstallKey,false);}
     }
     [STAThread] static int Main(string[] args){
+        System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         if(args.Length==1&&args[0]=="--verify")return Verify();

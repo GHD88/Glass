@@ -21,3 +21,6 @@ Use case: stylized-concept. Create a premium widescreen 16:9 2048x1152 desktop w
 ## ui/wall/Orange.png
 
 Generate an ultra-wide 16:9 premium dark desktop wallpaper. Pure abstract glass art. Matte near-black espresso background, nearly black throughout entire center with a barely warm tint. Frame the empty central 65% with broad elegant undulating waves of molten transparent amber orange glass. One sweeping curved sculptural fold cropped into upper left corner, a larger sumptuous ribbon with a single curled fold along the bottom right sweeping up the extreme right edge. Rich tangerine and burnt orange, slim glints of bright honey and warm white along razor thin luminous edges, rich refraction and soft caustics, smooth dimensional polished blown glass. Minimalist, refined, deep shadows. All interest concentrated at both outer edges. No lettering, no icons, no UI, no particles, no flames, no objects, no purple.
+
+## ui/wall/Clay.svg
+Original vector glass ribbons, warm cream and terracotta. No third-party artwork or fonts redistributed.

@@ -1,0 +1,133 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Diagnostics;
+
+sealed partial class Glass {
+    // One atomic record per transfer. Separate Glass windows never overwrite
+    // each other's history. Only local path/size/date/status and the source site origin are recorded.
+    sealed class DownloadRecord {
+        public DownloadRecord(){}
+        public string id {get;set;}
+        public string path {get;set;}
+        public string sourceOrigin {get;set;}
+        public long started {get;set;}
+        public long received {get;set;}
+        public ulong? total {get;set;}
+        public bool complete {get;set;}
+        public bool active {get;set;}
+        public string reason {get;set;}
+        public int pid {get;set;}
+        public long processStart {get;set;}
+    }
+    static readonly long DownloadProcessStart=Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks;
+    static readonly int DownloadProcessId=Process.GetCurrentProcess().Id;
+    bool downloadHistoryError;
+    string DownloadHistoryRoot {get{return Path.Combine(DeviceRoot,"DownloadHistory");}}
+    static long DownloadNow(){return (long)(DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalMilliseconds;}
+    static bool HistoryKey(string key){Guid g;return Guid.TryParseExact(key,"N",out g);}
+    static bool HistoryPathValid(string path){
+        if(String.IsNullOrWhiteSpace(path)||path.Length>32760)return false;
+        try{return Path.IsPathRooted(path)&&String.Equals(path,Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase)&&!String.IsNullOrEmpty(Path.GetFileName(path));}
+        catch(Exception){return false;}
+    }
+    static bool HistoryOwnerAlive(DownloadRecord record){
+        if(!record.active||record.pid<=0)return false;
+        try{using(var p=Process.GetProcessById(record.pid))return !p.HasExited&&p.StartTime.ToUniversalTime().Ticks==record.processStart;}
+        catch(Exception){return false;}
+    }
+    void HistoryError(){
+        if(downloadHistoryError)return;
+        downloadHistoryError=true;Note("Не удалось сохранить или прочитать историю загрузок");
+    }
+    void SaveTransferHistory(Transfer d,bool closing=false){
+        if(incognito||resetting||d.op==null||!HistoryKey(d.historyId)||!HistoryPathValid(d.path))return;
+        var inProgress=!d.observed||d.active;
+        // Throttle progress metadata writes; start, completion and shutdown are immediate.
+        if(!closing&&inProgress&&d.savedHistory!=null&&DownloadNow()-d.historySavedAt<3000)return;
+        var record=new DownloadRecord{id=d.historyId,path=d.path,sourceOrigin=DownloadOrigin(d.sourceOrigin),started=d.started,received=Math.Max(0,d.received),total=d.total,
+            complete=d.complete,active=!closing&&!d.complete&&(inProgress||d.resume),
+            reason=closing&&!d.complete&&inProgress?"BrowserClosed":d.reason,
+            pid=DownloadProcessId,processStart=DownloadProcessStart};
+        string content=json.Serialize(record);
+        if(content==d.savedHistory)return;
+        string folder=DownloadHistoryRoot, file=Path.Combine(folder,d.historyId+".json"),tmp=null;
+        try{
+            Directory.CreateDirectory(folder);
+            // A history entry explicitly removed by a different regular window
+            // should not be resurrected by a late completion poll.
+            if(d.savedHistory!=null&&!File.Exists(file)){d.savedHistory=content;return;}
+            tmp=Path.Combine(folder,Guid.NewGuid().ToString("N")+".tmp");
+            using(var fs=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            using(var wr=new StreamWriter(fs,new System.Text.UTF8Encoding(false))){wr.Write(content);wr.Flush();fs.Flush(true);}
+            if(File.Exists(file))File.Replace(tmp,file,null);
+            else File.Move(tmp,file);
+            d.savedHistory=content;d.historySavedAt=DownloadNow();downloadHistoryError=false;
+        }catch(Exception){HistoryError();}
+        finally{if(tmp!=null){try{File.Delete(tmp);}catch(Exception){}}}
+    }
+    void RefreshDownloadHistory(){
+        if(incognito||resetting)return;
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var known=downloads.Values.Where(x=>HistoryKey(x.historyId)).ToDictionary(x=>x.historyId,StringComparer.OrdinalIgnoreCase);
+        try{
+            if(Directory.Exists(DownloadHistoryRoot))
+            foreach(var file in Directory.EnumerateFiles(DownloadHistoryRoot,"*.json",SearchOption.TopDirectoryOnly)){
+                string key=Path.GetFileNameWithoutExtension(file);
+                if(!HistoryKey(key))continue;
+                DownloadRecord record;
+                try{
+                    // Avoid malformed/oversized records blocking the remaining list.
+                    using(var s=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+                        if(s.Length>256000)continue;
+                        using(var reader=new StreamReader(s))record=json.Deserialize<DownloadRecord>(reader.ReadToEnd());
+                    }
+                    if(record==null||record.id!=key||!HistoryPathValid(record.path)||record.started<=0||record.started>253402300799999L||record.received<0)continue;
+                }catch(Exception){continue;}
+                seen.Add(key);
+                Transfer d;
+                if(known.TryGetValue(key,out d)){if(d.op!=null)continue;}
+                else{
+                    d=new Transfer{tab=-999,historyId=key,observed=true};
+                    downloads.Add(++sequence,d);
+                }
+                if(d.path!=record.path)d.existenceKnown=false;
+                d.path=record.path;d.sourceOrigin=DownloadOrigin(record.sourceOrigin);d.started=record.started;d.received=record.received;d.total=record.total;
+                d.complete=record.complete&&!record.active;d.external=!d.complete&&HistoryOwnerAlive(record);
+                d.active=false;d.resume=false;d.paused=false;
+                d.reason=d.complete?"":d.external?"OtherWindow":record.active?"BrowserClosed":record.reason??"";
+            }
+            foreach(var key in downloads.Where(x=>!String.IsNullOrEmpty(x.Value.historyId)&&!seen.Contains(x.Value.historyId)&&
+                    (x.Value.op==null||x.Value.observed&&!x.Value.active&&!x.Value.resume&&x.Value.savedHistory!=null)).Select(x=>x.Key).ToArray())downloads.Remove(key);
+            downloadHistoryError=false;
+        }catch(Exception){HistoryError();}
+    }
+    void SaveDownloadsOnClose(){
+        if(incognito||resetting)return;
+        foreach(var d in downloads.Values.Where(x=>x.op!=null)){CaptureTransfer(d);SaveTransferHistory(d,true);}
+    }
+    bool ForgetDownload(int id){
+        Transfer d;
+        if(!downloads.TryGetValue(id,out d))return false;
+        CaptureTransfer(d);
+        if(!d.observed||d.active||d.resume||d.external)return false;
+        try{
+            if(!incognito&&HistoryKey(d.historyId)&&Directory.Exists(DownloadHistoryRoot))File.Delete(Path.Combine(DownloadHistoryRoot,d.historyId+".json"));
+            downloads.Remove(id);return true;
+        }catch(Exception){HistoryError();return false;}
+    }
+    void ClearDownloadHistory(){
+        RefreshDownloadHistory();
+        foreach(var id in downloads.Keys.ToArray())ForgetDownload(id);
+        Transfers(true);
+    }
+    void ClearPersistentDownloadHistory(){
+        // Full profile reset is already separately confirmed and excludes active
+        // downloads. Only history metadata files are removed, never payloads.
+        if(incognito||!Directory.Exists(DownloadHistoryRoot))return;
+        foreach(var file in Directory.EnumerateFiles(DownloadHistoryRoot,"*",SearchOption.TopDirectoryOnly))
+            if((Path.GetExtension(file)==".json"||Path.GetExtension(file)==".tmp")&&HistoryKey(Path.GetFileNameWithoutExtension(file)))File.Delete(file);
+        downloads.Clear();
+    }
+}

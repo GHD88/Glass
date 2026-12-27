@@ -24,10 +24,12 @@ try{
  assert.deepEqual((await post({action:'load'})).data,data);
  const payload='Z'.repeat(80);
  assert.deepEqual(await post({action:'pull'},200,'sync'),{rev:0,payload:null,scope:'profile'});
- for(const scope of ['history','passwords']){
-    assert.equal((await post({action:'push',scope,rev:0,payload:scope+payload},200,'sync')).rev,1);
-    assert.equal((await post({action:'pull',scope},200,'sync')).payload,scope+payload);
+ for(const scope of ['history','passwords','avatar','device-links']){
+    assert.equal((await post({action:'push',scope,rev:0,payload:scope.replaceAll('-','')+payload},200,'sync')).rev,1);
+    assert.equal((await post({action:'pull',scope},200,'sync')).payload,scope.replaceAll('-','')+payload);
  }
+ assert.equal((await post({action:'push',scope:'profile-name',rev:0,payload:'N'+payload},200,'sync')).rev,1);
+ assert.equal((await post({action:'pull',scope:'profile-name'},200,'sync')).payload,'N'+payload);
  await post({action:'pull',scope:'other'},400,'sync');
  assert.equal((await post({action:'push',rev:0,payload},200,'sync')).rev,1);
  const race=await Promise.all(['a','b'].map(x=>post({action:'push',rev:1,payload:x+payload},200,'sync')));
@@ -36,7 +38,8 @@ try{
  await post({action:'logout'});await post({action:'pull'},401,'sync');
  token=(await post({...pair,login:'other-test',action:'register'})).token;
  assert.equal((await post({action:'pull'},200,'sync')).rev,0);
- for(const scope of ['history','passwords'])assert.equal((await post({action:'pull',scope},200,'sync')).rev,0);
+ for(const scope of ['history','passwords','avatar','device-links'])assert.equal((await post({action:'pull',scope},200,'sync')).rev,0);
+ assert.equal((await post({action:'pull',scope:'profile-name'},200,'sync')).rev,0);
  console.log('Concurrent writes, revocation and account isolation OK');
  console.log('Register, backup, logout, rejection, login, restore OK');
  const img=await sharp({create:{width:24,height:24,channels:3,background:'violet'}}).png().toBuffer();

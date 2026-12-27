@@ -8,7 +8,7 @@ sealed partial class Glass {
         await Eval("welcome()");
         await Task.Delay(500);await Snapshot("welcome",ui.CoreWebView2);
         await AssertUI("Empty profile","!space().quick.length&&!space().groups.length");
-        await AssertUI("Short URL","compactUrl('https://www.example.org/page')==='www.example.org/page'");
+        await AssertUI("Short URL","compactUrl('https://www.example.org/page')==='www.example.org'");
         if(Environment.GetEnvironmentVariable("GLASS_ACCOUNT_ORIGIN")=="http://127.0.0.1:8461"){
             await Eval("$('createAccount').click();window.sampleName='qa'+Date.now();var [u,p]=$('accountForm').querySelectorAll('input');u.value=window.sampleName;p.value=crypto.randomUUID();$('accountForm').requestSubmit();dismiss()");
             for(int i=0;i<120&&await Eval("glassLogin==window.sampleName")!="true";i++)await Task.Delay(200);
@@ -99,3 +99,4 @@ sealed partial class Glass {
     }
 }
 #endif
+

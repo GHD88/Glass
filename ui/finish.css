@@ -31,3 +31,9 @@
 .pc04 #tabs .tab.pinned:has(.sound){min-width:88px}
 #dialog:is(.menu,.overview) button:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
 @media(max-height:500px){#dialog.overview .dialogHead{padding:8px 18px}#tabFilters{margin:5px 0}}
+
+/* Short quick captions; retain full labels for assistive technology/tooltips. */
+.pc04 #actions .actionTiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pc04 #actions .actionTiles .row{padding-inline:3px;white-space:normal;text-align:center}
+.pc04 #actions .actionTiles .row>span:not(.ic){display:block;min-width:0;width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.2;text-align:center}
+@media(max-width:330px){.pc04 #actions .actionTiles{grid-template-columns:repeat(2,minmax(0,1fr))}}

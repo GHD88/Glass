@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Drawing;
@@ -12,6 +12,12 @@ using Microsoft.Web.WebView2.WinForms;
 using Args = System.Collections.Generic.Dictionary<string,object>;
 
 sealed partial class Glass {
+    bool welcomeUiReady,welcomeShellPresented,welcomeSignalSent;
+    void TrySendStartupWelcome(){
+        if(!welcomeUiReady||!welcomeShellPresented||welcomeSignalSent||IsDisposed)return;
+        welcomeSignalSent=true;
+        Send("welcomeReady",new{freshProfile=FreshWelcomePending()});
+    }
     readonly Timer timer=new Timer { Interval=900 };
     readonly Dictionary<int,Transfer> downloads=new Dictionary<int,Transfer>();
     HashSet<string> rules;
@@ -20,8 +26,36 @@ sealed partial class Glass {
     sealed class Transfer {
         public int tab;
         public CoreWebView2DownloadOperation op;
-        public bool paused;
+        public bool paused,observed,active,complete,resume;
+        public string path="",reason="",sourceOrigin="",historyId,savedHistory;
+        public long started;
+        public bool external,missing,existenceKnown;
+        public long historySavedAt;
+        public long received;
+        public ulong? total;
     }
+    void CaptureTransfer(Transfer d){
+        var op=d.op;if(op==null)return;
+        bool priorObserved=d.observed,priorActive=d.active,priorComplete=d.complete,priorResume=d.resume;long priorBytes=d.received;string priorPath=d.path,priorReason=d.reason;ulong? priorTotal=d.total;
+        // State is authoritative. Record it before optional properties, keep
+        // a completed snapshot even after its originating WebView is released.
+        try{
+            var state=op.State;
+            d.observed=true;d.active=state==CoreWebView2DownloadState.InProgress&&!d.complete;
+            if(state==CoreWebView2DownloadState.Completed){d.complete=true;d.active=false;d.paused=false;d.resume=false;}
+        }catch(Exception){}
+        try{string path=op.ResultFilePath;if(!String.IsNullOrEmpty(path))d.path=path;}catch(Exception){}
+        try{d.received=op.BytesReceived;}catch(Exception){}
+        try{d.total=op.TotalBytesToReceive;}catch(Exception){}
+        if(!d.complete)try{d.resume=op.CanResume;}catch(Exception){}
+        try{d.reason=op.InterruptReason.ToString();}catch(Exception){}
+        if(d.complete||d.active)d.reason="";
+        if(priorPath!=d.path)d.existenceKnown=false;
+        if(priorObserved!=d.observed||priorActive!=d.active||priorComplete!=d.complete||priorResume!=d.resume||priorPath!=d.path||priorReason!=d.reason||priorBytes!=d.received||priorTotal!=d.total)dirty=true;
+    }
+    bool TransferBusy(Transfer d){CaptureTransfer(d);return !d.observed||d.active;}
+    string lastTransferPayload;
+
     async Task InitializeView(WebView2 v,CoreWebView2Environment env) {
         if(!incognito){await v.EnsureCoreWebView2Async(env);return;}
         var options=env.CreateCoreWebView2ControllerOptions();
@@ -39,9 +73,12 @@ sealed partial class Glass {
         return rules;
     }
     void StartFeatures() {
+        RefreshDownloadHistory();
+        FormClosing+=delegate{SaveDownloadsOnClose();};
         timer.Tick+=delegate {
             if(statDirty)Stats();
-            if(dirty)Transfers();
+            if(dirty||downloads.Values.Any(d=>!d.observed||d.active))Transfers();
+            ReleaseDetachedDownloadPages();
             Sweep(false);
         };
         timer.Start();
@@ -68,9 +105,13 @@ sealed partial class Glass {
     void AttachFeatures(Page p,CoreWebView2 c,CoreWebView2Environment env){
 #if TEST
         c.SetVirtualHostNameToFolderMapping("sample.invalid", Path.Combine(Root,"testing"),CoreWebView2HostResourceAccessKind.Deny);
+        c.SetVirtualHostNameToFolderMapping("sample-frame.invalid", Path.Combine(Root,"testing"),CoreWebView2HostResourceAccessKind.Allow);
 #endif
         c.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
         c.WebResourceRequested+=(s,e)=>{
+#if TEST
+            if(DownloadFlowFixtureResponse(e,env)||ForegroundPopupFixtureResponse(e,env))return;
+#endif
             if(!filter||e.ResourceContext==CoreWebView2WebResourceContext.Document)return;
             if(exceptions.Count>0&&exceptions.Contains(SiteHost(c.Source)))return;
             if(Block(e.Request.Uri)){
@@ -80,21 +121,7 @@ sealed partial class Glass {
         };
         c.IsDocumentPlayingAudioChanged+=(s,e)=>Media(p);
         c.IsMutedChanged+=(s,e)=>Media(p);
-        c.DownloadStarting+=(s,e)=>{
-#if TEST
-            e.ResultFilePath=Path.Combine(Root,"testing","sample.txt");
-            e.Handled=true;
-#endif
-            var op=e.DownloadOperation;
-            if((Risky(e.ResultFilePath)||Risky(op.ResultFilePath))&&MessageBox.Show(Frame,"Файл может запускать код или изменять компьютер. Скачивайте только из доверенного источника.\n\n"+Path.GetFileName(e.ResultFilePath)+"\n"+SiteHost(op.Uri)+"\n\nПродолжить загрузку?","Проверка загрузки",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){e.Cancel=true;return;}
-            int id=++sequence;
-            downloads.Add(id,new Transfer{op=op,tab=p.id});
-            op.BytesReceivedChanged+=(x,y)=>dirty=true;
-            op.StateChanged+=(x,y)=>dirty=true;
-            dirty=true;
-            // Keep WebView2's own file prompts and safety dialogs enabled.
-            Note("Загрузка началась. Все загрузки — Ctrl+J");
-        };
+        c.DownloadStarting+=(s,e)=>HandleDownload(p,c,e);
     }
     void Media(Page p){
         if(!p.view.IsDisposed && p.loaded){
@@ -121,12 +148,20 @@ sealed partial class Glass {
                 return;
             }
             p.suspending=true;
-            if(p.checkVideo){
-                var pip=await c.ExecuteScriptAsync("!!document.pictureInPictureElement");
-                if(p.view.IsDisposed||Protected(p)||pip=="true"||Busy(p))return;
-                p.checkVideo=false;
-            }
+            // Even muted/silent video or a manually opened PiP must keep playing.
+            var navigation=p.navigation;
+            var activity=c.ExecuteScriptAsync("!!(document.pictureInPictureElement||[...document.querySelectorAll('video,audio')].some(v=>!v.paused&&!v.ended))");
+            if(await System.Threading.Tasks.Task.WhenAny(activity,System.Threading.Tasks.Task.Delay(600))!=activity)return;
+            var playing=await activity;
+#if TEST
+            if(manual)Log("Suspend readiness "+playing+" "+Protected(p)+" visible "+p.view.Visible+" busy "+Busy(p));
+#endif
+            if(p.view.IsDisposed||p.navigation!=navigation||Protected(p)||playing!="false"||Busy(p))return;
+            p.checkVideo=false;
             bool asleep=await c.TrySuspendAsync();
+#if TEST
+            if(manual)Log("Suspend response "+asleep+" protected "+Protected(p)+" busy "+Busy(p));
+#endif
             if(p.view.IsDisposed)return;
             if(Protected(p)||Busy(p)){Resume(p);return;}
             if(asleep)Lean(p,true);
@@ -172,7 +207,16 @@ sealed partial class Glass {
             }finally{p.capturing=false;}
         }catch(Exception){ /* A hidden or closed view has no live preview. */ }
     }
+    bool aiPageAccess;
+    int aiAccessEpoch;
+    bool CanReadForAI(){
+        if(aiPageAccess)return true;
+        Note("Разрешите чтение вкладок в панели ИИ или в настройках ИИ.");
+        return false;
+    }
     async void ReadText(Page p,string mode){
+        int epoch=aiAccessEpoch;
+        if(mode!="snippet"&&!CanReadForAI())return;
         if(p==null||p.id<1||p.view.IsDisposed||!p.loaded)return;
         try{
             var c=p.view.CoreWebView2;
@@ -181,44 +225,60 @@ sealed partial class Glass {
             const string page="(()=>{const root=document.querySelector('article,main,[role=main]')||document.body;return (root?.innerText||'').trim().slice(0,12001)})()";
             const string selection="(()=>{if(document.activeElement?.matches('input,textarea,[contenteditable=true]'))return '';return String(window.getSelection()||'').trim().slice(0,12001)})()";
             var result=await c.ExecuteScriptAsync((mode=="summary"||mode=="discuss")?page:selection);
-            if(p.view.IsDisposed||url!=c.Source)return;
+            if(p.view.IsDisposed||url!=c.Source||(mode!="snippet"&&epoch!=aiAccessEpoch))return;
             string text=json.Deserialize<string>(result)??"";
             bool cut=text.Length>12000;
             if(cut)text=text.Substring(0,Char.IsHighSurrogate(text[11999])?11999:12000);
             Send("source",new {tabId=p.id,mode,text,cut,uri=url});
         }catch(Exception){Note("Не удалось прочитать фрагмент страницы");}
     }
-    void Transfers(){
+    void Transfers(bool force=false){
         dirty=false;
         var items=new List<object>();
-        foreach(var pair in downloads.OrderByDescending(x=>x.Key)){
-            try{
-                var d=pair.Value;var op=d.op;
-                bool active=op.State==CoreWebView2DownloadState.InProgress;
-                items.Add(new{id=pair.Key,name=Path.GetFileName(op.ResultFilePath),received=op.BytesReceived,total=op.TotalBytesToReceive,
-                    risky=Risky(op.ResultFilePath),active,complete=op.State==CoreWebView2DownloadState.Completed,paused=active&&d.paused,resume=op.CanResume&&(!active||d.paused)});
-            }catch(Exception){ /* The underlying runtime may have released the operation. */ }
+        foreach(var pair in downloads.OrderByDescending(x=>x.Value.started).ThenByDescending(x=>x.Key)){
+            var d=pair.Value;CaptureTransfer(d);SaveTransferHistory(d);
+            if(d.complete&&(force||!d.existenceKnown)){d.missing=!File.Exists(d.path);d.existenceKnown=true;}
+            if(!d.observed&&String.IsNullOrEmpty(d.path))continue;
+            items.Add(new{id=pair.Key,name=Path.GetFileName(d.path),received=d.received,total=d.total,started=d.started,
+                sourceOrigin=d.sourceOrigin,missing=d.complete&&d.missing,external=d.external,risky=Risky(d.path),active=!d.observed||d.active,complete=d.complete,paused=d.active&&d.paused,
+                resume=d.resume&&(!d.active||d.paused),reason=d.reason,verifying=d.active&&!d.paused&&d.total.HasValue&&d.total.Value>0&&d.received>=0&&(ulong)d.received>=d.total.Value});
         }
-        Send("transfers",new{items});
+        // Poll while active, even if a native byte/state callback is missing.
+        // Suppress identical snapshots so the list never steals focus.
+        string payload=json.Serialize(items);
+        if(force||payload!=lastTransferPayload){lastTransferPayload=payload;Send("transfers",new{items});}
     }
     void ControlTransfer(string name,int id){
         Transfer d;
         if(!downloads.TryGetValue(id,out d))return;
-        var op=d.op;
-        if(name=="pauseFile"){op.Pause();d.paused=true;}
-        if(name=="resumeFile"&&op.CanResume){op.Resume();d.paused=false;}
-        if(name=="cancelFile"){op.Cancel();d.paused=false;}
-        if((name=="showFile"||name=="openFile")&&op.State==CoreWebView2DownloadState.Completed){
-            string path=op.ResultFilePath;
-            if(File.Exists(path)){
-                if(name=="openFile"&&Risky(path)&&MessageBox.Show(Frame,"Запустить потенциально опасный файл?\n"+Path.GetFileName(path),"Glass",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-                if(name=="openFile")Process.Start(new ProcessStartInfo(path){UseShellExecute=true,Verb="open"});
-                else Process.Start("explorer.exe","/select,\""+path+"\"");
+        CaptureTransfer(d);
+        try{
+            if(name=="pauseFile"&&d.active){d.op.Pause();d.paused=true;d.historySavedAt=0;}
+            if(name=="resumeFile"&&d.resume){d.op.Resume();d.paused=false;d.historySavedAt=0;}
+            if(name=="cancelFile"&&(d.active||d.resume)){d.op.Cancel();d.paused=false;d.historySavedAt=0;}
+            if(name=="visitDownloadSource"){
+                var origin=DownloadOrigin(d.sourceOrigin);
+                if(!String.IsNullOrEmpty(origin))Send("downloadSource",new{uri=origin});
+                return;
             }
-            else Note("Файл перемещён или удалён");
-        }
-        dirty=true;
+            if((name=="showFile"||name=="openFile")&&d.complete){
+                string path=d.path;
+                if(File.Exists(path)){
+                    d.missing=false;d.existenceKnown=true;
+#if TEST
+                    if(testDownloadActions){Log("Requested "+name+" "+Path.GetFileName(path));return;}
+#endif
+                    if(name=="openFile"&&Risky(path)&&MessageBox.Show(Frame,"Открыть потенциально опасный файл?\n"+Path.GetFileName(path),"Glass",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    if(name=="openFile")Process.Start(new ProcessStartInfo(path){UseShellExecute=true,Verb="open"});
+                    else Process.Start("explorer.exe","/select,\""+path+"\"");
+                }else{d.missing=true;d.existenceKnown=true;Note("Файл перемещён или удалён");}
+            }
+        }catch(Exception){Note("Не удалось выполнить действие с загрузкой");}
+        finally{dirty=true;Transfers();}
     }
+#if TEST
+    bool testDownloadActions;
+#endif
     void FeatureCommand(string command,Args a,Page p){
         switch(command){
             case "resetGlass":ResetGlass();break;
@@ -233,6 +293,13 @@ sealed partial class Glass {
                     Process.Start(new ProcessStartInfo(Application.ExecutablePath,(incognito?"--private ":"")+"--move "+ticket){UseShellExecute=false});
                 break;
             }
+            case "vaultEditAuthorize":BeginInvoke(new Action(()=>AuthorizeVaultEdit(a)));break;
+            case "cardsManage":BeginInvoke(new Action(ManageLocalCards));break;
+            case "cardsFill":BeginInvoke(new Action(()=>FillLocalCard(p,a)));break;
+            case "profileLockStatus":ProfileLockCommand(command);break;
+            case "profileLockEnable":case "profileLockDisable":case "profileLockNow":BeginInvoke(new Action(()=>ProfileLockCommand(command)));break;
+            case "trayBackground":TrayBackgroundOption(a);break;
+            case "trayHide":BeginInvoke(new Action(HideTrayBackground));break;
             case "floatVideo":FloatVideo(p);break;
             case "clearForms":if(!incognito)ClearForms((bool)a["passwords"]);break;
             case "searchTint":SetSearchTint(a);break;
@@ -245,14 +312,38 @@ sealed partial class Glass {
             case "extUpdate":case "extList":case "extAdd":case "extEnable":case "extRemove":Extensions(command,a);break;
             case "readArticle":case "findWords":case "readPage":case "stopReading":ReadForTools(command,a,p);break;
             case "models":case "localChat":case "cancelLocal":Local(command,a);break;
-            case "extractTabs":ExtractTabs(a);break;
+            case "windowLayout":ShareWindowLayout(ArcString(a,"style",16));break;
+            case "chatVisible":WatchChatDismissal(a.ContainsKey("visible")&&Object.Equals(a["visible"],true));break;
+            case "aiPageAccess":{
+                object value;
+                bool enabled=a.TryGetValue("enabled",out value)&&value is bool&&(bool)value;
+                if(enabled!=aiPageAccess){aiAccessEpoch++;aiPageAccess=enabled;}
+                if(!enabled){
+                    ArcHideHover();arcImage=null;arcImageToken="";arcImageReview=null;arcImageReviewToken="";
+                }
+                break;
+            }
+            case "extractTabs":if(CanReadForAI())ExtractTabs(a);break;
+            case "arcImagePrefs":ArcPrefs(a);break;
+            case "arcExtract":ArcExtract(p,a);break;
+            case "arcInsert":ArcInsert(a);break;
+            case "arcTranslateReview":ArcTranslateImageReview(a);break;
+            case "arcModels":case "arcChat":case "arcOcr":case "arcCancel":ArcModelCommand(command,a);break;
+            case "bumperGatewayModels":case "bumperGatewayChat":case "bumperGatewayCancel":BumperGateway(command,a);break;
+            case "bumperGeminiStatus":case "bumperGeminiConfigure":case "bumperGeminiRemove":case "bumperGeminiAllow":case "bumperGeminiModels":case "bumperGeminiChat":case "bumperGeminiCancel":case "bumperOfflineMode":BumperGemini(command,a);break;
+            case "bumperSpeechPlay":case "bumperSpeechStop":BumperSpeechCommand(command,a);break;
+            case "arcShotOcr":ArcShotOcr(Number(a,"request"),a);break;
+            case "bumperRead":BumperRead(p,a);break;
+            case "bumperCapture":BumperCapture(p,a);break;
+            case "bumperOcr":case "bumperImageChat":case "bumperCancel":BumperImageTask(command,a);break;
             case "peek":ShowPeek(a);break;
             case "hidePeek":HidePeek();break;
-            case "uiReady":Frame.SyncFrame();if(!incognito)RestoreAccount();if(initialUrl==null&&moveTicket==null&&!incognito)Send("welcomeReady",new{});inputAt=startup.ElapsedMilliseconds;frozen=null;RefreshPower();if(moveTicket!=null){Send("moveReady",new{token=moveTicket});moveTicket=null;}
+            case "uiReady":Frame.SyncFrame();if(!incognito)RestoreAccount();welcomeUiReady=initialUrl==null&&moveTicket==null&&!incognito&&modeHost==null&&!Shell.Contains("?");ShellUiHandshake();TrySendStartupWelcome();inputAt=startup.ElapsedMilliseconds;frozen=null;RefreshPower();if(moveTicket!=null){Send("moveReady",new{token=moveTicket});moveTicket=null;}
                 if(!incognito)DeviceCommand("deviceInfo",a);
                 Stats();
                 if(initialUrl!=null){Send("popup",new{uri=initialUrl});initialUrl=null;}
                 break;
+            case "welcomePresented":AcknowledgeFreshWelcome();break;
             case "measure":Measure();break;
             case "sleepAll":Sweep(true);break;
             case "preferences":
@@ -271,12 +362,11 @@ sealed partial class Glass {
             case "mute":
                 if(p!=null&&p.loaded)p.view.CoreWebView2.IsMuted=!p.view.CoreWebView2.IsMuted;
                 break;
-            case "forgetDownloads":
-                foreach(var key in downloads.Where(x=>x.Value.op.State==CoreWebView2DownloadState.Completed).Select(x=>x.Key).ToList())downloads.Remove(key);
-                Transfers();break;
-            case "downloads":Transfers();break;
+            case "forgetDownloads":ClearDownloadHistory();break;
+            case "forgetDownload":RefreshDownloadHistory();ForgetDownload(Number(a,"id"));Transfers(true);break;
+            case "downloads":RefreshDownloadHistory();Transfers(true);break;
             case "folder":Process.Start("explorer.exe","shell:Downloads");break;
-            case "pauseFile":case "resumeFile":case "cancelFile":case "showFile":case "openFile":
+            case "pauseFile":case "resumeFile":case "cancelFile":case "showFile":case "openFile":case "visitDownloadSource":
                 ControlTransfer(command,Number(a,"id"));break;
             case "defaultBrowser":
                 if(!incognito)BeginInvoke(new Action(RegisterBrowser));

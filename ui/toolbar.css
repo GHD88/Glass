@@ -133,4 +133,40 @@
 #dialog .addonQuick button[role=switch],#addonList .addonQuick button[role=switch]{display:block;position:relative;box-sizing:border-box;width:38px;height:22px;min-height:22px;max-height:22px;padding:0;border:0;flex:0 0 38px}
 .addonQuick button[role=switch]::before{inset:50% auto auto 3px;transform:translateY(-50%);transition:left .17s}
 .addonQuick button[role=switch][aria-checked=true]::before{left:19px}
-#installFromStore{display:none!important}
+#installFromStore[hidden]{display:none!important}
+
+/* Extensions manager and toolbar list */
+.extensionManager{display:grid;gap:14px;min-width:0}
+.extensionHero{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px;border:1px solid var(--soft);border-radius:16px;background:var(--soft);background:linear-gradient(125deg,color-mix(in srgb,var(--accent,#a458ff) 15%,transparent),var(--soft))}
+.extensionHero h3{margin:4px 0!important;font-size:26px;letter-spacing:-.03em}
+.extensionHero p,.extensionManager #extensionCount{margin:0!important}
+.extensionManager #extensionCount:empty{display:none}
+.extensionHero small{font-size:10px;font-weight:700;letter-spacing:.15em}
+.extensionEmblem{display:grid;place-items:center;flex:none;width:36px;height:36px;background:var(--soft);color:inherit;border:1px solid var(--soft);border-radius:11px}
+.extensionHero .extensionEmblem{width:50px;height:50px;border-radius:15px}
+.extensionControls,.extensionFilters{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.extensionSearchBox{flex:1 1 190px;display:flex;gap:8px;align-items:center;padding:0 10px;min-width:0;background:var(--soft);border:1px solid var(--soft);border-radius:10px}
+.extensionManager #extensionSearch{flex:1;min-width:0;max-width:none;width:100%;margin:0;padding:8px 0;border:0;background:transparent;color:inherit}
+.extensionFilters button,.extensionActions button{min-height:34px;padding:4px 10px;background:var(--soft);color:inherit;border:1px solid var(--soft);border-radius:9px}
+.extensionFilters button[aria-pressed=true],.extensionActions button[aria-pressed=true]{background:color-mix(in srgb,var(--accent,#a458ff) 24%,var(--soft));border-color:var(--accent,#a458ff)}
+.extensionFilters button:hover,.extensionActions button:hover,.addonQuick button:hover:not(:disabled){filter:brightness(1.15)}
+.extensionManager :focus-visible,#addonShort :focus-visible{outline:2px solid var(--accent,#a458ff);outline-offset:2px}
+#addonList.extensionCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:10px}
+.extensionCard{display:grid;min-width:0;gap:9px;padding:12px;background:var(--soft);border:1px solid var(--soft);border-radius:13px}
+.extensionCardHead{display:flex;gap:9px;align-items:center}
+.extensionCardTitle{flex:1;min-width:0;overflow-wrap:anywhere}
+.extensionCard h4,.extensionCard p{margin:0!important}
+.extensionCardMeta,.extensionActions{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.extensionCardMeta,.extensionCardTitle small{font-size:12px}
+.extensionState{border:1px solid var(--soft);border-radius:20px;padding:2px 6px}
+.extensionState.is-enabled{border-color:var(--accent,#a458ff)}
+.extensionActions button:last-child{margin-inline-start:auto}
+#addonList .extensionCard button[role=switch]{display:block;position:relative;box-sizing:border-box;width:38px;height:22px;min-height:22px;max-height:22px;padding:0;border:0;flex:0 0 38px}
+.extensionCard button[role=switch]{background:var(--line);border-radius:15px}.extensionCard button[role=switch][aria-checked=true]{background:var(--accent)}.extensionCard button[role=switch]::before{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:var(--ink);inset:50% auto auto 3px;transform:translateY(-50%)}
+.extensionCard button[role=switch][aria-checked=true]::before{left:19px;background:white}
+.extensionEmpty,.extensionNotice{grid-column:1/-1;padding:13px;border:1px dashed var(--soft);border-radius:12px}
+.extensionSources{padding:10px 12px;border:1px solid var(--soft);border-radius:12px}
+.extensionSources summary{cursor:pointer;font-weight:650}
+#addonShort .extensionPopupRow{padding:5px;border:1px solid var(--soft);border-radius:10px;margin-bottom:6px}
+#addonShort .extensionPopupRow .launchAddon:disabled{opacity:.62;cursor:default}
+#addonShort .extensionPopupRow .launchAddon small{display:block;font-size:11px}

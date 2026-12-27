@@ -11,6 +11,7 @@ using Args=System.Collections.Generic.Dictionary<string,object>;
 sealed partial class Glass{
     readonly HttpClient online=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){Timeout=TimeSpan.FromSeconds(60),MaxResponseContentBufferSize=1024*1024};
     CancellationTokenSource hintsRequest,gemRequest;
+    int hintToken;
     string gemKey="";
     int dockSpace=72;
     readonly System.Diagnostics.Stopwatch startup=System.Diagnostics.Stopwatch.StartNew();
@@ -43,12 +44,15 @@ sealed partial class Glass{
             field.Clear();Send("gemStatus",new{available=gemKey.Length>0});
         }
     }
+    void CancelHints(Args a){if(hintsRequest!=null&&hintToken==Number(a,"token"))hintsRequest.Cancel();}
     async void Suggest(Args a){
-        if(incognito)return;
+        if(incognito||!ModeActive||FrameIconic()||!shellPresented)return;
         var q=Convert.ToString(a["text"]);
-        if(q.Length<1||q.Length>100||!System.Text.RegularExpressions.Regex.IsMatch(q,@"^[\p{L}\p{M}\d -]+$"))return;
+        if(q.Length<1||q.Length>64||!System.Text.RegularExpressions.Regex.IsMatch(q,@"\A[\p{L}\p{M}]+(?: +[\p{L}\p{M}]+)*\z"))return;
         if(hintsRequest!=null)hintsRequest.Cancel();
-        var request=hintsRequest=new CancellationTokenSource(10000);
+        hintToken=Number(a,"token");
+        var token=hintToken;
+        var request=hintsRequest=new CancellationTokenSource(3800);
         try{
             string engine=Convert.ToString(a["engine"]),url;
             switch(engine){
@@ -65,7 +69,7 @@ sealed partial class Glass{
                 if(!response.IsSuccessStatusCode||request.IsCancellationRequested)return;
                 var data=json.Deserialize<object[]>(Encoding.UTF8.GetString(await response.Content.ReadAsByteArrayAsync()));
                 var items=((IEnumerable)data[1]).Cast<object>().OfType<string>().Where(x=>x.Length<=160).Take(5).ToArray();
-                Send("webHints",new{token=Number(a,"token"),engine,text=q,items});
+                if(hintsRequest==request&&!request.IsCancellationRequested&&ModeActive&&!FrameIconic())Send("webHints",new{token,engine,text=q,items});
             }
         }catch(Exception ex){
 #if TEST

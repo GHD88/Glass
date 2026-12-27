@@ -1,0 +1,62 @@
+.arcTool,.arcFields{display:grid;gap:12px;min-width:0}
+.arcTool h3,.arcTool p{margin:4px 0}
+.arcFields label{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:600}
+.arcFields :is(input:not([type=color]),textarea,select){width:100%;min-width:0;box-sizing:border-box;padding:8px 10px}
+.arcFields textarea{min-height:84px;resize:vertical}
+.arcFields output{display:block;font-variant-numeric:tabular-nums;font-size:26px;font-weight:600;padding:14px;overflow-wrap:anywhere}
+.arcTool .line{flex-wrap:wrap}
+.arcThemePreview{display:grid;place-items:center;min-height:130px;background-size:cover;background-position:center;border-radius:20px;gap:10px;padding:12px;color:#fff;overflow:hidden;font-size:14px}
+.arcThemePreview>span{font-size:21px;letter-spacing:7px}
+.arcThemePreview>div{border-radius:var(--arc-demo-radius,20px);padding:10px 24px;border:1px solid var(--arc-demo);background:color-mix(in srgb,var(--arc-demo) 25%,rgb(14 12 23 / var(--arc-demo-alpha)));backdrop-filter:blur(var(--arc-demo-blur))}
+.arcThemePreview.arcDemoLight>div{background:color-mix(in srgb,var(--arc-demo) 20%,rgb(255 255 255 / var(--arc-demo-alpha)));color:#211821}
+.arcThemePreview[data-surface=solid]>div{background:color-mix(in srgb,var(--arc-demo) 18%,#252331)}
+.arcThemePreview[data-surface=solid].arcDemoLight>div{background:color-mix(in srgb,var(--arc-demo) 18%,white)}
+.arcRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:9px 0;min-width:0}
+.arcRow b{flex:1;min-width:68px;overflow-wrap:anywhere}.arcRow i{width:18px;height:18px;flex:none;border-radius:50%;border:1px solid var(--line)}
+.arcRow button,.arcNotice button{padding:7px 10px;height:auto;min-height:30px}
+.arcMonthHead{display:flex;align-items:center;justify-content:space-between}
+.arcMonthHead button{padding:6px 14px;font-size:20px}
+.arcCalendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.arcCalendarGrid span{font-size:11px;color:var(--tint);padding:4px 0}
+.arcCalendarGrid button{min-width:0;height:35px;padding:0;position:relative;font-variant-numeric:tabular-nums}
+.arcCalendarGrid button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 25%,transparent);outline:1px solid var(--accent)}
+.arcCalendarGrid button i{position:absolute;width:4px;height:4px;bottom:3px;left:calc(50% - 2px);background:var(--accent);border-radius:50%}
+.arcNotesGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
+.arcNotesGrid article,.arcBoardPreview>div{background:color-mix(in srgb,var(--note-color) 20%,var(--panel));border:1px solid color-mix(in srgb,var(--note-color) 60%,transparent);border-radius:13px;padding:10px;min-width:0;overflow-wrap:anywhere}
+.arcNotesGrid article p{white-space:pre-wrap;max-height:160px;overflow:auto}
+.arcNotesGrid button{padding:5px 8px;min-height:28px;font-size:12px}
+.arcWidget{position:relative;display:grid;gap:8px}
+.arcWidgetBody{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+#widgets .arcWidgetBody small{margin:0;display:block}
+.arcWidget p{margin:0;color:var(--tint);font-size:13px}
+.arcWeatherTemp{font-size:32px;font-variant-numeric:tabular-nums}
+.arcBrief{display:grid;gap:3px;font-size:13px}.arcBrief time{font-size:11px;color:var(--tint)}
+.arcBoardPreview>div{white-space:pre-wrap;font-size:12px}
+#widgets .arcGrip{position:absolute;top:7px;right:9px;padding:0!important;font-size:22px;line-height:1;height:28px;width:28px;opacity:.72}
+#widgets section:has(.arcGrip){position:relative;padding-right:42px}
+#widgets .arcGrip:focus,#widgets .arcGrip:hover{opacity:1}
+#arcQrOutput{display:grid;place-items:center;overflow-wrap:anywhere}
+#arcQrOutput svg{max-width:100%;height:auto;background:white;border-radius:8px}
+.arcNotice{padding:10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;overflow-wrap:anywhere}
+.arcNotice.unread{border-left:3px solid var(--accent)}
+.arcBell{position:relative}
+.arcBell[data-arc-count]:not([data-arc-count=""])::after{content:attr(data-arc-count);position:absolute;right:-3px;top:-3px;background:var(--accent);color:#fff;font-size:10px;font-weight:bold;border-radius:9px;min-width:16px;padding:2px;text-align:center}
+
+/* Compact personal-tool dialogs: no giant empty canvas, readable fields and
+   scrollable event/note lists, without shrinking calendar touch targets. */
+#dialog:is(.arcCalendar,.arcBoard,.arcNotifications){width:min(440px,100%);max-width:100%}
+#dialog:is(.arcCalendar,.arcBoard,.arcNotifications) .arcTool{gap:9px}
+#dialog.arcCalendar #arcEventForm{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#dialog.arcCalendar #arcEventForm label:nth-child(3),#dialog.arcCalendar #arcEventForm>button{grid-column:1/-1}
+#dialog.arcCalendar .arcCalendarGrid{gap:3px}
+#dialog.arcCalendar .arcCalendarGrid button{height:31px}
+#dialog.arcBoard #arcBoardForm{gap:7px}
+#dialog.arcBoard #arcBoardText{min-height:64px}
+#dialog.arcBoard .arcNotesGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:350px){#dialog.arcBoard .arcNotesGrid{grid-template-columns:1fr}}
+
+.arcSourceLink{color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}.arcSourceLink:hover,.arcSourceLink:focus-visible{color:var(--accent)}
+
+/* Native pages stay visible beside this compact notification flyout. */
+.pc04 #overlay.floating #dialog.arcNotifications{width:min(380px,calc(100vw - 24px));max-height:460px;border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
+#dialog.arcNotifications .content{min-height:0;overflow:auto;overscroll-behavior:contain}

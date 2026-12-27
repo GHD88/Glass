@@ -1,8 +1,10 @@
 'use strict';
 let meterTimer,latestUsage;
 function syncOptions(){
+    if(typeof glassArcAI!=='undefined')glassArcAI.sync();
     const {rest,filter,eco,allowed}=pref.pc;
     host('preferences',{rest,filter,eco,allowed,logins:!!pref.pc.logins,forms:!!pref.pc.forms,noPasswords:pref.pc.noPasswords||[],denied:pref.pc.denied||[]});
+    trayPreferences();
     document.body.classList.toggle('eco',eco);
     if(eco){hidePeek();thumbnails.clear()}
 }
@@ -27,12 +29,9 @@ function stopTasks(){
     clearInterval(meterTimer);meterTimer=null;latestUsage=null;
 }
 function openTasks(){
-    if(libraryType==='tasks'){closeLibrary();return}
-    if(!libraryType)libraryFocus=isFlyout()?flyFocus:rememberFocus();
-    dismiss();
-    if(!$('side').hidden){suspendedView=viewMode;concealPanel($('side'));paired=false}
-    libraryVersion++;libraryType='tasks';
-    const panel=$('library');revealPanel(panel);
+    const side=requestedLibrarySide();
+    if(libraryType==='tasks'&&librarySide()===side){closeLibrary();return}
+    const {panel}=beginLibraryPanel('tasks',{side});
     panel.innerHTML=`<div id="taskHead">${ico('monitor')}<strong>Диспетчер задач</strong>${button('closeLibrary','x','Закрыть')}</div>
     <div id="meter"><div><small>Память</small><b id="ram">…</b></div><div><small>Процессор</small><b id="usageCpu">…</b></div><div><small>Во сне</small><b id="nap">…</b></div></div>
     <div id="energy">${ecoRow()}</div>

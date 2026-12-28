@@ -27,8 +27,9 @@ window.glassArc=(()=>{
   function placement(){
     if(!barAnchor||!bookAnchor)return;
     const sidebar=document.body.classList.contains('vertical')&&!document.body.classList.contains('focused');
-    const side=sidebar&&mode()==='arctic'&&innerWidth>=1010;
-    const top=sidebar&&['arc','compact'].includes(mode())&&innerWidth>=1120;
+    // A style owns its chrome at every window width. Resize only changes dimensions.
+    const side=sidebar&&mode()==='arctic';
+    const top=sidebar&&['arc','compact'].includes(mode());
     document.body.classList.toggle('arcTopChrome',top);
     document.body.classList.toggle('arcSideChrome',side);
     const bar=$('bar'),shelf=$('bookShelf'),dest=side?$('rail'):top?$('strip'):$('left');
@@ -61,7 +62,7 @@ window.glassArc=(()=>{
       if(!grip||!address)return;
       const r=address.getBoundingClientRect(),width=grip.getBoundingClientRect().width;
       const room=(r.width+width*2-200)/2;
-      const next=Math.round(Math.max(15,Math.min(room,total-r.left+width)));
+      const next=Math.round(Math.max(15,Math.min(room,total-r.left+width,innerWidth<1120?20:Infinity)));
       if(Math.abs(next-width)>=1)document.body.style.setProperty('--arcGrip',next+'px');
     }
   }

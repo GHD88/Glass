@@ -157,7 +157,7 @@ function wakeTab(id){
 }
 function railLayout(){
     if(!isDesktop)return;
-    const on=!focusMode&&!(pair.includes(activeTabId)&&innerWidth<970)&&!!pref.pc?.vertical&&innerWidth>=820;
+    const on=!focusMode&&!!pref.pc?.vertical;
     if(on!==document.body.classList.contains('vertical')){
         document.body.classList.toggle('vertical',on);
         $('rail').hidden=!on;renderStrip();position();
@@ -855,7 +855,7 @@ function desktopAction(action,arg){
         if(!incognito){glassArc.action('orientation');break;}
         opt.vertical=!opt.vertical;save();railLayout();
         if(modal==='settings')settings();else dismiss();
-        if(opt.vertical&&$('rail').hidden)toast('Боковая панель появится в более широком окне');
+        if(opt.vertical&&focusMode)toast('Боковая панель появится после выхода из режима фокуса');
         break;
     case 'endPrivate':
         confirmAction('Завершить инкогнито?','Все приватные вкладки закроются. Скачанные файлы останутся на компьютере.',()=>host('endPrivate'));

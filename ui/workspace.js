@@ -378,7 +378,7 @@ function anchorFlyout(){
         el.style.cssText='top:'+top+'px;left:'+Math.max(6,innerWidth-el.offsetWidth-12)+'px;max-height:'+Math.min(460,Math.max(100,bottom-top-8))+'px;';
         position();return;
     }
-    const visibleTool=(id,act)=>elementPanelSide($(id))?$(id):document.querySelector('#arcRail [data-act='+act+']')||anchor;
+    const visibleTool=(id,act)=>{const main=$(id),fallback=document.querySelector('#arcRail [data-act='+act+']');return elementPanelSide(main)?main:elementPanelSide(fallback)?fallback:document.querySelector('#bar [data-act=menu]')||anchor};
     const r=(modal==='gMenu'?$('glassCommandButton'):modal==='profileMenu'?(elementPanelSide($('profileButton'))?$('profileButton'):$('glassCommandButton')):modal==='translateNow'?visibleTool('translateButton','translateNow'):modal==='recentFiles'?visibleTool('transfers','recentFiles'):modal==='addons'?visibleTool('addonButton','addons'):modal==='menu'?document.querySelector('#bar [data-act=menu]'):modal==='tablist'?(elementPanelSide(anchor)&&anchor.dataset.act==='tablist'?anchor:$('gtTabSearch')||document.querySelector('#strip [data-act=tablist]')):anchor)?.getBoundingClientRect();
     if(modal==='splitPicker'&&!$('page').hidden&&$('left').clientWidth>=730&&!pair.includes(activeTabId)){
         const box=$('page').getBoundingClientRect(),width=$('left').getBoundingClientRect().right-box.right-14;
@@ -555,6 +555,7 @@ function workspaceAction(action,arg){
         ['new','plus','Новая вкладка','','Ctrl+T'],['incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито','','Ctrl+Shift+N'],
         ...(incognito?[['endPrivate','x','Завершить инкогнито']]:[]),
         ...(!t.home&&!t.config?[['phoneQR','layout-grid','На телефон · QR-код'],['article','book-open-text','Режим чтения','','F9'],['translateNow','languages','Перевести страницу'],['floatVideo','monitor','Картинка в картинке','','Ctrl+Shift+P']]:[]),
+        ...(document.body.classList.contains('arcTopChrome')&&innerWidth<=575?[['forward','arrow-right','Вперёд'],['bookmark','bookmark','Добавить в закладки','','Ctrl+D']]:[]),
         ['split','columns-2',pair.includes(activeTabId)?'Завершить разделение':'Две страницы','','Ctrl+Shift+D'],
         ['focusMode','maximize-2',focusMode?'Выйти из фокуса':'Режим фокуса','','Ctrl+Shift+F'],
         ['spaces','layers','Пространства','',space().title],...(incognito?[]:[['profileMenu','user-round','Аккаунт Glass'],['connect','monitor','Мои устройства']]),['feedback','message-circle','Обратная связь'],

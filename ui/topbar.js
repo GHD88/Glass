@@ -63,7 +63,8 @@
  function deduplicate(){
    const rail=node('arcRail');if(!rail)return;
    for(const [id,act] of [['addonButton','addons'],['translateButton','translateNow'],['transfers','recentFiles'],['overview','overview']]){
-     const duplicate=rail.querySelector('[data-act='+act+']'),shown=visible(node(id));
+     const owner=node(id);
+     const duplicate=rail.querySelector('[data-act='+act+']'),shown=!!owner&&!owner.hidden&&!!owner.closest('#bar,#strip,#rail')&&!document.body.classList.contains('focused');
      if(duplicate&&duplicate.hidden!==shown)duplicate.hidden=shown;
    }
    // Keep history, bookmarks and settings in the wide footer if available.
@@ -80,7 +81,7 @@
    const top=classes.contains('arcTopChrome')&&toolbar.parentElement===strip;
    const vertical=classes.contains('vertical'),side=classes.contains('arcSideChrome')&&vertical;
    const style=body.dataset.arcLayout,classic=style==='classic'&&!vertical&&!classes.contains('focused')&&visible(toolbar);
-   const fullTools=!side&&!classes.contains('focused')&&visible(toolbar)&&(top||node('left').clientWidth>=650);
+   const fullTools=!side&&!classes.contains('focused')&&visible(toolbar);
    classes.toggle('titlebarClassic',classic);
    if(classes.contains('titlebarClassicWide'))classes.remove('titlebarClassicWide');
    let changed=false;
@@ -106,8 +107,7 @@
    }else if(top){
      changed=move(player,toolbar,node('arcDragLeft')||node('address'))||changed;
      changed=move(shelfButton,toolbar,afterAddress)||changed;
-   }else if(visible(toolbar)&&(node('left').clientWidth>=650||!visible(rail)&&node('address').offsetWidth+
-       [player,shelfButton].filter(el=>el.parentElement===toolbar).reduce((sum,el)=>sum+el.offsetWidth+3,0)>=132)){
+   }else if(visible(toolbar)){
      changed=moveMany([player,shelfButton],toolbar,afterAddress)||changed;
    }else if(visible(rail)){
      changed=moveMany([player,shelfButton],rail,rail.querySelector(':scope > .arcRailBottom'))||changed;

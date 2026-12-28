@@ -272,3 +272,53 @@
     width:28px;min-width:28px;max-width:28px;height:28px;min-height:28px;flex-basis:28px
   }
 }
+
+/* .59: style composition remains fixed on resize. Controls keep their real parent
+   and order; only tighten sizes, with existing command-menu access on tiny windows. */
+@media(max-width:1119px){
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip{gap:2px;padding-inline:5px;min-width:0}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar{gap:2px;padding-inline:2px;min-width:0}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar>button:not(#aiTool,#installFromStore),
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar :is(#gtplayer.gtSide,#gtshelfBtn.gtSide){width:28px;min-width:28px;flex:0 0 28px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #aiTool{width:58px;min-width:58px;flex:0 0 58px;padding:0 7px;gap:4px;font-size:13px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #address{min-width:82px;gap:4px;padding-inline:6px;max-width:none}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #win{margin-left:0;gap:0;flex:none}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #win button{width:34px;min-width:34px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #orientation:not([hidden]){display:inline-flex!important;width:30px;min-width:30px;margin:0}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #shield:not([hidden]){display:inline-flex;width:28px;min-width:28px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #overview{width:28px;min-width:28px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #glassCommandButton{margin:0;width:30px;min-width:30px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #drag{flex:0 0 16px;min-width:16px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #arcDragLeft{flex:0 0 16px;width:16px;min-width:16px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #extensionPins{max-width:28px;overflow:hidden}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #installFromStore:not([hidden]){width:28px;min-width:28px;max-width:28px;padding:0}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #installFromStore span:not(.ic){display:none}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #glassVoiceIndicator{max-width:30px;min-width:0;padding-inline:4px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #glassVoiceLabel{display:none}
+  .pc04.private:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip :is(#orientation,#shield){display:none!important}
+}
+@media(max-width:850px){
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #aiTool{width:32px;min-width:32px;flex:0 0 32px;padding:0;gap:0;font-size:0}
+}
+@media(max-width:745px){
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip{padding-inline:3px;gap:1px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar{padding:0;gap:1px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #address{min-width:76px;padding-inline:4px;gap:3px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar>button:not(#aiTool,#installFromStore),
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar :is(#gtplayer.gtSide,#gtshelfBtn.gtSide){width:26px;min-width:26px;flex-basis:26px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #aiTool{width:28px;min-width:28px;flex-basis:28px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #win button{width:30px;min-width:30px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar :is(#translateButton,#extensionPins,#addonButton,#transfers){display:none!important}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip :is(#overview,#shield){display:none!important}
+}
+@media(max-width:575px){
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar :is(#gtplayer,#gtshelfBtn,#splitBtn){display:none!important}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #address>[data-act=bookmark]{display:none!important}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #address .glassVoiceMic:not([hidden]){width:22px;min-width:22px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar #address{min-width:65px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #bar [data-act=forward]{display:none!important}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome[data-arc-layout=compact] #strip>#gtTabSearch{display:none!important}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #arcDragLeft{flex:0 0 12px;width:12px;min-width:12px}
+  .pc04:is([data-arc-layout=arc],[data-arc-layout=compact]).arcTopChrome #strip #drag{flex:0 0 14px;min-width:14px}
+}
+

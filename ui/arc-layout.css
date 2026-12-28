@@ -47,11 +47,6 @@
 .pc04[data-arc-layout=compact]:not(.arcServicesOn) #rail .railFoot{display:flex!important;justify-content:center;padding-top:5px}
 .pc04[data-arc-layout=compact]:not(.arcServicesOn) #rail .railFoot button:not([data-act=favorites]){display:none}
 .pc04[data-arc-layout=compact]:not(.arcServicesOn) #rail .railFoot [data-act=favorites]{width:35px;min-width:35px}
-@media(max-width:820px){
- .pc04[data-arc-layout=compact] #rail .railFoot{display:flex!important;justify-content:center;padding-top:5px}
- .pc04[data-arc-layout=compact] #rail .railFoot button:not([data-act=favorites]){display:none}
- .pc04[data-arc-layout=compact] #rail .railFoot [data-act=favorites]{width:35px;min-width:35px}
-}
 .pc04[data-arc-layout=compact] #rail #arcSpace{justify-content:center}
 .pc04[data-arc-layout=compact] #rail .railHead{flex-direction:column}
 .pc04[data-arc-layout=compact] #railTabs .groupChip{justify-content:center;min-width:0}
@@ -73,7 +68,7 @@
 .arcLayoutChoice.classic .arcLayoutMini i:nth-child(2){display:none}
 .pc04.focused #arcRail{display:none!important}
 .pc04.focused:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #main{padding:0;gap:0}
-@media(max-width:820px){.pc04.arcServicesOn #arcRail{display:none}.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #main{padding:0 4px 4px 4px}.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #left{border-radius:10px}}
+@media(max-width:820px){.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic]) #rail{max-width:42vw}.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #main{padding:0 4px 4px 0}.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #left{border-radius:10px}}
 @media(max-height:470px){.pc04.arcServicesOn #arcRail{gap:5px}.pc04.arcServicesOn #arcRail button{height:30px;min-height:30px}}
 @media(prefers-reduced-motion:no-preference){.pc04:not(.still,.eco) .arcLayoutChoice,.pc04:not(.still,.eco) #arcRail button{transition:background .16s ease,box-shadow .16s ease,scale .16s ease}}
 

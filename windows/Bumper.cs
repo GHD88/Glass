@@ -17,6 +17,25 @@ sealed partial class Glass {
     // or a native context-menu click. No arbitrary page or OS command is accepted.
     bool bumperBusy;
     CancellationTokenSource bumperCancel;
+    bool bumperImagePageScoped;
+    // Keep page-derived material separate from user-typed text and chosen
+    // local files. Refuse stale or revoked context at every provider boundary.
+    static bool BumperPageScoped(Args a){return a.ContainsKey("pageTab")||a.ContainsKey("pageUri");}
+    bool BumperPageContextAllowed(Args a){
+        if(!BumperPageScoped(a))return true;
+        try{
+            int id=Number(a,"pageTab");string uri=ArcString(a,"pageUri",8192);Page p;
+            return aiPageAccess&&ModeActive&&!resetting&&!Frame.profileBlocked&&!Frame.profilePromptOpen&&id>0&&IsWeb(uri)&&
+                pages.TryGetValue(id,out p)&&p.loaded&&!p.loading&&!p.view.IsDisposed&&p.view.CoreWebView2!=null&&
+                String.Equals(p.view.CoreWebView2.Source,uri,StringComparison.Ordinal);
+        }catch{return false;}
+    }
+    void CancelAiPageRequests(){
+        if(bumperImagePageScoped&&bumperCancel!=null)bumperCancel.Cancel();
+        if(bumperGatewayPageScoped&&bumperGatewayPending!=null)bumperGatewayPending.Cancel();
+        if(geminiPageScoped)GeminiCancel();
+        if(arcPageScoped&&arcCancel!=null)arcCancel.Cancel();
+    }
     const int BumperRequestMin=-4000000,BumperRequestMax=-3500001;
     static bool BumperRequest(int id){return id>=BumperRequestMin&&id<=BumperRequestMax;}
 
@@ -152,11 +171,14 @@ sealed partial class Glass {
         int request=Number(a,"request");if(!BumperRequest(request))return;
         if(command=="bumperCancel"){if(bumperCancel!=null)bumperCancel.Cancel();return;}
         if(bumperBusy||arcBusy||generation!=null){Send("bumperResult",new{request,error="Другой инструмент уже занят."});return;}
-        bumperBusy=true;var cancel=bumperCancel=new CancellationTokenSource();
+        if(!BumperPageContextAllowed(a)){Send("bumperResult",new{request,error="Разрешение чтения вкладок отозвано или страница изменилась."});return;}
+        bumperBusy=true;bumperImagePageScoped=BumperPageScoped(a);int grant=aiAccessEpoch;var cancel=bumperCancel=new CancellationTokenSource();
+        byte[] image=null;
         try{
-            var image=BumperDecodeImage(ArcString(a,"image",3000000));
+            image=BumperDecodeImage(ArcString(a,"image",3000000));
             if(command=="bumperOcr"){
                 var text=await ArcRecognize(image,cancel.Token);
+                if(cancel.IsCancellationRequested||!BumperPageContextAllowed(a)||bumperImagePageScoped&&grant!=aiAccessEpoch)return;
                 Send("bumperResult",new{request,text=text??""});return;
             }
             if(command!="bumperImageChat")throw new ArgumentException();
@@ -170,10 +192,11 @@ sealed partial class Glass {
             using(var resp=await localClient.PostAsync("api/chat",body,cancel.Token)){
                 resp.EnsureSuccessStatusCode();var reply=json.Deserialize<Reply>(await resp.Content.ReadAsStringAsync());
                 var text=reply.message["content"];if(String.IsNullOrWhiteSpace(text)||text.Length>24000)throw new IOException();
+                if(cancel.IsCancellationRequested||!BumperPageContextAllowed(a)||bumperImagePageScoped&&grant!=aiAccessEpoch)return;
                 Send("bumperResult",new{request,text});
             }
         }catch(OperationCanceledException){Send("bumperResult",new{request,error="Операция отменена."});}
         catch(Exception){Send("bumperResult",new{request,error=command=="bumperOcr"?"OCR недоступно. Проверьте языки распознавания в Windows.":"Модель не ответила или не поддерживает изображения."});}
-        finally{bumperCancel=null;cancel.Dispose();bumperBusy=false;}
+        finally{if(image!=null)Array.Clear(image,0,image.Length);bumperImagePageScoped=false;bumperCancel=null;cancel.Dispose();bumperBusy=false;}
     }
 }

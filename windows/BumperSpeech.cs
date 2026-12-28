@@ -18,18 +18,21 @@ sealed partial class Glass {
     Process bumperSpeechProcess;
     SoundPlayer bumperSpeechPlayer;
     int bumperSpeechRequest;
-    bool bumperSpeechCloseWired;
+    bool bumperSpeechCloseWired,voiceSpeechPrompt;
 #if TEST
     MemoryStream bumperSpeechTestOutput;
 #endif
     partial void BumperCheckVideo(ref bool busy);
     partial void BumperCheckVideo(ref bool busy){busy=videoJob!=null&&videoJob.voice;}
     bool BumperSpeechActive(){return bumperSpeechCancel!=null;}
+    // The dependency manifest is itself pinned: a modified installed plan
+    // cannot redirect the offline interpreter to attacker-selected packages.
+    const string GoshaVoiceManifestSha="b907b1b193f5fae6bfc26e2f6d84dfe19f25099483369c62c2f1ac0362e7d706";
     string GoshaVoiceManifest {get{return Path.Combine(Root,"ui","gosha-voice-pack.json");}}
     string GoshaVoiceRoot {get{return Path.Combine(DeviceRoot,"VoiceModels","piper-denis-1");}}
     static string GoshaVoiceHash(string file){using(var input=File.OpenRead(file))using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();}
     bool GoshaVoiceReady(){
-        try{return File.Exists(Path.Combine(GoshaVoiceRoot,"python","python.exe"))&&File.Exists(Path.Combine(GoshaVoiceRoot,"model","ru_RU-denis-medium.onnx"))&&File.Exists(Path.Combine(GoshaVoiceRoot,"model","ru_RU-denis-medium.onnx.json"))&&File.ReadAllText(Path.Combine(GoshaVoiceRoot,"verified.sha256")).Trim()==GoshaVoiceHash(GoshaVoiceManifest);}catch{return false;}
+        try{return File.Exists(Path.Combine(GoshaVoiceRoot,"python","python.exe"))&&File.Exists(Path.Combine(GoshaVoiceRoot,"model","ru_RU-denis-medium.onnx"))&&File.Exists(Path.Combine(GoshaVoiceRoot,"model","ru_RU-denis-medium.onnx.json"))&&File.ReadAllText(Path.Combine(GoshaVoiceRoot,"verified.sha256")).Trim()==GoshaVoiceManifestSha&&GoshaVoiceHash(GoshaVoiceManifest)==GoshaVoiceManifestSha;}catch{return false;}
     }
     void StopBumperSpeech(bool notify){
         var c=bumperSpeechCancel;var p=bumperSpeechProcess;var player=bumperSpeechPlayer;int request=bumperSpeechRequest;
@@ -57,6 +60,7 @@ sealed partial class Glass {
         }
     }
     async Task InstallGoshaVoice(CancellationToken token){
+        if(GoshaVoiceHash(GoshaVoiceManifest)!=GoshaVoiceManifestSha)throw new IOException("Voice manifest checksum mismatch");
         var plan=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<GoshaVoicePlan>(File.ReadAllText(GoshaVoiceManifest));
         if(plan==null||plan.version!="piper-denis-1"||plan.sources==null||plan.sources.Length!=11||plan.sources.Sum(x=>x.bytes)>160000000)throw new IOException("Voice manifest rejected");
         string models=Path.GetDirectoryName(GoshaVoiceRoot),stage=Path.Combine(models,".piper-stage-"+Guid.NewGuid().ToString("N"));
@@ -115,7 +119,10 @@ sealed partial class Glass {
 #if TEST
             Send("bumperSpeechResult",new {request,error="Локальный голос Гоши не установлен."});return;
 #else
-            if(MessageBox.Show(this,"Установить нейросетевой мужской голос Гоши (около 140 МБ)? Голос будет работать без интернета. Текст ответов не отправляется в сеть для озвучивания.","Голос Гоши",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){Send("bumperSpeechResult",new {request,error="Голос Гоши не установлен."});return;}
+            DialogResult accept;voiceSpeechPrompt=true;
+            try{accept=MessageBox.Show(this,"Установить нейросетевой мужской голос Гоши (около 140 МБ)? Голос будет работать без интернета. Текст ответов не отправляется в сеть для озвучивания.","Голос Гоши",MessageBoxButtons.YesNo,MessageBoxIcon.Question);}
+            finally{voiceSpeechPrompt=false;}
+            if(accept!=DialogResult.Yes){Send("bumperSpeechResult",new {request,error="Голос Гоши не установлен."});return;}
 #endif
         }
         var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(5));bumperSpeechCancel=cancel;bumperSpeechRequest=request;var token=cancel.Token;

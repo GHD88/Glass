@@ -10,14 +10,20 @@ using Args = System.Collections.Generic.Dictionary<string,object>;
 
 sealed partial class Glass {
     bool changingExtensions;
+    // Best-effort Chromium WebRTC IP policy. WebView2 flags can be ignored
+    // or change in later runtimes; this is not a proxy, VPN or leak guarantee.
+    const string PrivacyArguments="--force-webrtc-ip-handling-policy=default_public_interface_only";
     async Task<CoreWebView2Environment> WebEnvironment(string data){
         string path=Path.Combine(data,"Web");
         try {
-            var opt=new CoreWebView2EnvironmentOptions();
+            var opt=new CoreWebView2EnvironmentOptions(PrivacyArguments);
             opt.AreBrowserExtensionsEnabled=true;
+            opt.EnableTrackingPrevention=true;
             return await CoreWebView2Environment.CreateAsync(null,path,opt);
-        } catch(Exception ex){Debug.WriteLine(ex);}
-        return await CoreWebView2Environment.CreateAsync(null,path);
+        } catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+        // Restore compatibility with older runtimes without enabling extra
+        // extensions. Never retry by silently dropping the privacy arguments.
+        return await CoreWebView2Environment.CreateAsync(null,path,new CoreWebView2EnvironmentOptions(PrivacyArguments));
     }
     static string Marker(CoreWebView2Profile profile,string id){
         return Path.Combine(profile.ProfilePath,"GlassExtensions",id+".installed");

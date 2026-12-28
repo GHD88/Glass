@@ -25,15 +25,42 @@ sealed partial class Glass {
 #endif
         }
     }
+    // Import reads only the selected browser's ordinary profile paths. Never
+    // follow a link/reparse point in a vendor, profile, extension or file path.
+    static string MigrationPath(string root,string path,bool directory){
+        root=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+        path=Path.GetFullPath(path);
+        string prefix=root+Path.DirectorySeparatorChar;
+        if(!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new IOException("Import path outside profile root.");
+        string current=root;string[] parts=path.Substring(prefix.Length).Split(Path.DirectorySeparatorChar);
+        for(int i=0;i<parts.Length;i++){
+            current=Path.Combine(current,parts[i]);var attr=File.GetAttributes(current);
+            if((attr&FileAttributes.ReparsePoint)!=0)throw new IOException("Linked import path.");
+            if((i<parts.Length-1||directory)!=((attr&FileAttributes.Directory)!=0))throw new IOException("Invalid import path.");
+        }
+        return path;
+    }
+    static string ReadMigrationText(string root,string path,int limit){
+        path=MigrationPath(root,path,false);
+        using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            if(stream.Length<1||stream.Length>limit)throw new IOException("Import document too large.");
+            byte[] data=new byte[(int)stream.Length];int offset=0;
+            while(offset<data.Length){int n=stream.Read(data,offset,data.Length-offset);if(n==0)throw new EndOfStreamException();offset+=n;}
+            if(stream.ReadByte()!=-1)throw new IOException("Import document changed.");
+            using(var memory=new MemoryStream(data,false))
+            using(var reader=new StreamReader(memory,Encoding.UTF8,true))return reader.ReadToEnd();
+        }
+    }
     void Discover(){
         sources.Clear();chromeFolders.Clear();
         foreach(string vendor in new[]{@"Google\Chrome",@"Microsoft\Edge",@"BraveSoftware\Brave-Browser",@"Yandex\YandexBrowser"}){
             string root=Path.Combine(MigrationRoot,vendor,"User Data");
             if(!Directory.Exists(root))continue;
+            try{MigrationPath(MigrationRoot,root,true);}catch(Exception){continue;}
             foreach(string path in Directory.GetDirectories(root).OrderBy(x=>x)){
                 string folder=Path.GetFileName(path);
                 if(folder!="Default"&&!folder.StartsWith("Profile "))continue;
-                if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)continue;
+                try{MigrationPath(MigrationRoot,path,true);}catch(Exception){continue;}
                 sources.Add(new SourceProfile{dir=path,chrome=vendor.StartsWith("Google"),name=Path.GetFileName(vendor)+" · "+(folder=="Default"?"Основной":folder.Replace("Profile ","Профиль "))});
             }
         }
@@ -66,13 +93,16 @@ sealed partial class Glass {
         if(!source.chrome)return;
         var list=new List<object>();
         string root=Path.Combine(source.dir,"Extensions");
+        if(Directory.Exists(root))MigrationPath(MigrationRoot,root,true);
         if(Directory.Exists(root))foreach(var folder in Directory.GetDirectories(root)){
             string id=Path.GetFileName(folder);
             if(!System.Text.RegularExpressions.Regex.IsMatch(id,"^[a-p]{32}$"))continue;
             try{
+                MigrationPath(MigrationRoot,folder,true);
                 var latest=Directory.GetDirectories(folder).OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
                 if(latest==null||!File.Exists(Path.Combine(latest,"_metadata","verified_contents.json")))continue;
-                var m=json.Deserialize<Args>(File.ReadAllText(Path.Combine(latest,"manifest.json")));
+                MigrationPath(MigrationRoot,latest,true);MigrationPath(MigrationRoot,Path.Combine(latest,"_metadata","verified_contents.json"),false);
+                var m=json.Deserialize<Args>(ReadMigrationText(MigrationRoot,Path.Combine(latest,"manifest.json"),1048576));
                 if(m.ContainsKey("theme")||m.ContainsKey("app"))continue;
                 string name=Convert.ToString(m["name"]);
                 if(name.StartsWith("__MSG_")&&name.EndsWith("__")){
@@ -80,31 +110,42 @@ sealed partial class Glass {
                     foreach(var lang in new[]{"ru","en","en_US"}){
                         var loc=Path.Combine(latest,"_locales",lang,"messages.json");
                         if(!File.Exists(loc))continue;
-                        var names=new Dictionary<string,object>(json.Deserialize<Args>(File.ReadAllText(loc)),StringComparer.OrdinalIgnoreCase);
+                        var names=new Dictionary<string,object>(json.Deserialize<Args>(ReadMigrationText(MigrationRoot,loc,1048576)),StringComparer.OrdinalIgnoreCase);
                         if(names.ContainsKey(key)){name=Convert.ToString(((Args)names[key])["message"]);break;}
                     }
                 }
                 list.Add(new{name,id,version=Convert.ToString(m["version"])});
                 chromeFolders.Add(latest);
-            }catch(Exception ex){Debug.WriteLine(ex);}
+            }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         }
         Send("chromeApps",new {items=list});
     }
-    static void CopyPackage(string from,string to,int depth=0){
+    sealed class MigrationCopyBudget{public long Bytes;public int Entries;}
+    static void CopyPackage(string from,string to,int depth=0,MigrationCopyBudget budget=null){
         if(depth>32||(File.GetAttributes(from)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+        if(budget==null)budget=new MigrationCopyBudget();
         Directory.CreateDirectory(to);
         foreach(var file in Directory.GetFileSystemEntries(from)){
             var attr=File.GetAttributes(file);
-            if((attr&FileAttributes.ReparsePoint)!=0)throw new IOException();
+            if(++budget.Entries>20000||(attr&FileAttributes.ReparsePoint)!=0)throw new IOException();
             var name=Path.GetFileName(file);
             if(depth==0&&name=="_metadata")continue;
             var dest=Path.Combine(to,name);
-            if((attr&FileAttributes.Directory)!=0)CopyPackage(file,dest,depth+1);
-            else File.Copy(file,dest);
+            if((attr&FileAttributes.Directory)!=0)CopyPackage(file,dest,depth+1,budget);
+            else{
+                using(var input=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
+                using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    byte[] buffer=new byte[65536];int count;
+                    while((count=input.Read(buffer,0,buffer.Length))>0){
+                        budget.Bytes+=count;if(budget.Bytes>250L*1024*1024)throw new IOException("Extension import too large.");
+                        output.Write(buffer,0,count);
+                    }
+                }
+            }
         }
     }
     async void Migrate(string command,Args a){
-        if(incognito)return;
+        if(incognito||Frame.profileBlocked||Frame.profilePromptOpen||IsDisposed||resetting)return;
         try{
             if(command=="profiles"){Discover();return;}
             if(command=="store"){
@@ -117,13 +158,14 @@ sealed partial class Glass {
             }
             int index=Number(a,"index");
             if(command=="chromeCopy"){
-                string src=chromeFolders[index];
-                if(MessageBox.Show(this,"Добавить копию расширения в Glass? Оно может читать и менять данные сайтов и чатов. Копия не обновляется через Chrome.\n\n"+src,"GLASS",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                string src=MigrationPath(MigrationRoot,chromeFolders[index],true);
+                if(MessageBox.Show(this,"Добавить копию расширения в Glass? Оно может читать и менять данные сайтов и чатов. Glass не проверяет подпись этой локальной копии и не обновляет её через Chrome.\n\n"+src,"GLASS",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 using(var view=MakeView(false)){
                     await InitializeView(view,await content);
                     var profile=view.CoreWebView2.Profile;
                     string dest=Path.Combine(profile.ProfilePath,"GlassPackages",Guid.NewGuid().ToString("N"));
-                    await Task.Run(()=>CopyPackage(src,dest));
+                    await Task.Run(()=>CopyPackage(MigrationPath(MigrationRoot,src,true),dest));
+                    if(Frame.profileBlocked||IsDisposed||resetting)return;
                     await InstallAddon(profile,dest);
                 }
                 Extensions("extList",a);return;
@@ -131,12 +173,12 @@ sealed partial class Glass {
             var source=sources[index];
             if(command=="chromeList"){ChromeApps(source);return;}
             bool history=Convert.ToBoolean(a["history"]);
-            var file=Path.Combine(source.dir,history?"History":"Bookmarks");
-            if(!history&&new FileInfo(file).Length>24000000)throw new IOException();
-            string data=await Task.Run(()=>history?new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=24000000}.Serialize(ReadVisits(file)):File.ReadAllText(file));
-            Send("profileResult",new {data,token=Number(a,"token")});
+            var file=MigrationPath(MigrationRoot,Path.Combine(source.dir,history?"History":"Bookmarks"),false);
+            if(history&&new FileInfo(file).Length>1024L*1024*1024)throw new IOException();
+            string data=await Task.Run(()=>history?new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=24000000}.Serialize(ReadVisits(MigrationPath(MigrationRoot,file,false))):ReadMigrationText(MigrationRoot,file,24000000));
+            if(!Frame.profileBlocked&&!Frame.profilePromptOpen&&!IsDisposed&&!resetting)Send("profileResult",new {data,token=Number(a,"token")});
         }catch(Exception ex){
-            Debug.WriteLine(ex);
+            Debug.WriteLine(ex.GetType().Name);
             Send("error",new{detail=command=="profileData"?"Не удалось прочитать профиль. Закройте исходный браузер и повторите.":"Не удалось выполнить действие. Проверьте профиль и совместимость расширения."});
         }
     }

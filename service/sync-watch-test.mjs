@@ -5,8 +5,9 @@ import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const port=18467;
+const cleanEnv=Object.fromEntries(Object.entries(process.env).filter(([k])=>!(/^(?:GLASS_|SMTP_|HOST67_|DATABASE_URL$|PORT$)/i.test(k))));
 const child=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{
- env:{...process.env,GLASS_BIND:'127.0.0.1',GLASS_DB:':memory:',PORT:String(port),DATABASE_URL:'',
+ env:{...cleanEnv,GLASS_BIND:'127.0.0.1',GLASS_DB:':memory:',PORT:String(port),DATABASE_URL:'',
  GLASS_REQUIRE_POSTGRES:'',SMTP_HOST:'',HOST67_MAIL_TOKEN:''},stdio:['ignore','pipe','inherit']});
 async function post(route,body,token='',status=200,signal){
  const r=await fetch('http://127.0.0.1:'+port+route,{method:'POST',

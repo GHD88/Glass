@@ -1,8 +1,10 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 
 sealed partial class Glass {
     // One atomic record per transfer. Separate Glass windows never overwrite
@@ -27,6 +29,54 @@ sealed partial class Glass {
     string DownloadHistoryRoot {get{return Path.Combine(DeviceRoot,"DownloadHistory");}}
     static long DownloadNow(){return (long)(DateTime.UtcNow-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalMilliseconds;}
     static bool HistoryKey(string key){Guid g;return Guid.TryParseExact(key,"N",out g);}
+    // DPAPI CurrentUser binds history to this Windows account. Extra entropy binds
+    // each authenticated record to its filename so copying a ciphertext cannot
+    // substitute another download. Old plaintext records remain readable once.
+    const int HistoryRecordLimit=256000;
+    static readonly byte[] HistoryMagic=Encoding.ASCII.GetBytes("GLASS-DOWNLOAD-1\n");
+    static byte[] HistoryEntropy(string key){return Encoding.ASCII.GetBytes("Glass.DownloadHistory.v1:"+key);}
+    static bool HistoryProtected(byte[] data){return data!=null&&data.Length>HistoryMagic.Length&&HistoryMagic.SequenceEqual(data.Take(HistoryMagic.Length));}
+    static byte[] EncodeHistory(string content,string key){
+        if(!HistoryKey(key))throw new InvalidDataException("Invalid history record key");
+        byte[] plain=Encoding.UTF8.GetBytes(content),cipher=null;
+        try{
+            cipher=ProtectedData.Protect(plain,HistoryEntropy(key),DataProtectionScope.CurrentUser);
+            if(cipher.Length+HistoryMagic.Length>HistoryRecordLimit)throw new InvalidDataException("History record too large");
+            var bytes=new byte[HistoryMagic.Length+cipher.Length];Buffer.BlockCopy(HistoryMagic,0,bytes,0,HistoryMagic.Length);Buffer.BlockCopy(cipher,0,bytes,HistoryMagic.Length,cipher.Length);return bytes;
+        }finally{Array.Clear(plain,0,plain.Length);if(cipher!=null)Array.Clear(cipher,0,cipher.Length);}
+    }
+    static string DecodeHistory(byte[] data,string key,out bool legacy){
+        legacy=false;if(!HistoryKey(key)||data==null||data.Length==0||data.Length>HistoryRecordLimit)throw new InvalidDataException("Invalid history record");
+        if(HistoryProtected(data)){
+            byte[] cipher=data.Skip(HistoryMagic.Length).ToArray(),plain=null;
+            try{plain=ProtectedData.Unprotect(cipher,HistoryEntropy(key),DataProtectionScope.CurrentUser);return new UTF8Encoding(false,true).GetString(plain);}
+            finally{Array.Clear(cipher,0,cipher.Length);if(plain!=null)Array.Clear(plain,0,plain.Length);}
+        }
+        // Legacy JSON only; neither failed DPAPI nor unknown formats downgrade.
+        int start=data.Length>=3&&data[0]==239&&data[1]==187&&data[2]==191?3:0;
+        while(start<data.Length&&(data[start]==32||data[start]==9||data[start]==10||data[start]==13))start++;
+        if(start>=data.Length||data[start]!=123)throw new InvalidDataException("Unknown history record format");
+        legacy=true;return new UTF8Encoding(false,true).GetString(data,start,data.Length-start);
+    }
+    static byte[] ReadHistoryRecordBytes(string file){
+        using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+            if(stream.Length<=0||stream.Length>HistoryRecordLimit)throw new InvalidDataException("Invalid history size");
+            byte[] bytes=new byte[(int)stream.Length];int count=0;
+            while(count<bytes.Length){int n=stream.Read(bytes,count,bytes.Length-count);if(n==0)throw new EndOfStreamException();count+=n;}
+            if(stream.ReadByte()!=-1)throw new InvalidDataException("History changed during read");return bytes;
+        }
+    }
+    static void MigrateLegacyHistory(string file,string key,string text,byte[] original){
+        string tmp=Path.Combine(Path.GetDirectoryName(file),Guid.NewGuid().ToString("N")+".tmp");
+        try{
+            byte[] protectedRecord=EncodeHistory(text,key);
+            using(var fs=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){fs.Write(protectedRecord,0,protectedRecord.Length);fs.Flush(true);}
+            // Never resurrect a record cleared from another window. Only migrate
+            // completed/stale records whose bytes are still exactly what was read.
+            if(File.Exists(file)&&ReadHistoryRecordBytes(file).SequenceEqual(original))File.Replace(tmp,file,null);
+        }catch(Exception){}finally{try{File.Delete(tmp);}catch(Exception){}}
+    }
+
     static bool HistoryPathValid(string path){
         if(String.IsNullOrWhiteSpace(path)||path.Length>32760)return false;
         try{return Path.IsPathRooted(path)&&String.Equals(path,Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase)&&!String.IsNullOrEmpty(Path.GetFileName(path));}
@@ -59,8 +109,8 @@ sealed partial class Glass {
             // should not be resurrected by a late completion poll.
             if(d.savedHistory!=null&&!File.Exists(file)){d.savedHistory=content;return;}
             tmp=Path.Combine(folder,Guid.NewGuid().ToString("N")+".tmp");
-            using(var fs=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-            using(var wr=new StreamWriter(fs,new System.Text.UTF8Encoding(false))){wr.Write(content);wr.Flush();fs.Flush(true);}
+            byte[] protectedRecord=EncodeHistory(content,d.historyId);
+            using(var fs=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){fs.Write(protectedRecord,0,protectedRecord.Length);fs.Flush(true);}
             if(File.Exists(file))File.Replace(tmp,file,null);
             else File.Move(tmp,file);
             d.savedHistory=content;d.historySavedAt=DownloadNow();downloadHistoryError=false;
@@ -79,11 +129,10 @@ sealed partial class Glass {
                 DownloadRecord record;
                 try{
                     // Avoid malformed/oversized records blocking the remaining list.
-                    using(var s=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
-                        if(s.Length>256000)continue;
-                        using(var reader=new StreamReader(s))record=json.Deserialize<DownloadRecord>(reader.ReadToEnd());
-                    }
+                    byte[] bytes=ReadHistoryRecordBytes(file);bool legacy;
+                    string text=DecodeHistory(bytes,key,out legacy);record=json.Deserialize<DownloadRecord>(text);
                     if(record==null||record.id!=key||!HistoryPathValid(record.path)||record.started<=0||record.started>253402300799999L||record.received<0)continue;
+                    if(legacy&&!HistoryOwnerAlive(record))MigrateLegacyHistory(file,key,text,bytes);
                 }catch(Exception){continue;}
                 seen.Add(key);
                 Transfer d;

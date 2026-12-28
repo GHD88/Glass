@@ -47,7 +47,11 @@ sealed partial class Glass {
             };
             Controls.Add(alternate);
         }
-        if(useAlternate!=alternateOn){ClearSiteNotices();if(alternate!=null)alternate.ClearSiteNotices();}
+        if(useAlternate!=alternateOn){
+            StopVoiceInput("Микрофон выключен при смене режима.");
+            if(alternate!=null)alternate.StopVoiceInput("Микрофон выключен при смене режима.");
+            ClearSiteNotices();if(alternate!=null)alternate.ClearSiteNotices();
+        }
         alternateOn=useAlternate;
         RefreshTrayBackgroundVisibility();
         var current=useAlternate?alternate:this;

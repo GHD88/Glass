@@ -74,6 +74,29 @@ sealed partial class Glass{
         await WaitBackground("modal!=='externalAppConfirm'&&active().uri.endsWith('external-app-next.html')");
         CompleteExternalApp(new Dictionary<string,object>{{"request",replaced},{"allow",true}});
         Check("Navigation cancels obsolete request",externalAppRequest==null&&testExternalAppLaunches==1);
+        // Browser-internal test only; use the known test app and never launch a real handler.
+        QueueExternalApp("claude://glass-test/open","https://other.invalid",true,true,core);
+        Check("Cross-origin initiating frame denied",externalAppRequest==null&&testExternalAppLaunches==1);
+        QueueExternalApp("claude://glass-test/open","https://sample.invalid:444",true,true,core);
+        Check("Wrong port denied",externalAppRequest==null&&testExternalAppLaunches==1);
+        QueueExternalApp("claude://glass-test/open","https://sample.invalid",true,true,core);
+        await WaitExternalPrompt(6);
+        string stale=externalAppRequest.id;
+        core.Reload();
+        await WaitBackground("modal!=='externalAppConfirm'");
+        CompleteExternalApp(new Dictionary<string,object>{{"request",stale},{"allow",true}});
+        Check("Same URL reload cancels old decision",externalAppRequest==null&&testExternalAppLaunches==1);
+        for(int i=0;i<80&&p.loading;i++)await Task.Delay(100);
+        await Eval("window.qaExternalOther=createNewTab(true)");
+        await Task.Delay(300);
+        QueueExternalApp("claude://glass-test/open","https://sample.invalid",true,true,core);
+        Check("Background tab cannot prompt even with gesture",externalAppRequest==null&&testExternalAppLaunches==1);
+        Check("Strict web URI rejects controls/backslashes",!IsWeb("https://sample.invalid/\n")&&!IsWeb("https://sample.invalid\\evil"));
+        Check("Content WebMessages and host objects remain disabled",!core.Settings.IsWebMessageEnabled&&!core.Settings.AreHostObjectsAllowed);
+        var shell=ui.CoreWebView2;
+        shell.Navigate("https://sample.invalid/external-app-next.html");
+        await Task.Delay(350);
+        Check("Privileged shell rejects external top-level navigation",shell.Source==Shell);
         Log("Embedded external app fixture done");Close();
     }
 }

@@ -16,6 +16,9 @@ sealed partial class Glass {
     // These are optional local data/runtime; installing them never uses the mic.
     const string VoiceRuntimeUrl="https://api.nuget.org/v3-flatcontainer/vosk/0.3.38/vosk.0.3.38.nupkg";
     const string VoiceModelUrl="https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip";
+    const string VoiceRuntimeFallbackUrl="https://www.nuget.org/api/v2/package/Vosk/0.3.38";
+    // The pinned Rhasspy mirror has the exact verified original model bytes.
+    const string VoiceModelFallbackUrl="https://huggingface.co/rhasspy/vosk-models/resolve/e7ac2109d134b5f2404ba95389b2fb51916d4cab/ru/vosk-model-small-ru-0.22.zip";
     const string VoiceRuntimeSha="d01f96e306f3b6abd68bd0eef6d8aacb15c870b7873a74074c775b13dd50397f";
     const string VoiceModelSha="961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4";
     const long VoiceRuntimeBytes=24069991,VoiceModelBytes=46236750;
@@ -39,58 +42,180 @@ sealed partial class Glass {
         {"model/ivector/splice.conf","9f0c5f7c82d18eaf25d8bce470efa9f7741f88411fe428774bc0a9bb69a24756"},
         {"model/ivector/online_cmvn.conf","a2f3571754b64297cb7efb2e7ca3df61995c5a45fcbb97188f90613552bb2dfe"}
     };
+    static readonly Dictionary<string,long> voiceSizes=new Dictionary<string,long>(StringComparer.Ordinal){
+        {"bin/libvosk.dll",25989632},{"bin/libstdc++-6.dll",19442799},{"bin/libwinpthread-1.dll",592104},{"bin/libgcc_s_seh-1.dll",1266641},
+        {"model/graph/phones/word_boundary.int",2166},{"model/graph/Gr.fst",32288259},{"model/graph/HCLr.fst",32993810},{"model/graph/disambig_tid.int",25},
+        {"model/am/final.mdl",15862383},{"model/README",660},{"model/conf/model.conf",289},{"model/conf/mfcc.conf",131},
+        {"model/ivector/final.dubm",168048},{"model/ivector/global_cmvn.stats",1077},{"model/ivector/final.ie",9927287},{"model/ivector/final.mat",44975},
+        {"model/ivector/splice.conf",35},{"model/ivector/online_cmvn.conf",95}
+    };
+    sealed class VoicePackFailure:IOException {public VoicePackFailure(string message):base(message){}}
+    readonly object voicePackStatusLock=new object();
+    string voiceCheckedRoot="",voiceVerifiedStamp="";
+    bool voiceCheckedAvailable,voiceVerifiedOkay;
+    DateTime voiceCheckedAt=DateTime.MinValue;
     string VoicePackRoot {get{return Path.Combine(DeviceRoot,"voice-stt-v1");}}
     CancellationTokenSource voiceInstall;
     string VoiceSha(string path){using(var input=File.OpenRead(path))using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","").ToLowerInvariant();}
     static bool VoiceOrdinaryPath(string path){
         try{return (File.GetAttributes(path)&FileAttributes.ReparsePoint)==0;}catch(Exception){return false;}
     }
+    // UI checks validate every expected file's length and ordinary directory
+    // path, then cache briefly. The real SHA-256 verification happens off the
+    // UI thread before use or reuse, and failures invalidate this layout cache.
+    string VoicePackStamp(string folder){
+        if(!Directory.Exists(folder)||!VoiceOrdinaryPath(folder)||voiceFiles.Count!=voiceSizes.Count)return null;
+        try{
+            var stamp=new System.Text.StringBuilder();
+            foreach(var pair in voiceFiles.OrderBy(v=>v.Key,StringComparer.Ordinal)){
+                var path=Path.Combine(folder,pair.Key.Replace('/',Path.DirectorySeparatorChar));
+                if(!File.Exists(path)||!VoiceOrdinaryPath(path))return null;
+                for(var parent=Path.GetDirectoryName(path);!String.Equals(parent,folder,StringComparison.OrdinalIgnoreCase);parent=Path.GetDirectoryName(parent)){
+                    if(String.IsNullOrEmpty(parent)||!VoiceOrdinaryPath(parent))return null;
+                }
+                var info=new FileInfo(path);
+                if(info.Length!=voiceSizes[pair.Key])return null;
+                stamp.Append(info.Length).Append(':').Append(info.LastWriteTimeUtc.Ticks).Append(':').Append(info.CreationTimeUtc.Ticks).Append(';');
+            }
+            var bin=Path.Combine(folder,"bin");
+            if(Directory.EnumerateFiles(bin).Take(5).Count()!=4||Directory.EnumerateDirectories(bin).Any())return null;
+            return stamp.ToString();
+        }catch(Exception){return null;}
+    }
+    void VoiceInvalidatePackStatus(){lock(voicePackStatusLock)voiceCheckedAt=DateTime.MinValue;}
     bool VoicePackPresent(){
         if(incognito)return false;
-        try{
-            return Directory.Exists(VoicePackRoot)&&VoiceOrdinaryPath(VoicePackRoot)&&
-                File.Exists(Path.Combine(VoicePackRoot,"bin","libvosk.dll"))&&
-                File.Exists(Path.Combine(VoicePackRoot,"model","am","final.mdl"))&&
-                File.Exists(Path.Combine(VoicePackRoot,"model","graph","HCLr.fst"));
-        }catch(Exception){return false;}
+        string folder=VoicePackRoot;
+        lock(voicePackStatusLock){
+            if(voiceCheckedRoot==folder&&(DateTime.UtcNow-voiceCheckedAt).TotalSeconds<2&&DateTime.UtcNow>=voiceCheckedAt)return voiceCheckedAvailable;
+        }
+        string stamp=VoicePackStamp(folder);
+        lock(voicePackStatusLock){
+            voiceCheckedRoot=folder;voiceCheckedAt=DateTime.UtcNow;
+            return voiceCheckedAvailable=stamp!=null&&(voiceVerifiedStamp!=stamp||voiceVerifiedOkay);
+        }
     }
     bool VerifyVoicePack(string folder){
-        if(!Directory.Exists(folder)||!VoiceOrdinaryPath(folder)||!VoiceOrdinaryPath(Path.Combine(folder,"bin"))||!VoiceOrdinaryPath(Path.Combine(folder,"model")))return false;
-        // Exact pinned runtime/model bytes; no unknown DLL or reparse traversal.
-        if(voiceFiles.Count<=4)return false;
+        string stamp=VoicePackStamp(folder);
+        bool valid=false;
         try{
+            if(stamp==null)return false;
             foreach(var pair in voiceFiles){
                 var path=Path.Combine(folder,pair.Key.Replace('/',Path.DirectorySeparatorChar));
-                if(!File.Exists(path)||!VoiceOrdinaryPath(path))return false;
-                for(var parent=Path.GetDirectoryName(path);parent!=folder;parent=Path.GetDirectoryName(parent)){
-                    if(String.IsNullOrEmpty(parent)||!VoiceOrdinaryPath(parent))return false;
-                }
                 if(VoiceSha(path)!=pair.Value)return false;
             }
-            if(Directory.GetFiles(Path.Combine(folder,"bin")).Length!=4)return false;
-            return true;
+            valid=String.Equals(stamp,VoicePackStamp(folder),StringComparison.Ordinal);
+            return valid;
         }catch(Exception){return false;}
-    }
-    async Task VoiceDownload(string uri,string output,long length,string hash,CancellationToken cancel){
-        using(var handler=new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false})
-        using(var client=new HttpClient(handler){Timeout=TimeSpan.FromMinutes(4)}){
-            using(var response=await client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,cancel)){
-                response.EnsureSuccessStatusCode();
-                if(response.Content.Headers.ContentLength.HasValue&&response.Content.Headers.ContentLength.Value!=length)throw new IOException();
-                using(var stream=await response.Content.ReadAsStreamAsync())
-                using(var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                    byte[] buf=new byte[65536];
-                    long total=0;
-                    while(true){
-                        int n=await stream.ReadAsync(buf,0,buf.Length,cancel);if(n==0)break;
-                        total+=n;if(total>length)throw new IOException();
-                        await file.WriteAsync(buf,0,n,cancel);
-                    }
-                    if(total!=length)throw new IOException();
-                }
+        finally{
+            if(String.Equals(folder,VoicePackRoot,StringComparison.OrdinalIgnoreCase)){
+                lock(voicePackStatusLock){voiceVerifiedStamp=stamp??"";voiceVerifiedOkay=valid;voiceCheckedAt=DateTime.MinValue;}
             }
         }
-        if(VoiceSha(output)!=hash)throw new IOException();
+    }
+    static bool VoiceSourceAllowed(Uri uri,bool runtime){
+        if(uri==null||!uri.IsAbsoluteUri||uri.Scheme!="https"||!uri.IsDefaultPort||!String.IsNullOrEmpty(uri.UserInfo))return false;
+        string host=uri.IdnHost.ToLowerInvariant();
+        if(runtime)return host=="api.nuget.org"||host=="www.nuget.org"||host=="globalcdn.nuget.org";
+        return host=="alphacephei.com"||host=="huggingface.co"||host=="cas-bridge.xethub.hf.co"||
+            host=="cdn-lfs.hf.co"||host=="cdn-lfs-us-1.hf.co"||host=="cdn-lfs-eu-1.hf.co"||
+            host=="cdn-lfs.huggingface.co"||host=="cdn-lfs-us-1.huggingface.co";
+    }
+    string VoiceProgress(string label,long count,long total){
+        return label+" · "+Math.Round(count/1048576d,1)+" / "+Math.Round(total/1048576d,1)+" МиБ";
+    }
+    async Task VoiceDownloadOnce(string source,string part,long length,string label,bool runtime,CancellationToken cancel){
+        using(var attempt=CancellationTokenSource.CreateLinkedTokenSource(cancel))
+        using(var handler=new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false})
+        using(var client=new HttpClient(handler){Timeout=System.Threading.Timeout.InfiniteTimeSpan}){
+            attempt.CancelAfter(TimeSpan.FromMinutes(3));
+            client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("identity");
+            Uri uri=new Uri(source);HttpResponseMessage response=null;
+            try{
+                for(int redirect=0;redirect<=5;redirect++){
+                    attempt.Token.ThrowIfCancellationRequested();
+                    if(!VoiceSourceAllowed(uri,runtime))throw new VoicePackFailure("Небезопасный адрес загрузки отклонён.");
+                    using(var header=CancellationTokenSource.CreateLinkedTokenSource(attempt.Token)){
+                        header.CancelAfter(TimeSpan.FromSeconds(25));
+                        using(header.Token.Register(()=>{try{client.CancelPendingRequests();}catch{}}))
+                            response=await client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,header.Token);
+                        header.Token.ThrowIfCancellationRequested();
+                    }
+                    int status=(int)response.StatusCode;
+                    if(status==301||status==302||status==303||status==307||status==308){
+                        Uri next=response.Headers.Location;
+                        response.Dispose();response=null;
+                        if(next==null||redirect==5)throw new VoicePackFailure("Сервер перенаправил загрузку недопустимым образом.");
+                        uri=next.IsAbsoluteUri?next:new Uri(uri,next);continue;
+                    }
+                    if(!response.IsSuccessStatusCode)throw new VoicePackFailure("Сервер вернул HTTP "+status+".");
+                    break;
+                }
+                if(response==null)throw new VoicePackFailure("Не удалось открыть сервер загрузки.");
+                if(response.Content.Headers.ContentLength.HasValue&&response.Content.Headers.ContentLength.Value!=length)
+                    throw new VoicePackFailure("Сервер вернул файл неправильного размера.");
+                // ResponseHeadersRead does not include body timeout. Each read
+                // gets an idle deadline and closes the response if it stalls.
+                using(attempt.Token.Register(()=>{try{response.Dispose();}catch{}}))
+                using(var stream=await response.Content.ReadAsStreamAsync())
+                using(var file=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    byte[] buf=new byte[65536];long total=0;var progressAt=DateTime.MinValue;
+                    while(true){
+                        attempt.Token.ThrowIfCancellationRequested();
+                        int n;
+                        using(var idle=CancellationTokenSource.CreateLinkedTokenSource(attempt.Token)){
+                            idle.CancelAfter(TimeSpan.FromSeconds(25));
+                            using(idle.Token.Register(()=>{try{response.Dispose();}catch{}})){
+                                try{n=await stream.ReadAsync(buf,0,buf.Length,idle.Token);idle.Token.ThrowIfCancellationRequested();}
+                                catch(Exception){cancel.ThrowIfCancellationRequested();if(idle.IsCancellationRequested)throw new VoicePackFailure("Сервер перестал передавать данные.");throw;}
+                            }
+                        }
+                        if(n==0)break;
+                        total+=n;if(total>length)throw new VoicePackFailure("Получен файл неправильного размера.");
+                        await file.WriteAsync(buf,0,n,attempt.Token);
+                        if(total==length||(DateTime.UtcNow-progressAt).TotalMilliseconds>=750){
+                            progressAt=DateTime.UtcNow;VoiceInputStatus(0,"installing",VoiceProgress(label,total,length));
+                        }
+                    }
+                    if(total!=length)throw new VoicePackFailure("Файл загрузился не полностью.");
+                }
+            }catch(OperationCanceledException){cancel.ThrowIfCancellationRequested();throw new VoicePackFailure("Истёк срок ожидания сервера.");}
+            catch(ObjectDisposedException){cancel.ThrowIfCancellationRequested();if(attempt.IsCancellationRequested)throw new VoicePackFailure("Истёк срок ожидания загрузки.");throw;}
+            finally{if(response!=null)response.Dispose();}
+        }
+    }
+    async Task VoiceDownload(string[] sources,string output,long length,string hash,string label,bool runtime,CancellationToken cancel){
+        using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
+            deadline.CancelAfter(TimeSpan.FromMinutes(7));
+            string problem="Проверьте интернет.";
+            for(int i=0;i<sources.Length;i++){
+                for(int retry=0;retry<2;retry++){
+                    cancel.ThrowIfCancellationRequested();
+                    if(deadline.IsCancellationRequested)throw new VoicePackFailure(label+": истёк общий срок загрузки.");
+                    string part=output+".part-"+Guid.NewGuid().ToString("N");
+                    string route=i==0?"основной сервер":"резервный сервер";
+                    VoiceInputStatus(0,"installing",label+" · "+route+(retry==0?"":" · повторная попытка")+"…");
+                    try{
+                        await VoiceDownloadOnce(sources[i],part,length,label,runtime,deadline.Token);
+                        VoiceInputStatus(0,"installing",label+" · проверка SHA-256…");
+                        if(await Task.Run(()=>VoiceSha(part),deadline.Token)!=hash)throw new VoicePackFailure("Контрольная сумма не совпала. Файл отклонён.");
+                        deadline.Token.ThrowIfCancellationRequested();
+                        File.Move(part,output);return;
+                    }catch(VoicePackFailure ex){problem=ex.Message;}
+                    catch(OperationCanceledException){cancel.ThrowIfCancellationRequested();problem="Истёк срок загрузки.";}
+                    catch(HttpRequestException){problem="Сервер недоступен. Проверьте сеть или прокси.";}
+                    catch(UnauthorizedAccessException){throw new VoicePackFailure("Не удалось записать пакет на диск.");}
+                    catch(IOException){problem="Не удалось полностью получить или записать файл.";}
+                    catch(Exception){problem="Не удалось связаться с сервером загрузки.";}
+                    finally{try{if(File.Exists(part)&&VoiceOrdinaryPath(part))File.Delete(part);}catch{}}
+                    cancel.ThrowIfCancellationRequested();
+                    if(deadline.IsCancellationRequested)throw new VoicePackFailure(label+": истёк общий срок загрузки.");
+                    bool more=retry<1||i<sources.Length-1;
+                    if(more){VoiceInputStatus(0,"installing",label+" · "+problem+" Повторяем…");await Task.Delay(750,cancel);}
+                }
+            }
+            throw new VoicePackFailure(label+": "+problem+" Можно импортировать официальные архивы вручную.");
+        }
     }
     void VoiceExtractPinned(string archive,string hash,long bytes,string folder,string archivePrefix,string targetPrefix,CancellationToken cancel){
         if(!File.Exists(archive)||!VoiceOrdinaryPath(archive)||new FileInfo(archive).Length!=bytes||VoiceSha(archive)!=hash)throw new IOException();
@@ -113,42 +238,72 @@ sealed partial class Glass {
     }
     async void InstallVoicePack(bool import){
         if(incognito||!ModeActive||FrameIconic()||Frame.profileBlocked||Frame.profilePromptOpen||voiceJob!=null||voiceInstall!=null||IsDisposed||Disposing)return;
-        // Download/install only from explicit browser controls. Import is
-        // offered for networks where either official host cannot be reached.
-        string runtime=null,model=null;
-        if(import){
-            runtime=PickVoiceArchive("Пакет Vosk 0.3.38","Пакет NuGet (*.nupkg)|*.nupkg");if(runtime==null)return;
-            model=PickVoiceArchive("Модель vosk-model-small-ru-0.22","Архив ZIP (*.zip)|*.zip");if(model==null)return;
-        }
+        // An existing exact pack requires no network; only a genuinely
+        // missing/invalid app-owned package is staged and replaced.
         var stop=new CancellationTokenSource();voiceInstall=stop;
-        VoiceInputStatus(0,"installing","Подготовка локального распознавания речи…");
-        string scratch=Path.Combine(DeviceRoot,"voice-stt-stage-"+Guid.NewGuid().ToString("N"));
+        VoiceInputStatus(0,"installing","Проверка установленного локального распознавания речи…");
+        string runtime=null,model=null,scratch=null,result="Установка отменена.";
         try{
+            if(await Task.Run(()=>VerifyVoicePack(VoicePackRoot),stop.Token)){
+                stop.Token.ThrowIfCancellationRequested();
+                result="Локальное распознавание уже установлено и проверено. Микрофон выключен.";return;
+            }
+            stop.Token.ThrowIfCancellationRequested();
+            if(import){
+                runtime=PickVoiceArchive("Пакет Vosk 0.3.38","Пакет NuGet (*.nupkg)|*.nupkg");if(runtime==null)return;
+                model=PickVoiceArchive("Модель vosk-model-small-ru-0.22","Архив ZIP (*.zip)|*.zip");if(model==null)return;
+            }
             Directory.CreateDirectory(DeviceRoot);
+            if(!VoiceOrdinaryPath(DeviceRoot))throw new VoicePackFailure("Каталог локальных данных перенаправлен. Установка остановлена.");
+            scratch=Path.Combine(DeviceRoot,"voice-stt-stage-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(scratch);
             var pack=Path.Combine(scratch,"pack");Directory.CreateDirectory(pack);
             if(!import){
                 runtime=Path.Combine(scratch,"vosk.nupkg");model=Path.Combine(scratch,"model.zip");
-                await VoiceDownload(VoiceRuntimeUrl,runtime,VoiceRuntimeBytes,VoiceRuntimeSha,stop.Token);
-                await VoiceDownload(VoiceModelUrl,model,VoiceModelBytes,VoiceModelSha,stop.Token);
+                await VoiceDownload(new[]{VoiceRuntimeUrl,VoiceRuntimeFallbackUrl},runtime,VoiceRuntimeBytes,VoiceRuntimeSha,"Модуль Vosk",true,stop.Token);
+                await VoiceDownload(new[]{VoiceModelUrl,VoiceModelFallbackUrl},model,VoiceModelBytes,VoiceModelSha,"Русская модель",false,stop.Token);
             }
+            VoiceInputStatus(0,"installing","Проверка и распаковка локального пакета…");
             await Task.Run(()=>{
                 VoiceExtractPinned(runtime,VoiceRuntimeSha,VoiceRuntimeBytes,pack,"build/lib/win-x64/","bin/",stop.Token);
                 VoiceExtractPinned(model,VoiceModelSha,VoiceModelBytes,pack,"vosk-model-small-ru-0.22/","model/",stop.Token);
-                if(!VerifyVoicePack(pack))throw new IOException();
+                if(!VerifyVoicePack(pack))throw new VoicePackFailure("Файлы модели не прошли проверку.");
+                stop.Token.ThrowIfCancellationRequested();
+                // Serialize replacement across Glass windows. A valid package
+                // installed while this one downloaded wins. An invalid package
+                // is preserved as a backup, with rollback if promotion fails.
+                WithLocalSecurity("voice-stt",()=>{
+                    stop.Token.ThrowIfCancellationRequested();
+                    if(VerifyVoicePack(VoicePackRoot))return true;
+                    string backup=null;
+                    if(Directory.Exists(VoicePackRoot)){
+                        if(!VoiceOrdinaryPath(VoicePackRoot))throw new VoicePackFailure("Каталог модели перенаправлен. Установка остановлена.");
+                        backup=VoicePackRoot+".old-"+Guid.NewGuid().ToString("N");
+                        Directory.Move(VoicePackRoot,backup);
+                    }else if(File.Exists(VoicePackRoot))throw new VoicePackFailure("Путь модели занят другим файлом.");
+                    try{Directory.Move(pack,VoicePackRoot);}
+                    catch{if(backup!=null&&!Directory.Exists(VoicePackRoot)&&!File.Exists(VoicePackRoot))try{Directory.Move(backup,VoicePackRoot);}catch{}throw;}
+                    return true;
+                });
+                VoiceInvalidatePackStatus();
             },stop.Token);
-            stop.Token.ThrowIfCancellationRequested();
-            // An existing directory is never overwritten or recursively deleted.
-            if(Directory.Exists(VoicePackRoot))Directory.Move(VoicePackRoot,VoicePackRoot+".old-"+Guid.NewGuid().ToString("N"));
-            Directory.Move(pack,VoicePackRoot);
-            VoiceInputStatus(0,"off","Локальное распознавание установлено. Микрофон выключен.");
-        }catch(OperationCanceledException){VoiceInputStatus(0,"off","Установка отменена.");}
-        catch(Exception){VoiceInputStatus(0,"off","Не получилось установить пакет. Проверьте интернет или импортируйте два официальных архива.");}
+            result="Локальное распознавание установлено. Микрофон выключен.";
+        }catch(OperationCanceledException){result="Установка отменена.";}
+        catch(VoicePackFailure ex){result=ex.Message;}
+        catch(UnauthorizedAccessException){result="Нет доступа к каталогу модели. Проверьте разрешения и свободное место.";}
+        catch(IOException){result="Не удалось установить пакет. Проверьте свободное место или целостность официальных архивов.";}
+        catch(Exception){result="Не получилось установить пакет. Повторите загрузку или импортируйте официальные архивы.";}
         finally{
             if(Object.ReferenceEquals(voiceInstall,stop))voiceInstall=null;
             stop.Dispose();
-            try{if(Directory.Exists(scratch)&&VoiceOrdinaryPath(scratch))Directory.Delete(scratch,true);}catch(Exception){}
-            VoiceInputStatus(0,"off","");
+            VoiceInvalidatePackStatus();
+            try{
+                if(scratch!=null&&Directory.Exists(scratch)&&VoiceOrdinaryPath(scratch)&&
+                    Path.GetFullPath(scratch).StartsWith(Path.GetFullPath(DeviceRoot).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar+"voice-stt-stage-",StringComparison.OrdinalIgnoreCase))
+                    Directory.Delete(scratch,true);
+            }catch(Exception){}
+            // Emit the terminal detail exactly once, after clearing installing.
+            VoiceInputStatus(0,"off",result);
         }
     }
 }

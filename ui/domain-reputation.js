@@ -7,12 +7,19 @@ function startDomainProtection(){
     host('domainReputationConfig',{enabled:pref.pc.domainReputation!==false});
 }
 function glassDomainStatusText(state){
-    if(pref.pc.domainReputation===false)return 'Отключено';
-    const date=new Date(state?.published),now=Date.now();
-    if(!state||!state.usable||!Number.isFinite(date.getTime())||now-date.getTime()>86400000||date.getTime()>now+300000)return 'Актуальный список недоступен. Проверка по списку не выполняется; остальные меры защиты работают.';
-    const stamp=Number.isFinite(date.getTime())?date.toLocaleString('ru-RU'):'не указана';
-    return state.count.toLocaleString('ru-RU')+' доменов · версия от '+stamp+
-        (state.failed?' · Последнее обновление не удалось; используется ещё не просроченная версия.':'');
+    const screen=state?.smartScreenRequested===true?' Защита Microsoft SmartScreen запрошена; применяется согласно настройкам и политике Windows.':' Microsoft SmartScreen зависит от среды WebView2 и настроек Windows.';
+    if(pref.pc.domainReputation===false)return 'Локальные списки отключены.'+screen;
+    const now=Date.now(),feeds=Array.isArray(state?.feeds)?state.feeds:[];
+    const active=feeds.filter(f=>{
+        const date=new Date(f.published);
+        return f.usable&&Number.isFinite(date.getTime())&&date.getTime()<=now+300000&&now-date.getTime()<=Number(f.maxAgeHours)*3600000;
+    });
+    if(!active.length)return 'Актуальные списки недоступны. Проверка по списку не выполняется.'+screen;
+    return feeds.map(f=>{
+        if(!active.includes(f))return f.name+': недоступен или просрочен';
+        return f.name+': '+Number(f.count).toLocaleString('ru-RU')+' доменов · версия от '+new Date(f.published).toLocaleString('ru-RU')+
+            (f.failed?' · обновление не удалось; используется ещё актуальная версия':'');
+    }).join(' | ')+'.'+screen;
 }
 function renderDomainReputationSettings(){
     const body=$('sectionBody');
@@ -23,9 +30,9 @@ function renderDomainReputationSettings(){
     card.innerHTML='<h3>Опасные и поддельные сайты</h3><div class="settings"><label class="setting">'+ico('shield-check')+
         '<span>Предупреждать о доменах из списка опасных сайтов</span><input type="checkbox" id="glassDomainReputationToggle" '+
         (pref.pc.domainReputation!==false?'checked':'')+'></label><p id="glassDomainReputationStatus" role="status"></p>'+
-        '<p>Glass проверяет домен и его родительские домены локально по общедоступному списку CERT Polska. Список обновляется при работе в обычном режиме не чаще чем раз в 5 минут. '+
-        'Ни один адрес посещённой страницы не отправляется поставщику списка. В инкогнито используются только уже доступные локальные данные. '+
-        'Список ориентирован на угрозы для пользователей Польши, не охватывает все мошеннические сайты и не является гарантией безопасности. Просроченный более чем на сутки список отключается.</p>'+
+        '<p>Glass предупреждает о записях CERT Polska (перечисленный домен и его поддомены) и PhishDestroy · Primary Live (точный домен, активный по DNS). Обновление в обычном режиме независимо: CERT каждые 5 минут, PhishDestroy не чаще раза в 6 часов при успехе. '+
+        'Ни один адрес посещённой страницы не отправляется поставщикам списков. В инкогнито используются только ранее доступные локальные данные. '+
+        'Списки не охватывают все мошеннические сайты, отсутствие предупреждения не является гарантией безопасности. Просроченные списки отключаются: CERT через 24 часа, PhishDestroy через 36 часов. Эвристические подсказки не блокируют обычные сайты.</p>'+
         '<button type="button" class="secondary" id="glassDomainReputationRefresh">Обновить статус</button></div>';
     body.append(card);
     $('glassDomainReputationStatus').textContent=glassDomainStatusText(glassDomainReputationState);
@@ -48,7 +55,7 @@ function glassDomainEvent(message,a){
         typeof a.uri!=='string'||!web(a.uri)||typeof a.host!=='string'||a.host.length>253)return true;
     // Do not store an unvisited risky destination among restored tabs/history
     // or sync it to devices. The exact URI remains in this short-lived UI ticket.
-    Object.assign(t,{uri:'',title:'Переход остановлен',failure:'reputation',reputation:{request:a.request,uri:a.uri,host:a.host},
+    Object.assign(t,{uri:'',title:'Переход остановлен',failure:'reputation',reputation:{request:a.request,uri:a.uri,host:a.host,source:a.source==='PhishDestroy · Primary Live'?a.source:'CERT Polska'},
         isLoading:false,lazy:false,sleeping:false,home:false,pending:'',canGoBack:false,canGoForward:false,favicon:'',isFavorite:false});
     thumbnails.delete(a.tabId);
     if(pair.includes(a.tabId))pair=[];
@@ -61,7 +68,7 @@ function renderDomainWarning(t,el){
     const id=activeTabId;
     el.innerHTML='<div class="glassDomainWarning">'+ico('shield-off')+
         '<h2>Этот сайт может быть опасным</h2><p class="glassRiskHost">'+h(warning.host)+'</p>'+
-        '<p>Домен или его родительский домен находится в локальном списке предупреждений CERT Polska. Переход остановлен до загрузки страницы.</p>'+
+        '<p>Источник: '+h(warning.source||'CERT Polska')+'. '+(warning.source==='PhishDestroy · Primary Live'?'Точный домен есть в списке сообщённых активных угроз.':'Домен или его родительский домен находится в списке предупреждений.')+' Переход остановлен до загрузки страницы.</p>'+
         '<p>Не вводите пароли, данные карты или коды подтверждения. Список может содержать ошибочные записи; проверяйте адрес по известному источнику.</p>'+
         '<div class="glassRiskActions"><button type="button" class="primary" id="glassRiskBack">На главную</button>'+
         '<button type="button" class="secondary" id="glassRiskRetry">Проверить заново</button></div>'+

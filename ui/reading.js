@@ -165,7 +165,7 @@ const voiceActions={'сравнить вкладки':'compareTabs','обсуд�
 function voiceBox(){
     assistantView('voice',provider(),toolHeader('Команды')+`
       <p>Введи команду или нажми Win + H и продиктуй её через голосовой ввод Windows. Для диктовки может понадобиться интернет.</p>
-      <p>Голосовая команда Гоши включается отдельно: <button type="button" class="glassVoiceControl" data-voice-action="wake" aria-pressed="false" hidden><span class="voiceWakeLabel">Включить фразу «Гоша, слушай»</span></button> <button type="button" class="glassVoiceControl" data-voice-action="setup" hidden>Модель речи</button></p>
+      <p>Голосовая активация включается в верхней части чата Гоши. <button type="button" class="glassVoiceControl" data-voice-action="setup" hidden>Модель речи</button></p>
       <form class="line" id="voiceForm"><input type="text" placeholder="Например, история" aria-label="Команда"><button class="primary">Выполнить</button></form>
       <div class="readTools">${Object.keys(voiceActions).map(n=>'<button data-act="voiceRun" data-arg="'+n+'">'+n+'</button>').join('')}</div>`);
     window.glassVoice?.render();

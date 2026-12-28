@@ -28,8 +28,8 @@ sealed partial class Glass {
     }
     void CancelGoogleIdentity(){if(googleIdentityFlow!=null&&!googleIdentityFlow.IsCancellationRequested)googleIdentityFlow.Cancel();}
     async void IdentityProviders(Args args){
-        var ticket=PasskeyValue(args,"ticket");if(!IdentityTicket(ticket)||incognito)return;
-        var original=accountToken;
+        var ticket=PasskeyValue(args,"ticket");if(!IdentityTicket(ticket)||!AccountUiAllowed())return;
+        var original=accountToken;int epoch=accountEpoch;
         var providers=new Args();
         string network=null;
         int status=0;
@@ -51,7 +51,7 @@ sealed partial class Glass {
         }catch(OperationCanceledException){network="timeout";}
         catch(HttpRequestException e){network=NetworkFailureCode(e);}
         catch(Exception){network="response";}
-        if(!IsDisposed&&!resetting&&accountToken==original)Send("identityProviders",new{ticket,providers,status,network});
+        if(AccountUiAllowed()&&accountEpoch==epoch&&accountToken==original)Send("identityProviders",new{ticket,providers,status,network});
     }
     static HttpListener ReserveIdentityCallback(out string redirect){
         redirect=null;
@@ -104,7 +104,7 @@ sealed partial class Glass {
     }
     async void GoogleIdentityRequest(Args args){
         var ticket=PasskeyValue(args,"ticket");var mode=PasskeyValue(args,"mode");
-        if(incognito||!IdentityTicket(ticket)||PasskeyValue(args,"provider")!="google"||(mode!="login"&&mode!="link"))return;
+        if(!AccountUiAllowed()||!IdentityTicket(ticket)||PasskeyValue(args,"provider")!="google"||(mode!="login"&&mode!="link"))return;
         var original=accountToken;
         if(googleIdentityFlow!=null||passkeyFlow!=null||accountPending||(mode=="login"&&original!=null)||(mode=="link"&&original==null)){Send("identityResult",new{ticket,state="error",status=409});return;}
         var flow=new CancellationTokenSource(TimeSpan.FromMinutes(4));googleIdentityFlow=flow;
@@ -114,6 +114,7 @@ sealed partial class Glass {
                 client.Timeout=TimeSpan.FromSeconds(18);client.MaxResponseContentBufferSize=65536;
                 var origin=IdentityOrigin();var verifier=IdentityRandom();var codeChallenge=IdentityChallenge(verifier);var state=IdentityRandom();
                 var start=await PostPasskey(client,origin,"/api/identity/google/start",new{mode,redirectUri=redirect,codeChallenge},mode=="link"?original:null,flow.Token);
+                flow.Token.ThrowIfCancellationRequested();if(PasskeySessionChanged(original))throw new OperationCanceledException();
                 object status;
                 if(start!=null&&start.TryGetValue("status",out status)){Send("identityResult",new{ticket,state="error",status});return;}
                 var clientId=PasskeyValue(start,"clientId");var nonce=PasskeyValue(start,"nonce");var flowToken=PasskeyValue(start,"flowToken");

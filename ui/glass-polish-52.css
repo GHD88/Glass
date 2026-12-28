@@ -7,9 +7,13 @@
 }
 
 
-/* Common context popup surface. Preserve keyboard focus, native clipping and menu branches. */
+/* Common context-popup surface. Preserve native clipping and menu branches. */
 .pc04 #overlay.floating #dialog:is(.tabOptions,.markMenu,.quickContext){
     width:min(304px,calc(100vw - 16px));max-width:calc(100vw - 16px);min-width:0;
+    padding:5px;border:1px solid var(--keyline);border-radius:13px;
+    background:var(--surface);box-shadow:0 12px 30px #0005;
+}
+.pc04 #sideMenu{
     padding:5px;border:1px solid var(--keyline);border-radius:13px;
     background:var(--surface);box-shadow:0 12px 30px #0005;
 }
@@ -33,6 +37,36 @@
 .pc04 #dialog:is(.tabOptions,.markMenu,.quickContext) .row>small:empty,.pc04 #sideMenu .row>small:empty{display:none}
 .pc04 #dialog.tabOptions .tabSub summary{justify-content:space-between}
 .pc04 #dialog.tabOptions [data-act=closeOne]{border-top:1px solid var(--line);border-top-left-radius:0;border-top-right-radius:0}
-.pc04 #dialog:is(.tabOptions,.markMenu,.quickContext) :is(.row,.markCmd):focus-visible,.pc04 #sideMenu .row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.pc04 #entries .entryActions:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
-.pc04 #entries .entryActions button{min-width:0;white-space:normal;overflow-wrap:anywhere;justify-content:flex-start;text-align:left;padding:5px 7px;line-height:1.2;font-size:11px}
+.pc04 #dialog:is(.tabOptions,.markMenu,.quickContext) :is(.row,.markCmd,.tabSub summary):focus-visible,
+.pc04 #sideMenu .row:focus-visible,.pc04 #entries .entryActions button:focus-visible,.pc04 .downloadActions button:focus-visible{
+    outline:none!important;box-shadow:inset 0 0 0 1px var(--tint)!important;background-color:var(--haze)
+}
+/* Inline history/download context actions retain their original anchors and
+   dismissal behaviour but share the same quiet one-column menu material. */
+.pc04 #entries .entryActions:not([hidden]),.pc04 :is(#files,#recentList) .downloadActions{
+    display:flex;flex-direction:column;align-items:stretch;gap:2px;
+    min-width:0;padding:5px;border:1px solid var(--keyline);border-radius:13px;background:var(--surface)
+}
+.pc04 #entries .entryActions button,.pc04 .downloadActions .downloadAction{
+    display:flex;align-items:center;justify-content:flex-start;box-sizing:border-box;gap:9px;
+    width:100%;min-width:0;min-height:32px;height:auto;padding:5px 8px;border:0;border-radius:7px;
+    background:transparent;color:var(--ink);font-size:12px;line-height:1.2;text-align:left;
+    white-space:normal;overflow-wrap:anywhere;--sz:15px
+}
+.pc04 #entries .entryActions button>.ic,.pc04 .downloadActions .downloadAction>.ic{flex:0 0 15px;width:15px;height:15px}
+.pc04 #entries .entryActions button:not(:disabled):hover,.pc04 .downloadActions .downloadAction:not(:disabled):hover{background:var(--haze)}
+.pc04 #entries .entryActions button:disabled,.pc04 .downloadActions .downloadAction:disabled{opacity:.5;cursor:default}
+.pc04 #entries .entryActions [data-act=erase],.pc04 .downloadActions [data-act=forgetDownload]{border-top:1px solid var(--line);border-top-left-radius:0;border-top-right-radius:0}
+.pc04 #dialog:is(.tabOptions,.markMenu,.quickContext) :is(.row,.markCmd):disabled,.pc04 #sideMenu .row:disabled{opacity:.5;cursor:default}
+@media(forced-colors:active){
+    .pc04 #dialog:is(.tabOptions,.markMenu,.quickContext) :is(.row,.markCmd,.tabSub summary):focus-visible,
+    .pc04 #sideMenu .row:focus-visible,.pc04 #entries .entryActions button:focus-visible,.pc04 .downloadActions button:focus-visible{
+        outline:2px solid Highlight!important;outline-offset:-2px;box-shadow:none!important
+    }
+}
+
+/* One shared browser edge, no extra viewport gutter or double outline. */
+.pc04[data-arc-layout=classic] #left:has(#page:not([hidden]),#duo:not([hidden])){padding:0 5px 4px}
+.pc04[data-arc-layout=classic]:has(#edges[hidden]) #left:has(#page:not([hidden]),#duo:not([hidden])){padding:0}
+.pc04 #page{margin:0;border-radius:0;box-shadow:none}
+.pc04 #duo{padding-bottom:0}

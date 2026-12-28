@@ -101,6 +101,11 @@
   document.addEventListener('pointerout',ev=>{if(!ev.relatedTarget)reset()});
   document.addEventListener('pointercancel',reset);
   window.addEventListener('blur',reset);
+  // Resolution/DPI changes invalidate prior pointer geometry. Keep the hover
+  // animation enabled, but do not retain its offset after resizing.
+  window.addEventListener('resize',()=>{
+    if(lastMag?.matches('[data-act=new]')||last?.mag?.matches('[data-act=new]'))reset();
+  },{passive:true});
   document.addEventListener('pointerdown',ev=>{
     if(ev.button!==0||still()||document.hidden||home.hidden||!(ev.target instanceof Element))return;
     const tile=ev.target.closest('#home .quick .tile,#home .glass.circle,#home .glass.pill');

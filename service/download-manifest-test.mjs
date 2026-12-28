@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import express from 'express';
 const work=await mkdtemp(fileURLToPath(new URL('./manifest-fixture-',import.meta.url)));
 try{
- const modulePath=join(work,'downloads.mjs');await copyFile(fileURLToPath(new URL('./downloads.mjs',import.meta.url)),modulePath);
+ const modulePath=join(work,'downloads.mjs');await copyFile(fileURLToPath(new URL('./downloads.mjs',import.meta.url)),modulePath);await copyFile(fileURLToPath(new URL('./security.mjs',import.meta.url)),join(work,'security.mjs'));
  const {registerDownload}=await import(pathToFileURL(modulePath).href);
  const manifest={sha256:'b'.repeat(64),bytes:4,parts:[{size:4,hash:'c'.repeat(64)}],uploadHash:'d'.repeat(64)};
  const write=patch=>writeFile(join(work,'release-download.json'),JSON.stringify({...manifest,...patch}));

@@ -27,7 +27,16 @@ sealed partial class Glass {
     void HandleLinkPopup(CoreWebView2NewWindowRequestedEventArgs e,string marker,CoreWebView2 core,Page source=null){
         e.Handled=true;
         if(!e.IsUserInitiated)return;
-        if(!IsWeb(e.Uri)){QueueExternalApp(e.Uri,core.Source,true,false,core);return;}
+        if(!IsWeb(e.Uri)){
+            // NewWindowRequested exposes the actual initiating frame on current
+            // runtimes. Never substitute the top-level site's identity for it.
+            try{
+                var frame=e.OriginalSourceFrameInfo;
+                if(frame!=null&&(frame.FrameKind==CoreWebView2FrameKind.MainFrame||frame.FrameKind==CoreWebView2FrameKind.Iframe))
+                    QueueExternalApp(e.Uri,frame.Source,true,false,core);
+            }catch(NotImplementedException){}catch(System.Runtime.InteropServices.COMException){}
+            return;
+        }
         bool background=marker!=null&&String.Equals(e.Name,marker,StringComparison.Ordinal);
 #if TEST
         Log("Popup background="+background+" initiated="+e.IsUserInitiated);

@@ -35,7 +35,14 @@ function glassDomainSafety(uri){
           if(scripts.length>1)mixed=true;
        }
        if(mixed)return {host:u.hostname,level:'mixed'};
+       // A complete familiar domain embedded inside a different DNS name is
+       // an advisory, never a block or a claim that the site is malicious.
+       const host=u.hostname.toLowerCase().replace(/\.$/,'');
+       const familiar=['google.com','microsoft.com','apple.com','paypal.com','yandex.ru','vk.com','telegram.org','github.com','openai.com'];
+       const lookalike=familiar.find(x=>host!==x&&!host.endsWith('.'+x)&&('.'+host+'.').includes('.'+x+'.'));
+       if(lookalike)return {host:u.hostname,level:'lookalike',lookalike};
        if(idn)return {host:u.hostname,level:'idn'};
+       if(u.protocol==='http:'&&host!=='localhost'&&!/^127\./.test(host)&&host!=='[::1]')return {host:u.hostname,level:'http'};
     }catch{}
     return null;
 }
@@ -46,8 +53,10 @@ function glassPaintDomainSafety(t){
     if(t?.home||t?.config)return;
     const risk=glassDomainSafety(t?.pending||t?.uri||'');
     if(!risk)return;
-    const warning=risk.level==='mixed';
-    const message=warning?'Проверьте адрес: домен смешивает разные алфавиты. Это может быть имитация другого сайта.':'Международный домен. Проверьте адрес.';
+    const warning=risk.level==='mixed'||risk.level==='lookalike';
+    const message=risk.level==='mixed'?'Проверьте адрес: домен смешивает разные алфавиты. Это может быть имитация другого сайта.':
+        risk.level==='lookalike'?'Проверьте адрес: '+risk.lookalike+' является частью другого домена, а не адресом этого сервиса.':
+        risk.level==='http'?'Незашифрованное HTTP-соединение. Не вводите пароли или платёжные данные.':'Международный домен. Проверьте адрес.';
     target.title+=(target.title?' · ':'')+message+' '+risk.host;
     if(warning){
        target.classList.add('domainWarning');

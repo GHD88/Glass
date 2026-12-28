@@ -153,3 +153,30 @@
 @media(max-height:460px){.glassAvatarEditor{gap:8px;padding:10px}.glassCropStage{padding:7px}#glassCropCanvas{width:min(100%,164px)}}
  
 @media(min-width:501px) and (max-height:680px){.glassAvatarEditor{gap:10px;padding:12px}.glassCropStage{padding:9px}#glassCropCanvas{width:min(100%,218px)}}
+
+/* Optional first-run setup (not account credentials or the import preview). */
+#overlay:has(>#dialog.welcomeSetup){padding:8px}
+#dialog.welcome.welcomeSetup{max-height:100%;width:min(710px,100%)}
+#dialog.welcomeSetup>.content{padding:0 14px 12px;min-height:0}
+#dialog.welcomeSetup.welcomeSetupFit>.content{overflow:hidden}
+#dialog.welcomeSetup .dialogHead{padding:10px 14px 8px;font-size:17px}
+#dialog.welcomeSetup .welcomeArt{height:clamp(54px,12vh,100px)}
+#dialog.welcomeSetup .welcomeThemes{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:5px 0 9px}
+#dialog.welcomeSetup .welcomeThemes button{min-width:0;min-height:0;gap:3px;padding:3px;font-size:12px}
+#dialog.welcomeSetup .welcomeThemes span{height:34px}
+#dialog.welcomeSetup h3{margin:9px 0 4px}
+#dialog.welcomeSetup .welcomeActions{gap:6px;margin-top:9px;flex-wrap:wrap}
+#dialog.welcomeSetup .welcomeActions button{min-width:0;min-height:32px;height:auto;padding:6px 9px;white-space:normal;font-size:12px;flex:1 1 120px}
+#dialog.welcomeSetup .setting{min-height:32px;margin:4px 0;font-size:12px}
+#dialog.welcomeSetup.welcomeSetupTight .dialogHead{padding:6px 10px;font-size:15px}
+#dialog.welcomeSetup.welcomeSetupTight>.content{padding:0 10px 8px}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeArt{height:37px}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeArt svg{height:26px;width:auto}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeActions{margin-top:5px}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeActions button{min-height:28px;padding:4px 6px;font-size:11px}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeThemes{gap:4px;margin:4px 0}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeThemes button{display:flex;justify-content:flex-start;min-height:26px;gap:4px;font-size:10px;padding:3px}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeThemes span{height:16px;width:16px;flex:none;padding:0}
+#dialog.welcomeSetup.welcomeSetupTight .welcomeThemes svg{width:14px;height:14px;padding:2px}
+#dialog.welcomeSetup.welcomeSetupTight h3{font-size:12px;margin:5px 0 2px}
+#dialog.welcomeSetup.welcomeSetupTight .setting{min-height:27px;margin:2px 0;padding-block:2px}

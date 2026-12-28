@@ -3,6 +3,8 @@ using System.Net.Http;
 using System.Text;
 using System.Security.Cryptography;
 using System.IO;
+using System.Threading;
+using System.Text.RegularExpressions;
 using Args=System.Collections.Generic.Dictionary<string,object>;
 sealed partial class Glass{
     const string PublicAccountOrigin="https://glass-browser.host67.com";
@@ -14,70 +16,128 @@ sealed partial class Glass{
             var address=new Uri(core.Source);
             var origin=Convert.ToString(args["origin"]);
             if(address.Scheme!="https"||!String.Equals(address.GetLeftPart(UriPartial.Authority),origin,StringComparison.OrdinalIgnoreCase))return;
-            var navigation=page.navigation;string href=core.Source;
+            var navigation=page.navigation;string href=core.Source,session=accountToken;int epoch=accountEpoch;
+            var login=PasskeyValue(args,"login");var secret=PasskeyValue(args,"secret");
+            if(login==null||login.Length>512||secret==null||secret.Length<1||secret.Length>4096)return;
             if(File.Exists(ProfileGatePath)&&!ReauthenticateProfile("GLASS — подтвердить заполнение пароля"))return;
-            Page current;if(!pages.TryGetValue(page.id,out current)||current!=page||page.navigation!=navigation||page.view.IsDisposed||!page.view.Visible||!layout.ContainsKey(page.id)||core.Source!=href||Frame.profileBlocked)return;
-            var values=json.Serialize(new{origin,login=(string)args["login"],secret=(string)args["secret"]});
+            Page current;if(!pages.TryGetValue(page.id,out current)||current!=page||page.navigation!=navigation||page.view.IsDisposed||!page.view.Visible||!layout.ContainsKey(page.id)||core.Source!=href||Frame.profileBlocked||epoch!=accountEpoch||session!=accountToken)return;
+            var values=json.Serialize(new{origin,href,login,secret});
             string result=await core.ExecuteScriptAsync(@"(v=>{
-                if(window!==top||!isSecureContext||location.origin!==v.origin)return false;
-                const usable=e=>!e.disabled&&!e.readOnly&&e.getClientRects().length&&getComputedStyle(e).visibility==='visible';
+                if(window!==top||!isSecureContext||location.origin!==v.origin||location.href!==v.href||document.visibilityState!=='visible')return false;
+                const usable=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return !e.disabled&&!e.readOnly&&e.getClientRects().length&&r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&s.visibility==='visible'&&s.opacity!=='0';};
                 const fields=[...document.querySelectorAll('input[type=password]')].filter(usable);
-                if(fields.length!==1||fields[0].autocomplete==='new-password')return false;
+                if(fields.length!==1||/(?:^|\s)new-password(?:$|\s)/i.test(fields[0].autocomplete)||fields[0].value)return false;
                 const password=fields[0],form=password.form;
                 if(!form||new URL(form.action,location.href).origin!==v.origin)return false;
-                const user=[...form.elements].find(e=>e instanceof HTMLInputElement&&['email','text','tel'].includes(e.type)&&usable(e));
+                const users=[...form.elements].filter(e=>e instanceof HTMLInputElement&&['email','text','tel'].includes(e.type)&&usable(e));
+                const named=users.filter(e=>/(?:^|\s)username(?:$|\s)/i.test(e.autocomplete));
+                if(named.length>1||(!named.length&&users.length>1))return false;
+                const user=named[0]||users[0];
+                if(user&&user.value&&user.value!==v.login)return false;
                 const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
-                if(user)set.call(user,v.login);
+                const fillUser=user&&!user.value;
+                if(fillUser)set.call(user,v.login);
                 set.call(password,v.secret);
-                for(const field of [user,password])if(field)field.dispatchEvent(new Event('input',{bubbles:true}));
+                for(const field of [fillUser?user:null,password])if(field)field.dispatchEvent(new Event('input',{bubbles:true}));
                 return true;
             })("+values+")");
             if(result!="true")Note("Откройте форму входа на сохранённом сайте.");
         }catch(Exception){Note("Не удалось заполнить форму входа.");}
     }
     string accountToken, sessionOrigin, sessionLogin;
+    int accountEpoch;
+    CancellationTokenSource accountRequestCancel;
     string AccountPath {get{return Path.Combine(DeviceRoot,"account.location");}}
+    string AccountForgottenPath {get{return Path.Combine(DeviceRoot,"account.signed-out");}}
+    static bool ValidAccountLogin(string login){return login!=null&&Regex.IsMatch(login,@"\A[a-z0-9._-]{3,32}\z");}
+    static bool ValidAccountOrigin(string origin){
+#if TEST
+        if(origin=="http://127.0.0.1:8461")return true;
+#endif
+        return String.Equals(origin,PublicAccountOrigin,StringComparison.Ordinal);
+    }
+    bool AccountUiAllowed(){return !incognito&&!IsDisposed&&!Disposing&&!resetting&&!shellFailed&&!Frame.profileBlocked&&!Frame.profilePromptOpen;}
+    bool AccountCurrent(int epoch){return !incognito&&!IsDisposed&&!Disposing&&!resetting&&epoch==accountEpoch;}
+    void CancelAccountRequest(){var flow=accountRequestCancel;if(flow!=null&&!flow.IsCancellationRequested)flow.Cancel();}
     void ForgetAccount(){
-        CancelSyncWatch();accountToken=null;sessionOrigin=null;sessionLogin=null;
-        try{File.Delete(AccountPath);}catch(Exception e){System.Diagnostics.Debug.WriteLine(e);}
+        CancelSyncWatch();accountEpoch++;accountToken=null;sessionOrigin=null;sessionLogin=null;
+        if(incognito)return;
+        // A separate local marker makes a failed deletion fail closed on next startup.
+        // Leave it until an explicitly new session is successfully saved.
+        bool marked=false,removed=false;
+        try{
+            WithLocalSecurity("account",()=>{
+                if(File.Exists(AccountPath)||File.Exists(AccountForgottenPath)){
+                    try{if(!File.Exists(AccountForgottenPath))WriteLocalProtected(AccountForgottenPath,Encoding.UTF8.GetBytes("signed-out"),null);marked=File.Exists(AccountForgottenPath);}catch(Exception){}
+                    try{
+                        if(File.Exists(AccountPath)&&(File.GetAttributes(AccountPath)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+                        File.Delete(AccountPath);removed=!File.Exists(AccountPath);
+                    }catch(Exception){}
+                }else removed=true;
+                return true;
+            });
+        }catch(Exception e){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
+        if(!marked&&!removed)Note("Не удалось удалить сохранённый вход. Проверьте доступ к локальным файлам Glass.");
     }
     void SaveAccount(Args args){
-        if(accountToken==null||sessionOrigin==null||sessionLogin==null)return;
+        if(!AccountUiAllowed()||!PasskeyToken(accountToken)||!ValidAccountOrigin(sessionOrigin)||!ValidAccountLogin(sessionLogin)||
+           PasskeyValue(args,"login")!=sessionLogin||PasskeyValue(args,"server")!=sessionOrigin)return;
+        byte[] raw=null;
         try{
-            string key=(string)args["key"];
-            if(Convert.FromBase64String(key).Length!=32)return;
+            string key=PasskeyValue(args,"key");
+            if(key==null||key.Length!=44)return;
+            raw=Convert.FromBase64String(key);if(raw.Length!=32)return;
             WriteProtectedAccount(new{login=sessionLogin,server=sessionOrigin,token=accountToken,key});
-        }catch(Exception e){System.Diagnostics.Debug.WriteLine(e);}
+        }catch(Exception e){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
+        finally{if(raw!=null)Array.Clear(raw,0,raw.Length);}
     }
     void WriteProtectedAccount(object record){
-        var data=Encoding.UTF8.GetBytes(json.Serialize(record));
-        Directory.CreateDirectory(DeviceRoot);
-        string temp=AccountPath+"."+Guid.NewGuid().ToString("N");
+        var clear=Encoding.UTF8.GetBytes(json.Serialize(record));
         try{
-            File.WriteAllBytes(temp,ProtectedData.Protect(data,null,DataProtectionScope.CurrentUser));
-            if(File.Exists(AccountPath))File.Replace(temp,AccountPath,null);
-            else File.Move(temp,AccountPath);
-        }finally{if(File.Exists(temp))File.Delete(temp);}
+            if(clear.Length>8192)throw new InvalidDataException();
+            WithLocalSecurity("account",()=>{
+                WriteLocalProtected(AccountPath,clear,null);
+                if(File.Exists(AccountForgottenPath)){
+                    if((File.GetAttributes(AccountForgottenPath)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+                    File.Delete(AccountForgottenPath);
+                }
+                return true;
+            });
+        }finally{Array.Clear(clear,0,clear.Length);}
     }
     void SaveGoogleSession(){
-        if(incognito||sessionOrigin==null||sessionLogin==null||accountToken==null)return;
+        if(!AccountUiAllowed()||!ValidAccountOrigin(sessionOrigin)||!ValidAccountLogin(sessionLogin)||!PasskeyToken(accountToken))return;
         try{WriteProtectedAccount(new{login=sessionLogin,server=sessionOrigin,token=accountToken,provider="google"});}
         catch(Exception e){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
     }
     void RestoreAccount(){
-        if(Frame.profileBlocked||incognito||accountToken!=null||!File.Exists(AccountPath))return;
+        if(!AccountUiAllowed()||accountToken!=null||!File.Exists(AccountPath)||File.Exists(AccountForgottenPath))return;
+        byte[] clear=null,keyBytes=null;
         try{
-            var data=json.Deserialize<Args>(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(AccountPath),null,DataProtectionScope.CurrentUser)));
-            sessionLogin=(string)data["login"];sessionOrigin=(string)data["server"];accountToken=(string)data["token"];
-#if !TEST
-            if(!String.Equals(sessionOrigin,PublicAccountOrigin,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
-#endif
-            string key=PasskeyValue(data,"key");
+            var data=WithLocalSecurity("account",()=>{
+                if(File.Exists(AccountForgottenPath))return null;
+                clear=ReadLocalProtected(AccountPath,null,65536);
+                return json.Deserialize<Args>(Encoding.UTF8.GetString(clear));
+            });
+            if(data==null)return;
+            string login=PasskeyValue(data,"login"),origin=PasskeyValue(data,"server"),token=PasskeyValue(data,"token"),key=PasskeyValue(data,"key");
+            if(!ValidAccountOrigin(origin)||!ValidAccountLogin(login)||!PasskeyToken(token))throw new InvalidDataException();
             if(key==null){
-                if(PasskeyValue(data,"provider")!="google"||!PasskeyToken(accountToken)||sessionLogin==null||!System.Text.RegularExpressions.Regex.IsMatch(sessionLogin,@"\Ag_[a-f0-9]{28}\z"))throw new InvalidDataException();
-            }else if(Convert.FromBase64String(key).Length!=32)throw new InvalidDataException();
-            Send("accountRestore",new{login=sessionLogin,server=sessionOrigin,key});
-        }catch(Exception){ForgetAccount();}
+                if(PasskeyValue(data,"provider")!="google")throw new InvalidDataException();
+            }else{
+                if(key.Length!=44)throw new InvalidDataException();
+                keyBytes=Convert.FromBase64String(key);if(keyBytes.Length!=32)throw new InvalidDataException();
+            }
+            if(!AccountUiAllowed()||File.Exists(AccountForgottenPath))return;
+            accountEpoch++;sessionLogin=login;sessionOrigin=origin;accountToken=token;
+            Send("accountRestore",new{login,server=origin,key});
+        }catch(Exception e){
+            // Preserve a possibly recoverable DPAPI record instead of destroying it
+            // automatically on transient IO or invalid content. No session is restored.
+            accountToken=null;sessionOrigin=null;sessionLogin=null;
+            System.Diagnostics.Debug.WriteLine(e.GetType().Name);
+            Note("Не удалось восстановить вход Glass. Войдите снова.");
+        }finally{if(clear!=null)Array.Clear(clear,0,clear.Length);if(keyBytes!=null)Array.Clear(keyBytes,0,keyBytes.Length);}
     }
     System.Threading.CancellationTokenSource syncWatch;
     void CancelSyncWatch(){if(syncWatch!=null){syncWatch.Cancel();syncWatch=null;}}
@@ -85,7 +145,7 @@ sealed partial class Glass{
         var ticket=Number(args,"ticket");
         var version=Convert.ToString(args["version"]);
         string origin=sessionOrigin,token=accountToken;
-        if(incognito||String.IsNullOrEmpty(origin)||String.IsNullOrEmpty(token)){
+        if(!AccountUiAllowed()||!ValidAccountOrigin(origin)||!PasskeyToken(token)){
             Send("accountResult",new{action="watch",ticket,status=401});return;
         }
         CancelSyncWatch();
@@ -104,78 +164,111 @@ sealed partial class Glass{
                 client.MaxResponseContentBufferSize=1024;
                 using(var reply=await client.PostAsync(new Uri(endpoint,"/api/sync/watch"),
                     new StringContent(json.Serialize(new{version}),Encoding.UTF8,"application/json"),wait.Token)){
-                    if(syncWatch!=wait||IsDisposed||resetting||accountToken!=token)return;
+                    if(syncWatch!=wait||!AccountUiAllowed()||accountToken!=token)return;
                     if(!reply.IsSuccessStatusCode){Send("accountResult",new{action="watch",ticket,status=(int)reply.StatusCode});return;}
                     var data=json.Deserialize<Args>(await reply.Content.ReadAsStringAsync());
                     Send("accountResult",new{action="watch",ticket,version=Convert.ToString(data["version"]),status=200});
                 }
             }
         }catch(Exception){
-            if(syncWatch==wait&&!IsDisposed&&!resetting&&accountToken==token)Send("accountResult",new{action="watch",ticket,status=503});
+            if(syncWatch==wait&&AccountUiAllowed()&&accountToken==token)Send("accountResult",new{action="watch",ticket,status=503});
         }finally{if(syncWatch==wait)syncWatch=null;wait.Dispose();}
     }
-    bool accountPending,logoutPending;
+    bool accountPending;
+    async void LogoutAccount(){
+        if(!AccountUiAllowed())return;
+        // Invalidate pending replies before revoking the captured server session.
+        CancelGoogleIdentity();CancelPasskey();CancelAccountRequest();
+        string token=accountToken,origin=sessionOrigin;
+        ForgetAccount();int epoch=accountEpoch;
+        int status=200;
+        if(PasskeyToken(token)&&ValidAccountOrigin(origin)){
+            try{
+                using(var client=new HttpClient(new HttpClientHandler{UseCookies=false,AllowAutoRedirect=false})){
+                    client.Timeout=TimeSpan.FromSeconds(15);client.MaxResponseContentBufferSize=65536;
+                    using(var reply=await PostAccountJson(client,new Uri(new Uri(origin),"/api/account"),"{\"action\":\"logout\"}",false,token,CancellationToken.None)){
+                        if(!reply.IsSuccessStatusCode&&(int)reply.StatusCode!=401)status=(int)reply.StatusCode;
+                    }
+                }
+            }catch(Exception){status=503;}
+        }
+        if(AccountCurrent(epoch)&&accountToken==null){
+            Send("accountResult",new{action="logout",status});
+            if(status!=200)Note("Вход завершён локально, но сервер Glass пока не подтвердил завершение сеанса.");
+        }
+    }
     async void AccountRequest(Args args){
-        var action=Convert.ToString(args["action"]);
+        if(!AccountUiAllowed())return;
+        var action=PasskeyValue(args,"action");
         if(action=="identityProviders"){IdentityProviders(args);return;}
         if(action=="identityStart"){GoogleIdentityRequest(args);return;}
         if(action=="identityCancel"){CancelGoogleIdentity();return;}
         if(action=="passkeyStart"){PasskeyRequest(args);return;}
         if(action=="passkeyCancel"){CancelPasskey();return;}
-        if(action=="logout")CancelGoogleIdentity();
-        if(googleIdentityFlow!=null&&(action=="login"||action=="register")){Send("accountResult",new{action,status=429});return;}
+        if(action=="logout"){LogoutAccount();return;}
         if(action=="watch"){WatchSync(args);return;}
         if(action=="watchCancel"){CancelSyncWatch();return;}
-        if(accountPending){
-            if(action=="logout"){logoutPending=true;return;}
-            Send("accountResult",new{action,status=429});return;
+        var ticket=Number(args,"ticket");
+        bool auth=action=="login"||action=="register";
+        if(!auth&&action!="pull"&&action!="push"&&action!="historyIndex"&&action!="load"&&action!="save")return;
+        if(accountPending||auth&&(googleIdentityFlow!=null||passkeyFlow!=null)){
+            Send("accountResult",new{action,ticket,status=429});return;
         }
-        accountPending=true;
+        if(auth&&(!ValidAccountLogin(PasskeyValue(args,"login"))||String.IsNullOrEmpty(PasskeyValue(args,"password"))||PasskeyValue(args,"password").Length>128)){
+            Send("accountResult",new{action,ticket,status=400});return;
+        }
+        if(!auth&&(!ValidAccountOrigin(sessionOrigin)||!PasskeyToken(accountToken))){
+            Send("accountResult",new{action,ticket,status=401});return;
+        }
+        int epoch=accountEpoch;string token=accountToken;
+        var flow=new CancellationTokenSource();accountRequestCancel=flow;accountPending=true;
         try{
-            string origin=null;
+            string origin=auth?PublicAccountOrigin:sessionOrigin;
 #if TEST
-            origin=Environment.GetEnvironmentVariable("GLASS_ACCOUNT_ORIGIN");
+            if(auth&&Environment.GetEnvironmentVariable("GLASS_ACCOUNT_ORIGIN")=="http://127.0.0.1:8461")origin="http://127.0.0.1:8461";
 #endif
-            if(String.IsNullOrEmpty(origin)){
-                origin=PublicAccountOrigin;
-            }
-            bool auth=action=="login"||action=="register";
-            if(!auth&&sessionOrigin!=null)origin=sessionOrigin;
-            args.Remove("server");
+            if(!ValidAccountOrigin(origin))throw new InvalidDataException();
+            args.Remove("server");args.Remove("ticket");
             var endpoint=new Uri(origin,UriKind.Absolute);
-            if(origin!="http://127.0.0.1:8461"&&(endpoint.Scheme!="https"||endpoint.UserInfo!=""||endpoint.AbsolutePath!="/"||endpoint.Query!=""||endpoint.Fragment!=""))throw new InvalidOperationException();
-            Uri url=new Uri(new Uri(origin),action=="pull"||action=="push"||action=="historyIndex"?"/api/sync":"/api/account");
+            Uri url=new Uri(endpoint,action=="pull"||action=="push"||action=="historyIndex"?"/api/sync":"/api/account");
             using(var client=new HttpClient(new HttpClientHandler{UseCookies=false,AllowAutoRedirect=false})){
                 client.Timeout=TimeSpan.FromSeconds(endpoint.IsLoopback?15:45);
                 client.MaxResponseContentBufferSize=4194304;
                 bool canRepeat=action=="login"||action=="pull"||action=="historyIndex";
-                using(var reply=await PostAccountJson(client,url,json.Serialize(args),canRepeat,auth?null:accountToken,System.Threading.CancellationToken.None)){
-                    if(!reply.IsSuccessStatusCode){if(!auth&&(int)reply.StatusCode==401)ForgetAccount();Send("accountResult",new{action,status=(int)reply.StatusCode});return;}
-                    var result=json.Deserialize<Args>(await reply.Content.ReadAsStringAsync());
-                    if(auth){
-                        ForgetAccount();accountToken=(string)result["token"];sessionOrigin=origin;sessionLogin=(string)args["login"];
-                        result=new Args{{"login",args["login"]},{"server",origin}};
+                using(var reply=await PostAccountJson(client,url,json.Serialize(args),canRepeat,auth?null:token,flow.Token)){
+                    flow.Token.ThrowIfCancellationRequested();
+                    if(!AccountCurrent(epoch))return;
+                    if(!AccountUiAllowed())throw new OperationCanceledException();
+                    if(!reply.IsSuccessStatusCode){
+                        if(!auth&&(int)reply.StatusCode==401)ForgetAccount();
+                        Send("accountResult",new{action,ticket,status=(int)reply.StatusCode});return;
                     }
-                    result["action"]=action;result["status"]=200;
-                    if(!IsDisposed&&!resetting)Send("accountResult",result);
+                    var result=json.Deserialize<Args>(await reply.Content.ReadAsStringAsync());
+                    flow.Token.ThrowIfCancellationRequested();
+                    if(!AccountCurrent(epoch))return;
+                    if(!AccountUiAllowed())throw new OperationCanceledException();
+                    if(result==null)throw new InvalidDataException();
+                    if(auth){
+                        string login=PasskeyValue(args,"login"),issued=PasskeyValue(result,"token");
+                        if(PasskeyValue(result,"login")!=login||!PasskeyToken(issued))throw new InvalidDataException();
+                        ForgetAccount();accountToken=issued;sessionOrigin=origin;sessionLogin=login;
+                        result=new Args{{"login",login},{"server",origin}};
+                    }
+                    result.Remove("token");result["action"]=action;result["ticket"]=ticket;result["status"]=200;
+                    if(AccountUiAllowed())Send("accountResult",result);
                 }
             }
         }catch(OperationCanceledException){
-            if(!IsDisposed)Send("accountResult",new{action,status=503,network="timeout"});
+            if(AccountCurrent(epoch))Send("accountResult",new{action,ticket,status=503,network="timeout"});
         }catch(HttpRequestException error){
             System.Diagnostics.Debug.WriteLine(error.GetType().Name);
-            if(!IsDisposed)Send("accountResult",new{action,status=503,network=NetworkFailureCode(error)});
+            if(AccountCurrent(epoch))Send("accountResult",new{action,ticket,status=503,network=NetworkFailureCode(error)});
         }catch(Exception error){
             System.Diagnostics.Debug.WriteLine(error.GetType().Name);
-            if(!IsDisposed)Send("accountResult",new{action,status=503,network="response"});
-        }
-        finally{
-            accountPending=false;
-            if(action=="logout")ForgetAccount();
-            if(logoutPending&&!IsDisposed&&!resetting){
-                logoutPending=false;
-                AccountRequest(new Args{{"action","logout"}});
-            }
+            if(AccountCurrent(epoch))Send("accountResult",new{action,ticket,status=503,network="response"});
+        }finally{
+            if(accountRequestCancel==flow){accountRequestCancel=null;accountPending=false;}
+            flow.Dispose();
         }
     }
 }

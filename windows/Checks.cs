@@ -44,6 +44,7 @@ sealed partial class Glass {
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--account-live-fixture")>=0){await AccountLiveFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--polish-fixture")>=0){await PolishFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--domain-reputation-fixture")>=0){await DomainReputationFixture();return;}
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--privacy-surface-fixture")>=0){await PrivacySurfaceFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--search-gesture-fixture")>=0){await SearchFixture();return;}
         if(Array.Exists(Environment.GetCommandLineArgs(),v=>v.StartsWith("--session-persistence-"))){await SessionPersistenceFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--motion-perf-fixture")>=0){await MotionPerfFixture();return;}

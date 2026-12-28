@@ -56,6 +56,8 @@ sealed partial class Glass {
           await Eval("host('bumperGeminiAllow',{allowed:true});host('bumperGeminiModels',{request:-3600001})");await WaitGeminiResult(-3600001);
           Check("Private cannot contact Gemini",stub.Calls==0&&!GeminiConfigured());Close();return;
        }
+       Check("Public HTTPS URL gate allows normal public paths",AiPublicHttpsUrl(new Uri("https://example.com/article"),true));
+       Check("Private and sensitive URL Context destinations blocked",!AiPublicHttpsUrl(new Uri("https://device.local/article"),true)&&!AiPublicHttpsUrl(new Uri("https://foo.internal/article"),true)&&!AiPublicHttpsUrl(new Uri("https://example.com:8443/article"),true)&&!AiPublicHttpsUrl(new Uri("https://127.0.0.1/article"),true)&&!AiPublicHttpsUrl(new Uri("https://example.com/reset/token"),true)&&!AiPublicHttpsUrl(new Uri("https://example.com/article?token=synthetic"),true));
        GeminiStoreKey("fixture-only-key",true);
        Check("Remembered key protected with DPAPI",File.Exists(GeminiKeyPath)&&!Encoding.UTF8.GetString(File.ReadAllBytes(GeminiKeyPath)).Contains("fixture-only-key"));
        Check("Native decrypt can read its own key",GeminiConfigured()&&GeminiReadKey()=="fixture-only-key");

@@ -9,9 +9,21 @@ using Args=System.Collections.Generic.Dictionary<string,object>;
 
 sealed partial class Glass {
     static bool Risky(string name){
-        var ext=Path.GetExtension((name??"").TrimEnd(' ','.')).ToLowerInvariant();
-        return name!=null&&(name.Contains("\u202e")||name.Contains("\u2066")||
-            "|.exe|.com|.scr|.dll|.msi|.msp|.msix|.appx|.bat|.cmd|.ps1|.jar|.hta|.js|.jse|.vbs|.vbe|.wsf|.lnk|.url|.reg|.iso|.img|.chm|.cpl|.docm|.xlsm|.svg|.html|.htm|".Contains("|"+ext+"|"));
+        if(name==null)return false;
+        // Executable and script associations, shortcuts/control files,
+        // macro-capable documents, mountable images, and deceptive names.
+        // Keep this check even on volumes without Zone.Identifier support.
+        if(name.Any(x=>Char.IsControl(x)||x>='\u202a'&&x<='\u202e'||x>='\u2066'&&x<='\u2069'||x>='\u200b'&&x<='\u200f'))return true;
+        string ext;
+        try{ext=Path.GetExtension(name.TrimEnd(' ','.')).ToLowerInvariant();}
+        catch(ArgumentException){return true;}
+        return ("|.exe|.com|.scr|.dll|.msi|.msp|.msix|.msixbundle|.appx|.appxbundle|.msu|.application|.appref-ms|"+
+            ".bat|.cmd|.ps1|.psm1|.psd1|.pssc|.psrc|.msh|.msh1|.msh2|.jar|.jnlp|.hta|.js|.jse|.vbs|.vbe|.wsf|.wsh|.wsc|.sct|"+
+            ".lnk|.url|.website|.pif|.scf|.reg|.inf|.ins|.isp|.udl|.msc|.chm|.cpl|.ocx|.sys|.vxd|"+
+            ".search-ms|.searchconnector-ms|.library-ms|.settingcontent-ms|.diagcab|"+
+            ".iso|.img|.vhd|.vhdx|.vmdk|"+
+            ".doc|.xls|.ppt|.dot|.xla|.xll|.pps|.pot|.docm|.dotm|.xlsm|.xlsb|.xltm|.xlam|.pptm|.potm|.ppsm|.ppam|"+
+            ".svg|.svgz|.html|.htm|.shtml|.xhtml|.xht|.mht|.mhtml|").Contains("|"+ext+"|");
     }
     void DailyAttach(Page page,CoreWebView2 core,CoreWebView2Environment env){
         if(page.id<1)return;

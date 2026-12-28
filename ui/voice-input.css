@@ -13,3 +13,20 @@
 .glassVoiceSetup details{font-size:11px}
 @media (max-width:950px){#glassVoiceLabel{display:none}#glassVoiceIndicator:not([hidden]){width:26px;padding:0;justify-content:center}}
 @media(forced-colors:active){#glassVoiceIndicator.recording{color:Highlight;border:2px solid Highlight}}
+
+/* The activation toggle lives alongside the AI tab-reading scope. */
+.pc04 #bumperPanel{container-type:inline-size}
+.pc04 #aiAccessRow>.voiceWakeSwitch{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:7px 9px;border:1px solid var(--keyline);border-radius:11px;background:var(--soft);text-align:left;color:var(--ink);font-size:12px;line-height:1.2}
+.pc04 #aiAccessRow>.voiceWakeSwitch:hover{background:var(--haze)}
+.pc04 #aiAccessRow>.voiceWakeSwitch[aria-checked=true]{border-color:color-mix(in srgb,var(--accent) 45%,var(--keyline))}
+.pc04 .voiceWakeText{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pc04 .voiceWakeLabel{font-weight:600;overflow-wrap:anywhere}
+.pc04 .voiceWakeStatus{font-size:10px;color:var(--muted)}
+.pc04 .voiceWakeLever{display:block;position:relative;width:36px;height:21px;min-width:36px;border:1px solid var(--line);border-radius:18px;background:#848093;flex:none}
+.pc04 .voiceWakeLever::before{content:"";position:absolute;inset:2px auto auto 2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transition:transform .16s}
+.pc04 .voiceWakeSwitch[aria-checked=true] .voiceWakeLever{background:var(--accent)}
+.pc04 .voiceWakeSwitch[aria-checked=true] .voiceWakeLever::before{transform:translateX(15px)}
+.pc04 .voiceAttention{animation:voiceAttention 1.6s ease-out}
+@keyframes voiceAttention{0%,30%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 38%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+@container (min-width:440px){.pc04 #aiAccessRow:has(#voiceWakeSwitch:not([hidden])){grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pc04 #aiAccessRow>.voiceWakeSwitch{grid-column:auto}}
+@media(prefers-reduced-motion:reduce){.pc04 .voiceAttention{animation:none;outline:2px solid var(--accent)}}

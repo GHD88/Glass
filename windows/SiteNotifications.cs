@@ -14,7 +14,7 @@ sealed partial class Glass {
     SiteToast sitePermission;
     static string NoticeOrigin(string value){
         Uri u;
-        if(!Uri.TryCreate(value,UriKind.Absolute,out u)||u.UserInfo.Length!=0)return "";
+        if(!IsWeb(value)||!Uri.TryCreate(value,UriKind.Absolute,out u))return "";
         if(u.Scheme!="https"&&!(u.Scheme=="http"&&u.IsLoopback))return "";
         return u.Scheme+"://"+(u.HostNameType==UriHostNameType.IPv6?"["+u.IdnHost.Trim('[',']')+"]":u.IdnHost)+(u.IsDefaultPort?"":":"+u.Port);
     }
@@ -58,6 +58,10 @@ sealed partial class Glass {
         string origin=NoticeOrigin(e.Uri);
         // Dismissed/invalid requests should not revoke an existing permission.
         if(!e.IsUserInitiated||!CanPromptSitePermission(page,core,origin)||sitePermission!=null){e.SavesInProfile=false;e.State=CoreWebView2PermissionState.Deny;return;}
+        // Binding to the origin alone permits a stale same-origin document to
+        // approve a permission after navigation. Capture the document identity.
+        ulong navigation=page.navigation;
+        Func<bool> current=()=>page.navigation==navigation&&CanPromptSitePermission(page,core,origin);
         var deferral=e.GetDeferral();
         SiteToast card=null;
         bool complete=false,persist=false;
@@ -74,14 +78,14 @@ sealed partial class Glass {
         };
         try{
             var saved=await core.Profile.GetNonDefaultPermissionSettingsAsync();
-            if(!CanPromptSitePermission(page,core,origin)||sitePermission!=null){finish();return;}
+            if(!current()||sitePermission!=null){finish();return;}
             var prior=saved.FirstOrDefault(x=>x.PermissionKind==CoreWebView2PermissionKind.Notifications&&NoticeOrigin(x.PermissionOrigin)==origin);
             if(prior!=null&&prior.PermissionState!=CoreWebView2PermissionState.Default){decision=prior.PermissionState;finish();return;}
             card=new SiteToast(origin,"Разрешить уведомления?","Сайт сможет показывать уведомления, пока работает Glass.",NoticeAccent(),true);
             sitePermission=card;
-            card.StillAllowed=()=>CanPromptSitePermission(page,core,origin);
+            card.StillAllowed=current;
             card.OpenRequested=delegate{
-                if(CanPromptSitePermission(page,core,origin)){
+                if(current()){
                     decision=CoreWebView2PermissionState.Allow;persist=true;
                 }
 #if TEST
@@ -90,7 +94,7 @@ sealed partial class Glass {
                 card.Close();
             };
             card.DeniedRequested=delegate{
-                if(CanPromptSitePermission(page,core,origin))persist=true;
+                if(current())persist=true;
                 card.Close();
             };
             card.FormClosed+=delegate{
@@ -107,7 +111,8 @@ sealed partial class Glass {
     bool CanDisplaySiteNotice(Page page,CoreWebView2 core,string origin){
         Page live;
         return !incognito&&ModeActive&&!Frame.profileBlocked&&!Frame.profilePromptOpen&&!IsDisposed&&!Disposing&&ready&&
-            page.id>0&&pages.TryGetValue(page.id,out live)&&ReferenceEquals(live,page)&&!page.view.IsDisposed&&
+            page.id>0&&pages.TryGetValue(page.id,out live)&&ReferenceEquals(live,page)&&page.view!=null&&!page.view.IsDisposed&&
+            ReferenceEquals(page.view.CoreWebView2,core)&&page.committed&&page.documentNavigation==page.navigation&&page.domainWarning==null&&
             origin!=""&&origin==NoticeOrigin(core.Source);
     }
     Color NoticeAccent(){
@@ -124,6 +129,8 @@ sealed partial class Glass {
         e.Handled=true;
         var origin=NoticeOrigin(e.SenderOrigin);
         if(!CanDisplaySiteNotice(page,core,origin))return;
+        ulong navigation=page.navigation;
+        Func<bool> current=()=>page.navigation==navigation&&CanDisplaySiteNotice(page,core,origin);
         var now=DateTime.UtcNow;
         while(siteToastRate.Count>0&&now-siteToastRate.Peek()>TimeSpan.FromSeconds(10))siteToastRate.Dequeue();
         if(siteToastRate.Count>=6)return;
@@ -144,7 +151,7 @@ sealed partial class Glass {
                 PlaceSiteToasts();
             };
             toast.OpenRequested+=delegate{
-                if(!CanDisplaySiteNotice(page,core,origin)){toast.Close();return;}
+                if(!current()){toast.Close();return;}
                 try{
                     if(Frame.trayHidden)Frame.RestoreTrayBackground(false);
                     else if(!Frame.Visible)Frame.Show();
@@ -155,7 +162,7 @@ sealed partial class Glass {
                 }catch{}
                 toast.Close();
             };
-            toast.StillAllowed=()=>CanDisplaySiteNotice(page,core,origin);
+            toast.StillAllowed=current;
             siteToasts.Add(toast);
             PlaceSiteToasts();
             ShowPassiveNotice(toast);

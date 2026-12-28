@@ -11,7 +11,8 @@ using Args=System.Collections.Generic.Dictionary<string,object>;
 
 sealed partial class Glass {
     Color contextAccent=Color.FromArgb(164,88,255);
-    bool contextLight,contextClay;
+    bool contextLight;
+    string contextTheme="Violet";
     NativeContext contextMenu;
     void ApplySiteAppearance(CoreWebView2 view){
         if(view==null)return;
@@ -24,7 +25,7 @@ sealed partial class Glass {
         bool wasLight=contextLight;
         contextAccent=incognito?Color.FromArgb(174,180,194):PeekAccent(a);
         contextLight=!incognito&&PeekText(a,"light",8).Equals("true",StringComparison.OrdinalIgnoreCase);
-        contextClay=!incognito&&contextLight&&PeekText(a,"theme",16)=="Clay";
+        contextTheme=incognito?"Obsidian":PeekText(a,"theme",16);
         if(wasLight!=contextLight){
             foreach(var p in pages.Values){
                 if(p.view!=null&&!p.view.IsDisposed&&p.loaded)ApplySiteAppearance(p.view.CoreWebView2);
@@ -32,15 +33,45 @@ sealed partial class Glass {
         }
         if(trayBackgroundMenu!=null&&!trayBackgroundMenu.Visible)StyleContext(trayBackgroundMenu);
     }
+    static int ContextPx(float value,int dpi){
+        return Math.Max(1,(int)Math.Round(value*Math.Max(96,dpi)/96f));
+    }
+    static Padding ContextRowPadding(int dpi){
+        return new Padding(ContextPx(6,dpi),ContextPx(5,dpi),ContextPx(12,dpi),ContextPx(5,dpi));
+    }
+    // Ordinary ToolStripMenuItems keep accessibility, keyboard navigation,
+    // built-in popup positioning, command IDs and the standard click lifecycle.
+    sealed class GlassContextRow:ToolStripMenuItem{
+        readonly int logicalDpi;
+        internal GlassContextRow(string caption,int dpi):base(caption){
+            logicalDpi=dpi;Padding=ContextRowPadding(dpi);
+            Margin=Padding.Empty;TextAlign=ContentAlignment.MiddleLeft;
+        }
+        public override Size GetPreferredSize(Size constraint){
+            var preferred=base.GetPreferredSize(constraint);
+            // Long labels and keyboard shortcuts may still grow to fit.
+            return new Size(Math.Max(preferred.Width,ContextPx(264,logicalDpi)),Math.Max(preferred.Height,ContextPx(30,logicalDpi)));
+        }
+    }
     sealed class GlassMenuRenderer:ToolStripProfessionalRenderer{
         internal readonly Color background,foreground,muted,edge,hover,accent;
-        internal GlassMenuRenderer(Color tint,bool light,bool clay){
+        internal GlassMenuRenderer(Color tint,bool light,string theme){
             accent=tint;
-            background=BlendPeek(light?(clay?Color.FromArgb(252,247,239):Color.FromArgb(250,248,255)):Color.FromArgb(22,19,32),tint,light?5:12);
-            foreground=light?Color.FromArgb(44,34,41):Color.FromArgb(249,246,255);
-            muted=BlendPeek(foreground,background,49);
-            edge=BlendPeek(background,tint,light?31:47);
-            hover=BlendPeek(background,tint,light?15:25);
+            bool clay=theme=="Clay",privateTheme=theme=="Obsidian";
+            // Match the same effective surface and ink used by the tab flyout.
+            // These are the CSS palette's sRGB mixtures, not a second glass effect.
+            if(light){
+                background=clay?Color.FromArgb(233,221,207):BlendPeek(Color.FromArgb(232,231,230),tint,7);
+                foreground=clay?Color.FromArgb(48,37,31):BlendPeek(Color.FromArgb(29,32,39),tint,7);
+                muted=clay?Color.FromArgb(101,80,68):BlendPeek(Color.FromArgb(69,71,80),tint,9);
+            }else{
+                background=privateTheme?Color.FromArgb(25,27,32):clay?Color.FromArgb(46,33,28):
+                    theme=="Orange"?Color.FromArgb(36,21,15):BlendPeek(BlendPeek(Color.FromArgb(16,14,32),tint,10),Color.Black,5);
+                foreground=clay?Color.FromArgb(248,238,227):Color.FromArgb(250,248,255);
+                muted=clay?Color.FromArgb(223,196,177):theme=="Orange"?Color.FromArgb(224,195,176):Color.FromArgb(192,185,209);
+            }
+            edge=BlendPeek(background,light?foreground:tint,light?19:31);
+            hover=BlendPeek(background,tint,light?13:16);
             RoundedEdges=false;
         }
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e){
@@ -54,28 +85,49 @@ sealed partial class Glass {
             var box=new RectangleF(.5f,.5f,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
             if(box.Width<1||box.Height<1)return;
             var smooth=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var shape=PeekRound(box,Math.Max(12,e.ToolStrip.DeviceDpi*18f/96f)))
+            using(var shape=PeekRound(box,ContextPx(26,e.ToolStrip.DeviceDpi)))
             using(var pen=new Pen(edge))e.Graphics.DrawPath(pen,shape);
             e.Graphics.SmoothingMode=smooth;
         }
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e){} // the whole popup shares one material
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
             if(!e.Item.Selected||!e.Item.Enabled)return;
-            var box=new RectangleF(2,1,e.Item.Width-4,e.Item.Height-2);
+            int dpi=e.Item.Owner==null?96:e.Item.Owner.DeviceDpi;
+            int x=ContextPx(2,dpi),y=ContextPx(1,dpi);
+            var box=new RectangleF(x,y,e.Item.Width-2*x,e.Item.Height-2*y);
             if(box.Width<1||box.Height<1)return;
             var smooth=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using(var path=PeekRound(box,10))using(var b=new SolidBrush(hover))e.Graphics.FillPath(b,path);
-            using(var b=new SolidBrush(accent))e.Graphics.FillRectangle(b,3f,e.Item.Height*.28f,3f,e.Item.Height*.44f);
+            using(var path=PeekRound(box,ContextPx(14,dpi)))using(var b=new SolidBrush(hover))e.Graphics.FillPath(b,path);
             e.Graphics.SmoothingMode=smooth;
         }
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){
-            e.TextColor=e.Item.Enabled?foreground:muted;base.OnRenderItemText(e);
+            var row=e.Item as ToolStripMenuItem;
+            bool shortcut=row!=null&&!String.IsNullOrEmpty(row.ShortcutKeyDisplayString)&&e.Text==row.ShortcutKeyDisplayString;
+            e.TextColor=!e.Item.Enabled?BlendPeek(muted,background,35):shortcut?muted:foreground;
+            base.OnRenderItemText(e);
         }
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e){
-            e.ArrowColor=e.Item.Enabled?foreground:muted;base.OnRenderArrow(e);
+            var r=e.ArrowRectangle;
+            float x=r.Left+r.Width*.5f,y=r.Top+r.Height*.5f;
+            int dpi=e.Item.Owner==null?96:e.Item.Owner.DeviceDpi;
+            float a=ContextPx(3,dpi),b=ContextPx(4,dpi);
+            PointF[] points;
+            switch(e.Direction){
+                case ArrowDirection.Left: points=new[]{new PointF(x+a,y-b),new PointF(x-a,y),new PointF(x+a,y+b)};break;
+                case ArrowDirection.Up: points=new[]{new PointF(x-b,y+a),new PointF(x,y-a),new PointF(x+b,y+a)};break;
+                case ArrowDirection.Down: points=new[]{new PointF(x-b,y-a),new PointF(x,y+a),new PointF(x+b,y-a)};break;
+                default: points=new[]{new PointF(x-a,y-b),new PointF(x+a,y),new PointF(x-a,y+b)};break;
+            }
+            var smooth=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+            using(var pen=new Pen(e.Item.Enabled?muted:BlendPeek(muted,background,35),Math.Max(1.25f,dpi*1.35f/96f))){
+                pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;e.Graphics.DrawLines(pen,points);
+            }
+            e.Graphics.SmoothingMode=smooth;
         }
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e){
-            using(var pen=new Pen(edge))e.Graphics.DrawLine(pen,8,e.Item.Height/2,e.Item.Width-8,e.Item.Height/2);
+            int dpi=e.Item.Owner==null?96:e.Item.Owner.DeviceDpi;
+            int margin=ContextPx(8,dpi);
+            using(var pen=new Pen(BlendPeek(edge,background,25)))e.Graphics.DrawLine(pen,margin,e.Item.Height/2,Math.Max(margin,e.Item.Width-margin),e.Item.Height/2);
         }
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e){
             var r=e.ImageRectangle;var state=e.Graphics.SmoothingMode;e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
@@ -95,15 +147,18 @@ sealed partial class Glass {
             if(key==Keys.Escape){Close(ToolStripDropDownCloseReason.Keyboard);return true;}
             return base.ProcessCmdKey(ref msg,key);
         }
-        internal RoundedGlassMenu(){
-            Padding=new Padding(5,5,5,5);
+        internal readonly int contextDpi;
+        internal RoundedGlassMenu(int dpi=96){
+            contextDpi=Math.Max(96,dpi);
+            Padding=new Padding(ContextPx(5,contextDpi));
+            int icon=ContextPx(16,contextDpi);ImageScalingSize=new Size(icon,icon);
             ShowCheckMargin=false;ShowImageMargin=true;
             AutoClose=true;
         }
         void ClipCorners(){
             var previous=Region;
             if(SystemInformation.HighContrast||Width<=2||Height<=2){Region=null;}
-            else using(var path=PeekRound(new RectangleF(0,0,Width,Height),Math.Max(12,DeviceDpi*18f/96f))){Region=new Region(path);}
+            else using(var path=PeekRound(new RectangleF(0,0,Width,Height),ContextPx(26,DeviceDpi))){Region=new Region(path);}
             if(previous!=null&&previous!=Region)previous.Dispose();
         }
         protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);ClipCorners();}
@@ -115,8 +170,15 @@ sealed partial class Glass {
             menu.BackColor=SystemColors.Menu;menu.ForeColor=SystemColors.MenuText;
             return;
         }
-        var renderer=new GlassMenuRenderer(contextAccent,contextLight,contextClay);
+        var renderer=new GlassMenuRenderer(contextAccent,contextLight,contextTheme);
         menu.Renderer=renderer;menu.BackColor=renderer.background;menu.ForeColor=renderer.foreground;
+        // The small tray menus use regular ToolStripMenuItems; those also get
+        // padded rows and identical material without changing their actions.
+        foreach(var item in menu.Items.OfType<ToolStripMenuItem>()){
+            if(item is GlassContextRow)continue;
+            item.Padding=ContextRowPadding(menu.DeviceDpi);
+            item.Margin=Padding.Empty;item.TextAlign=ContentAlignment.MiddleLeft;
+        }
     }
     // WebView2 uses a separate native child window; WinForms AutoClose may
     // miss a press delivered to that window. Watch only while this popup is
@@ -322,7 +384,7 @@ sealed partial class Glass {
                 navigationRows=navigation;
             }
             if(separator){if(output.Count>0&&!(output[output.Count-1] is ToolStripSeparator))output.Add(new ToolStripSeparator());separator=false;}
-            var button=new ToolStripMenuItem(item.Label??""){Enabled=item.IsEnabled,Padding=new Padding(5,4,12,4),Name=item.Name??""};
+            var button=new GlassContextRow(item.Label??"",current.menu.contextDpi){Enabled=item.IsEnabled,Name=item.Name??""};
             if(item.Kind==CoreWebView2ContextMenuItemKind.CheckBox||item.Kind==CoreWebView2ContextMenuItemKind.Radio){
                 button.Checked=item.IsChecked;
                 button.Tag=item.Kind==CoreWebView2ContextMenuItemKind.Radio?"radio":"check";
@@ -331,11 +393,11 @@ sealed partial class Glass {
             var look=current.menu.Renderer as GlassMenuRenderer;
             var glyph=ContextGlyph(item.Name,item.Label);
             if(glyph!=null&&look!=null&&button.Tag==null)
-                button.Image=GlyphImage(glyph,item.IsEnabled?look.foreground:look.muted,Math.Max(16,(int)(18*current.menu.DeviceDpi/96f)));
+                button.Image=GlyphImage(glyph,item.IsEnabled?look.foreground:look.muted,ContextPx(16,current.menu.contextDpi));
             else if(button.Tag==null)try{using(var stream=item.Icon){if(stream!=null)using(var image=Image.FromStream(stream,false,true)){button.Image=new Bitmap(image);}}}catch{}
             if(button.Image!=null){var image=button.Image;button.Disposed+=delegate{image.Dispose();};}
             if(item.Kind==CoreWebView2ContextMenuItemKind.Submenu){
-                var submenu=new RoundedGlassMenu();StyleContext(submenu);submenu.ImageScalingSize=current.menu.ImageScalingSize;button.DropDown=submenu;
+                var submenu=new RoundedGlassMenu(current.menu.contextDpi);StyleContext(submenu);submenu.ImageScalingSize=current.menu.ImageScalingSize;button.DropDown=submenu;
                 PopulateContext(current,submenu.Items,item.Children);
             }else{
                 int id=item.CommandId;
@@ -346,11 +408,11 @@ sealed partial class Glass {
 #endif
             if(button.Text.Replace("&","").TrimStart().StartsWith("Glass AI",StringComparison.OrdinalIgnoreCase)){
                 if(aiGroup==null){
-                    aiGroup=new ToolStripMenuItem("Glass AI"){Name="glassAIGroup",Padding=button.Padding};
-                    var popup=new RoundedGlassMenu();StyleContext(popup);popup.ImageScalingSize=current.menu.ImageScalingSize;aiGroup.DropDown=popup;
+                    aiGroup=new GlassContextRow("Glass AI",current.menu.contextDpi){Name="glassAIGroup"};
+                    var popup=new RoundedGlassMenu(current.menu.contextDpi);StyleContext(popup);popup.ImageScalingSize=current.menu.ImageScalingSize;aiGroup.DropDown=popup;
                     var palette=current.menu.Renderer as GlassMenuRenderer;
                     if(palette!=null){
-                        var star=GlyphImage(ContextGlyph("glassAI"),palette.accent,Math.Max(16,current.menu.DeviceDpi*18/96));
+                        var star=GlyphImage(ContextGlyph("glassAI"),palette.foreground,ContextPx(16,current.menu.contextDpi));
                         aiGroup.Image=star;aiGroup.Disposed+=delegate{star.Dispose();};
                     }
                     output.Add(aiGroup);
@@ -383,9 +445,9 @@ sealed partial class Glass {
             CancelNativeContext();
             NativeContext current=null;
             try{
-                current=new NativeContext{owner=view,core=core,page=page,source=core.Source,navigation=page==null?0:page.navigation,menu=new RoundedGlassMenu(),args=e};
+                current=new NativeContext{owner=view,core=core,page=page,source=core.Source,navigation=page==null?0:page.navigation,menu=new RoundedGlassMenu(view.DeviceDpi),args=e};
                 StyleContext(current.menu);
-                int icons=(int)(18*current.menu.DeviceDpi/96f);current.menu.ImageScalingSize=new Size(icons,icons);
+                int icons=ContextPx(16,current.menu.contextDpi);current.menu.ImageScalingSize=new Size(icons,icons);
                 PopulateContext(current,current.menu.Items,e.MenuItems);
                 if(current.menu.Items.Count==0){current.menu.Dispose();return;}
                 current.deferral=e.GetDeferral();

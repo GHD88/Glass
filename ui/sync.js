@@ -4,7 +4,7 @@ const glassCloud=(()=>{
  const encoder=new TextEncoder(),decoder=new TextDecoder();
  let ctx=null,pending=null,status='Облачная синхронизация не подключена',remoteDevices=[];
  const remoteFold={},deviceNumbers=new Map(),remoteMount=new WeakMap();
- let remoteRevision=0,watchSequence=0;
+ let remoteRevision=0,watchSequence=0,requestSequence=0,unlockGeneration=0;
  const handScope='device-links',guid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
  let handPending=new Map(),handRemove=new Set(),handInbox=[],handPeers=[],handUnsupported=false;
  const handAge=7*86400000,handPresenceAge=5*60000,handPulse=60000;
@@ -113,7 +113,7 @@ const glassCloud=(()=>{
        const node=$(id);if(node&&node.textContent!==s)node.textContent=s;
     }
  }
- function stop(){if(ctx){clearTimeout(ctx.timer);clearTimeout(ctx.watchTimer);host('account',{action:'watchCancel'});ctx.accounts=[];ctx.privateReady=false}ctx=null;remoteDevices=[];deviceNumbers.clear();remoteRevision++;handPending.clear();handRemove.clear();handInbox=[];handPeers=[];handUnsupported=false;
+ function stop(){unlockGeneration++;if(isDesktop&&pending){const old=pending;pending=null;old.no(Error('Синхронизация остановлена.'))}if(ctx){clearTimeout(ctx.timer);clearTimeout(ctx.watchTimer);host('account',{action:'watchCancel'});ctx.accounts=[];ctx.privateReady=false}ctx=null;remoteDevices=[];deviceNumbers.clear();remoteRevision++;handPending.clear();handRemove.clear();handInbox=[];handPeers=[];handUnsupported=false;
     for(const id in remoteFold)delete remoteFold[id];
     for(const id of ['remoteTabsMenu','remoteTabsRail']){const el=$(id);if(el){el.replaceChildren();remoteMount.delete(el)}}
     say('Облачная синхронизация не подключена');mountRemoteTabs()}
@@ -189,7 +189,7 @@ const glassCloud=(()=>{
  function request(action,extra={}){
     return new Promise((ok,no)=>{
        if(pending)return no(Error('Дождитесь окончания обмена.'));
-       pending={ok,no,scope:extra.scope};host('account',{action,...extra});
+       const ticket=isDesktop?++requestSequence:undefined;pending={ok,no,scope:extra.scope,ticket,action};host('account',{action,...extra,...(isDesktop?{ticket}:{})});
     })
  }
  function watch(c,delay=0){
@@ -221,8 +221,9 @@ const glassCloud=(()=>{
  }
  function reply(a){
    if(a.action==='watch'){watchReply(a);return;}
-   const waiter=pending;pending=null;
-   if(!waiter)return;
+   const waiter=pending;
+   if(!waiter||isDesktop&&(a.ticket!==waiter.ticket||a.action!==waiter.action))return;
+   pending=null;
    if(a.status===401){
       glassLogin='';updateProfileButton();stop();
       if($('settingsCloudState'))renderExtras();
@@ -427,8 +428,8 @@ const glassCloud=(()=>{
     clearTimeout(c.timer);c.timer=setTimeout(()=>tick(c),650);
  }
  async function finish(c){
-    if(ctx!==c)return;
-    if(c.remember){host('rememberAccount',{key:c.remember});c.remember=null}
+    if(ctx!==c||glassLogin!==c.login||glassOrigin!==c.origin)return;
+    if(c.remember){host('rememberAccount',{key:c.remember,login:c.login,server:c.origin});c.remember=null}
     let photoError=false;
     try{await exchangeAvatar(c)}catch{photoError=true}
     if(ctx!==c)return;
@@ -494,25 +495,28 @@ const glassCloud=(()=>{
  async function enable(phrase){
     if(incognito||!glassLogin||!phrase||phrase.length<12)return say('Нужно не менее 12 символов.');
     stop();
-    const name=glassLogin;
+    const name=glassLogin,origin=glassOrigin,generation=unlockGeneration;
     say('Открываем данные…');
     try{
        const material=await crypto.subtle.importKey('raw',encoder.encode(phrase),'PBKDF2',false,['deriveBits']);
        const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:encoder.encode('Glass/v1/'+name),iterations:600000,hash:'SHA-256'},material,256);
-       await openKey(pack(new Uint8Array(bits)),name,true)
+       await openKey(pack(new Uint8Array(bits)),name,origin,generation,true)
     }catch{say('Не удалось открыть локальную копию. Введите прежнюю фразу синхронизации.');render()}
  }
- async function openKey(raw,name,remember){
+ async function openKey(raw,name,origin,generation,remember){
+       const current=()=>generation===unlockGeneration&&name===glassLogin&&origin===glassOrigin&&!incognito;
+       if(!current())return;
        const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(raw),v=>v.charCodeAt(0)),{name:'AES-GCM'},false,['encrypt','decrypt']);
        const device=localStorage.getItem('glass.device')||crypto.randomUUID();localStorage.setItem('glass.device',device);
-       const service=typeof glassOrigin==='string'&&glassOrigin.startsWith('https://')?glassOrigin+':':'';
-       const c={key,device,login:name,cache:'glass.vault.'+service+name,remember:remember?raw:null};
+       if(!current())return;
+       const service=typeof origin==='string'&&origin.startsWith('https://')?origin+':':'';
+       const c={key,device,login:name,origin,cache:'glass.vault.'+service+name,remember:remember?raw:null};
        privateSync.init(c);
        c.base=await read(c,localStorage.getItem(c.cache));
-       if(name!==glassLogin||incognito)return;
+       if(!current())return;
        ctx=c;mountRemoteTabs();render();watch(c);await tick(c)
  }
- async function restore(raw){try{await openKey(raw,glassLogin,false)}catch{stop();say('Введите прежнюю фразу синхронизации.');render()}}
+ async function restore(raw){const generation=++unlockGeneration;try{await openKey(raw,glassLogin,glassOrigin,generation,false)}catch{if(generation===unlockGeneration){stop();say('Введите прежнюю фразу синхронизации.');render()}}}
  function render(){
     const node=$('vault');if(!node)return;
     node.innerHTML='<h3>Облачная синхронизация</h3><p id="cloudState" role="status"></p>'+

@@ -10,6 +10,8 @@ sealed partial class Glass{
     sealed class ExternalAppRequest{
         public string id,raw,sourceUrl,scheme,origin,app;
         public CoreWebView2 source;
+        public Page page;
+        public ulong navigation;
         public DateTime expires;
     }
     ExternalAppRequest externalAppRequest;
@@ -46,14 +48,33 @@ sealed partial class Glass{
             default:return "Приложение";
         }
     }
+    static string ExternalWebOrigin(string raw){
+        Uri u;
+        if(!IsWeb(raw)||!Uri.TryCreate(raw,UriKind.Absolute,out u))return "";
+        return u.Scheme+"://"+u.IdnHost.ToLowerInvariant()+":"+u.Port;
+    }
+    Page ExternalAppOwner(CoreWebView2 source){
+        if(source==null)return null;
+        return pages.Values.FirstOrDefault(p=>p.loaded&&p.view!=null&&!p.view.IsDisposed&&ReferenceEquals(p.view.CoreWebView2,source));
+    }
+    bool ExternalAppPageAllowed(Page p,CoreWebView2 source){
+        Page live;
+        return p!=null&&pages.TryGetValue(p.id,out live)&&ReferenceEquals(live,p)&&p.view!=null&&!p.view.IsDisposed&&
+            ReferenceEquals(p.view.CoreWebView2,source)&&p.committed&&p.documentNavigation==p.navigation&&p.domainWarning==null&&foreground.Contains(p.id);
+    }
     bool ExternalAppStillValid(ExternalAppRequest request){
-        try{return request!=null&&DateTime.UtcNow<=request.expires&&!IsDisposed&&!Disposing&&ready&&shellPresented&&!shellFailed&&ModeActive&&!FrameIconic()&&request.source!=null&&request.source.Source==request.sourceUrl;}
+        try{return request!=null&&DateTime.UtcNow<=request.expires&&!IsDisposed&&!Disposing&&ready&&shellPresented&&!shellFailed&&ModeActive&&!FrameIconic()&&
+            !Frame.profileBlocked&&!Frame.profilePromptOpen&&request.source!=null&&ExternalAppPageAllowed(request.page,request.source)&&
+            request.page.navigation==request.navigation&&request.source.Source==request.sourceUrl;}
         catch(Exception){return false;}
     }
     void CancelExternalApp(bool notify){
         var request=externalAppRequest;externalAppRequest=null;
         if(externalAppTimeout!=null){externalAppTimeout.Stop();externalAppTimeout.Dispose();externalAppTimeout=null;}
         if(notify&&request!=null)Send("externalAppExpired",new{request=request.id});
+    }
+    void InvalidateExternalAppSource(CoreWebView2 source){
+        if(externalAppRequest!=null&&ReferenceEquals(externalAppRequest.source,source))CancelExternalApp(true);
     }
     void CheckExternalAppSource(CoreWebView2 source){
         var request=externalAppRequest;
@@ -71,9 +92,14 @@ sealed partial class Glass{
         if(testExternalApp&&uri.Scheme=="claude")registered=true;
 #endif
         if(!registered){Note("Windows не нашла приложение для ссылки "+uri.Scheme+":");return;}
-        string sourceUrl;
-        try{sourceUrl=content.Source;if(!IsWeb(sourceUrl))return;}catch{return;}
-        var request=new ExternalAppRequest{id=Guid.NewGuid().ToString("N"),raw=raw,source=content,sourceUrl=sourceUrl,scheme=uri.Scheme,origin=source.IdnHost,app=ExternalAppName(uri.Scheme),expires=DateTime.UtcNow.AddSeconds(60)};
+        string sourceUrl;Page page;
+        try{
+            sourceUrl=content.Source;page=ExternalAppOwner(content);
+            string topOrigin=ExternalWebOrigin(sourceUrl);
+            if(topOrigin==""||ExternalWebOrigin(origin)!=topOrigin||!ExternalAppPageAllowed(page,content))return;
+        }catch{return;}
+        var request=new ExternalAppRequest{id=Guid.NewGuid().ToString("N"),raw=raw,source=content,sourceUrl=sourceUrl,page=page,navigation=page.navigation,scheme=uri.Scheme,
+            origin=source.IdnHost+(source.IsDefaultPort?"":":"+source.Port),app=ExternalAppName(uri.Scheme),expires=DateTime.UtcNow.AddSeconds(60)};
         externalAppRequest=request;
         try{
             BeginInvoke(new Action(()=>{

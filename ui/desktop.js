@@ -526,10 +526,85 @@ function settings(){
         row('about','info','О браузере','','0.3')+
         '<p>Неактивные страницы с аудио и загрузками не приостанавливаются. Для узкого окна вкладки автоматически переносятся наверх.</p>');
 }
+// Local-only optional cookie restriction, separate from synced settings.
+const cookiePrivacyStorageKey='glass.cookiePrivacy.v1';
+const cookiePrivacyStates=new Map();
+function normalizeCookiePrivacyOrigin(value){
+    if(typeof value!=='string'||value.length>2048)return '';
+    try{const u=new URL(value);return (u.protocol==='http:'||u.protocol==='https:')&&!u.username&&!u.password?u.origin:''}catch{return ''}
+}
+const cookiePrivacyPrefs=(()=>{
+    if(incognito)return {enabled:false,compat:[]};
+    try{
+        const raw=JSON.parse(localStorage.getItem(cookiePrivacyStorageKey)||'{}');
+        const compat=Array.isArray(raw.compat)?[...new Set(raw.compat.map(normalizeCookiePrivacyOrigin).filter(Boolean))].slice(0,200):[];
+        return {enabled:raw.enabled===true,compat};
+    }catch{return {enabled:false,compat:[]}}
+})();
+function saveCookiePrivacy(){
+    if(!incognito)try{localStorage.setItem(cookiePrivacyStorageKey,JSON.stringify(cookiePrivacyPrefs))}catch{toast('Не удалось сохранить режим cookie')}
+}
+function cookiePrivacyOrigin(){
+    const t=active();
+    return t&&!t.home&&!t.config?normalizeCookiePrivacyOrigin(t.uri):'';
+}
+function cookiePrivacyStatus(){
+    const origin=cookiePrivacyOrigin(),state=cookiePrivacyStates.get(activeTabId);
+    if(!origin)return cookiePrivacyPrefs.enabled?'Включён; состояние проверяется на веб-вкладке':'Выключен';
+    if(state?.origin!==origin)return cookiePrivacyPrefs.enabled?'Ожидается подтверждение для страницы':'Выключен';
+    return ({off:'Выключен','off-reload':'Выключен; обновите страницу для применения',unknown:'Ожидает веб-вкладку',pending:'Настраивается…',timeout:'Ответ движка задерживается; режим не подтверждён',reload:'Настройка принята; обновите страницу',restricted:'Ограничение передачи принято движком для этой страницы',exception:'Исключение совместимости для этой страницы',unsupported:'Не удалось подтвердить поддержку WebView2','off-unconfirmed':'Отключение не подтверждено; откройте новую вкладку'})[state.status]||'Не подтверждён';
+}
+function cookiePrivacyEvent(a){
+    if(!a||!Number.isInteger(a.tabId)||!tabs.has(a.tabId))return;
+    if(a.origin!==normalizeCookiePrivacyOrigin(a.origin))return;
+    cookiePrivacyStates.set(a.tabId,{origin:a.origin,status:a.status});
+    for(const id of cookiePrivacyStates.keys())if(!tabs.has(id))cookiePrivacyStates.delete(id);
+    $$('[data-cookie-privacy-status]').forEach(el=>el.textContent=cookiePrivacyStatus());
+}
+function cookiePrivacyDetails(){
+    const p=cookiePrivacyPrefs,origin=cookiePrivacyOrigin(),excepted=origin&&p.compat.includes(origin);
+    const current=p.enabled&&origin?row('cookieException','shield-off',excepted?'Сторонние cookie: разрешены на этом сайте':'Разрешить сторонние cookie на этом сайте','',excepted?'Убрать исключение':'Исключение'): '';
+    const reload=origin?row('cookiePrivacyReload','rotate-ccw','Обновить страницу и применить режим'):'';
+    const list=active()?.config&&p.compat.length?'<h3>Исключения cookie</h3>'+p.compat.map((v,i)=>row('cookieExceptionRemove','x',v,i,'Удалить')).join(''):'';
+    return '<h3>Сторонние cookie</h3>'+row('cookiePrivacyMode','shield-check','Ограничивать передачу сторонних cookie','',p.enabled?'Вкл.':'Выкл.')+
+        '<p><b data-cookie-privacy-status>'+h(cookiePrivacyStatus())+'</b></p>'+current+reload+
+        '<p>Экспериментальный режим WebView2 для обычных веб-вкладок. Ограничивает сетевую передачу и запись сторонних cookie в поддерживаемых запросах, но отдельные встроенные фреймы, скрипты или фоновые процессы могут всё ещё читать их. Это не полная блокировка cookie. Входы, оплаты и видео могут потребовать исключения. Изменения требуют обновления страницы; существующие cookie не удаляются. Настройка хранится только локально'+(incognito?' до закрытия инкогнито':'')+'.</p>'+list;
+}
+function cookiePrivacyAction(action,arg){
+    const p=cookiePrivacyPrefs;
+    const finish=()=>{saveCookiePrivacy();syncOptions();if(active()?.config){dismiss();renderConfig()}else guard();toast('Обновите страницу для применения режима')};
+    switch(action){
+    case 'cookiePrivacyMode':
+        if(p.enabled){p.enabled=false;finish();return true}
+        confirmAction('Включить ограничение cookie?','Экспериментальная настройка WebView2. Может влиять на входы, оплату и встроенное видео. Для отдельных сайтов есть исключения; режим можно отключить в любой момент без удаления cookie.',()=>{p.enabled=true;finish()});
+        $('dialog').querySelector('.primary').textContent='Включить';return true;
+    case 'cookieException':{
+        const origin=cookiePrivacyOrigin();if(!origin||!p.enabled)return true;
+        if(p.compat.includes(origin))p.compat=p.compat.filter(v=>v!==origin);
+        else{if(p.compat.length>=200)return toast('Достигнут предел исключений cookie'),true;p.compat.push(origin)}
+        finish();return true;
+    }
+    case 'cookieExceptionRemove':{
+        const index=Number(arg);if(Number.isInteger(index)&&index>=0&&index<p.compat.length){p.compat.splice(index,1);finish()}return true;
+    }
+    case 'cookiePrivacyReload':{
+        const origin=cookiePrivacyOrigin();if(origin){dismiss();host('cookiePrivacyReload',{tabId:activeTabId,origin});toast('Применяю настройки cookie…')}return true;
+    }
+    default:return false;
+    }
+}
+function privacyTrackingStatus(){
+    return ({strict:'Строгий',balanced:'Сбалансированный',limited:'Не подтверждён этим WebView2',unknown:'Ожидает веб-вкладку'})[protection.engineTracking]||'Ожидает веб-вкладку';
+}
+function privacyProtectionDetails(){
+    return '<p>Фильтр Glass проверяет сетевые запросы и передаёт сигнал Sec-GPC (не продавать и не передавать данные), когда это возможно. Сайты могут не учитывать сигнал. JavaScript-свойство GPC зависит от движка; Glass не имитирует его.</p>'+
+        '<p>Защита WebView2 действует на весь профиль: при включённом фильтре запрашивается строгий уровень, при выключенном — сбалансированный. Последний проверенный режим: <b data-privacy-tracking-status>'+h(privacyTrackingStatus())+'</b>. Исключения сайта относятся только к фильтру Glass и сигналу GPC; если сайт по-прежнему не работает, можно переключить режим целиком.</p>'+
+        '<p>Для WebRTC запрашивается ограничение выбора сетевых интерфейсов. Поддержка зависит от версии движка; это не VPN и не гарантия скрытия IP или анонимности.</p>'+cookiePrivacyDetails();
+}
 function guard(){
-    dialog('guard','Фильтр рекламы','shield-check',`<div class="stats"><strong>${protection.count.toLocaleString('ru-RU')}</strong><span>запросов заблокировано за сеанс</span></div>`+
+    dialog('guard','Защита от трекеров','shield-check',`<div class="stats"><strong>${protection.count.toLocaleString('ru-RU')}</strong><span>запросов заблокировано за сеанс</span></div>`+
         siteRule()+row('filterMode',pref.pc.filter?'shield-check':'shield-off','Фильтровать запросы','',pref.pc.filter?'Вкл.':'Выкл.')+
-        `<p>Локальный список HaGeZi Light · ${protection.size.toLocaleString('ru-RU')} доменов. GLASS проверяет адреса ресурсов страниц. Список обновляется с выпуском браузера.</p><p>Нажмите на домен, чтобы переключить фильтрацию для этого сайта. Затем обновите страницу.</p>`);
+        `<p>Локальный список HaGeZi Light · ${protection.size.toLocaleString('ru-RU')} доменов. GLASS проверяет адреса ресурсов страниц. Список обновляется с выпуском браузера.</p><p>Нажмите на домен, чтобы переключить фильтрацию для этого сайта. Затем обновите страницу.</p>`+privacyProtectionDetails());
 }
 
 function importButtons(){
@@ -692,7 +767,7 @@ function showExternalAppDialog(a){
     const app=String(a.app||'Приложение').slice(0,80),scheme=String(a.scheme||'').slice(0,48),origin=String(a.origin||'').slice(0,256);
     dialog('externalAppConfirm','Открыть приложение?','external-link',
         '<div class="externalAppCard"><span class="externalAppGlyph">'+ico('external-link')+'</span><div><b>'+h(app)+'</b><small>'+h(scheme)+':</small></div></div>'+
-        '<p class="externalAppOrigin">Сайт <strong>'+h(origin)+'</strong> хочет открыть установленное приложение.</p>'+
+        '<p class="externalAppOrigin">Во вкладке сайта <strong>'+h(origin)+'</strong> запрошено открытие установленного приложения.</p>'+
         '<p class="externalAppHint">'+(incognito?'Приложение откроется вне режима инкогнито. ':'')+'Разрешай только переходы, которым доверяешь.</p>'+
         '<div class="externalAppButtons"><button type="button" class="secondary" data-act="dismiss">Отмена</button><button type="button" class="primary" data-act="externalAppApprove">Открыть '+h(app==='Приложение'?'приложение':app)+'</button></div>');
     if(modal!=='externalAppConfirm'){cancelExternalAppDialog();return}
@@ -737,7 +812,8 @@ function handleDesktopEvent(message,a){
             if(a.cut)toast('В черновик добавлены первые 12 000 символов');
             return true;
         case 'transfers':transfers=a.items;transferList();return true;
-        case 'protection':protection=a;return true;
+        case 'cookiePrivacyState':cookiePrivacyEvent(a);return true;
+        case 'protection':protection=a;$$('[data-privacy-tracking-status]').forEach(el=>el.textContent=privacyTrackingStatus());return true;
         case 'thumb':
             if(!incognito&&tabs.has(a.tabId)&&tabs.get(a.tabId).uri===a.uri&&/^data:image\/jpeg;base64,[\w+/=]+$/.test(a.image)){
                 thumbnails.delete(a.tabId);thumbnails.set(a.tabId,a.image);

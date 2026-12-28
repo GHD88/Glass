@@ -7,7 +7,7 @@
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #address{border-radius:11px;background:color-mix(in srgb,var(--surface) 86%,var(--ink));border-color:var(--keyline)}
 /* Only Classic owns a horizontal bookmark row; the service rail keeps the same links. */
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #bookShelf{display:none!important}
-.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #page{margin:4px 6px 6px;border-radius:4px;box-shadow:0 0 0 1px var(--keyline)}
+.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #page{margin:0;border-radius:0;box-shadow:none}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #rail{position:relative;width:var(--arcRailWidth);padding:9px 10px 8px;border:0;background:transparent;backdrop-filter:none;gap:8px;min-height:0}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #railTabs{gap:4px}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #railTabs .tab{min-width:0;max-width:none;min-height:36px;border-radius:9px;background:transparent;border:1px solid transparent}

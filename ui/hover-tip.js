@@ -7,11 +7,13 @@
     bubble.setAttribute('role','tooltip');
     bubble.setAttribute('aria-hidden','true');
     document.body.append(bubble);
-    let anchor=null, kind='', timer=0, oldTitle=null, suppliedLabel=null;
+    let anchor=null, kind='', timer=0, movement=0, oldTitle=null, suppliedLabel=null;
 
     function clear(){
-        clearTimeout(timer);
+        clearTimeout(timer);clearInterval(movement);movement=0;
+        const wasShown=bubble.classList.contains('shown');
         bubble.classList.remove('shown');
+        if(wasShown&&typeof position==='function')position();
         bubble.setAttribute('aria-hidden','true');
         if(!anchor)return;
         const ids=(anchor.getAttribute('aria-describedby')||'').split(/\s+/).filter(x=>x&&x!==bubble.id);
@@ -33,6 +35,14 @@
         bubble.style.left=x+'px';bubble.style.top=y+'px';
         bubble.setAttribute('aria-hidden','false');
         bubble.classList.add('shown');
+        // WebView2 child windows sit above the shell; request exactly the
+        // rounded tooltip cutout, and restore it as soon as the tip hides.
+        if(typeof position==='function')position();
+        movement=setInterval(()=>{
+            if(!anchor?.isConnected||!anchor.getClientRects().length)return clear();
+            const now=anchor.getBoundingClientRect();
+            if(Math.abs(now.x-r.x)>.5||Math.abs(now.y-r.y)>.5||Math.abs(now.width-r.width)>.5||Math.abs(now.height-r.height)>.5)return clear();
+        },120);
         const ids=(anchor.getAttribute('aria-describedby')||'').trim();
         if(!suppliedLabel)anchor.setAttribute('aria-describedby',ids?ids+' '+bubble.id:bubble.id);
     }
@@ -70,4 +80,6 @@
     document.addEventListener('keydown',e=>{if(e.key==='Escape')clear()},true);
     window.addEventListener('resize',clear);
     window.addEventListener('blur',clear);
+    document.documentElement.addEventListener('pointerleave',()=>{if(kind==='pointer')clear()});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
 })();

@@ -33,6 +33,12 @@ sealed partial class Glass {
     HttpClient bumperGatewayTestClient;
 #endif
     CancellationTokenSource bumperGatewayPending;
+    bool bumperGatewayAllowed,bumperGatewayPageScoped;
+    void BumperGatewayRevoke(){
+        bumperGatewayAllowed=false;
+        if(bumperGatewayPending!=null)bumperGatewayPending.Cancel();
+    }
+    bool BumperGatewayNetworkAllowed(){return bumperGatewayAllowed&&GeminiAvailable();}
 
     static bool GatewayRequestId(int id) { return id<=-3500000 && id>=-2100000000; }
     static bool GatewayArg(Args a,string key,int max,out string value) {
@@ -48,12 +54,16 @@ sealed partial class Glass {
         if(response.Content==null)throw new IOException("Empty response");
         var length=response.Content.Headers.ContentLength;
         if(length.HasValue&&(length.Value<0||length.Value>GatewayMaxBody))throw new IOException("Response too large");
+        // ResponseHeadersRead is not a body deadline. Close the response on
+        // cancellation so a stalled or hostile provider cannot hold the request.
+        using(cancel.Register(()=>{try{response.Dispose();}catch{}}))
         using(var stream=await response.Content.ReadAsStreamAsync())
         using(var buffer=new MemoryStream()) {
             var data=new byte[8192];
             while(true) {
                 cancel.ThrowIfCancellationRequested();
                 int n=await stream.ReadAsync(data,0,data.Length,cancel);
+                cancel.ThrowIfCancellationRequested();
                 if(n==0)break;
                 if(buffer.Length+n>GatewayMaxBody)throw new IOException("Response too large");
                 buffer.Write(data,0,n);
@@ -80,16 +90,23 @@ sealed partial class Glass {
         return !String.IsNullOrWhiteSpace(content)&&content.Length<=50000?content:null;
     }
     async void BumperGateway(string command,Args a) {
+        if(command=="bumperGatewayAllow"){
+            if(VideoBool(a,"allowed")&&GeminiAvailable())bumperGatewayAllowed=true;
+            else BumperGatewayRevoke();
+            return;
+        }
         int request=Number(a,"request");
         if(!GatewayRequestId(request))return;
-        if(incognito) { Send("bumperGatewayResult",new {request,error="Шлюз отключён в инкогнито."});return; }
-        if(bumperOfflineOnly&&command!="bumperGatewayCancel"){Send("bumperGatewayResult",new {request,error="Автономный режим. Сетевой шлюз отключён."});return;}
         if(command=="bumperGatewayCancel") {
             if(bumperGatewayPending!=null&&bumperGatewayId==request)bumperGatewayPending.Cancel();
             return;
         }
         bool chat=command=="bumperGatewayChat";
         if(!chat&&command!="bumperGatewayModels")return;
+        if(!BumperGatewayNetworkAllowed()||!VideoBool(a,"consent")||!BumperPageContextAllowed(a)){
+            Send("bumperGatewayResult",new{request,error="Сначала разрешите шлюз и выбранный контекст в обычном активном окне."});return;
+        }
+        int grant=aiAccessEpoch;
         string key,model="",prompt="";
         if(!GatewayArg(a,"key",1024,out key)||!GatewayKeyValid(key)||
             (chat&&(!GatewayArg(a,"model",160,out model)||!GatewayModelValid(model)||!GatewayArg(a,"prompt",24000,out prompt)||String.IsNullOrWhiteSpace(prompt)))) {
@@ -98,9 +115,9 @@ sealed partial class Glass {
         if(bumperGatewayPending!=null) {
             Send("bumperGatewayResult",new {request,error="Другой запрос уже выполняется. Дождитесь ответа или остановите его."});return;
         }
-        if(!bumperGatewayCloseWired){bumperGatewayCloseWired=true;FormClosed+=delegate{if(bumperGatewayPending!=null)bumperGatewayPending.Cancel();};}
+        if(!bumperGatewayCloseWired){bumperGatewayCloseWired=true;FormClosed+=delegate{BumperGatewayRevoke();};}
         var cts=new CancellationTokenSource();
-        bumperGatewayPending=cts;bumperGatewayId=request;
+        bumperGatewayPending=cts;bumperGatewayId=request;bumperGatewayPageScoped=BumperPageScoped(a);
         cts.CancelAfter(TimeSpan.FromSeconds(chat?100:15));
         try {
             var endpoint=GatewayRoot+(chat?"chat/completions":"models");
@@ -118,6 +135,7 @@ sealed partial class Glass {
 #if TEST
                 if(bumperGatewayTestClient!=null)client=bumperGatewayTestClient;
 #endif
+                if(!BumperGatewayNetworkAllowed()||!BumperPageContextAllowed(a)||bumperGatewayPageScoped&&grant!=aiAccessEpoch)throw new OperationCanceledException();
                 using(var response=await client.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,cts.Token)) {
                     if(!response.IsSuccessStatusCode) {
                         var status=(int)response.StatusCode;
@@ -128,7 +146,7 @@ sealed partial class Glass {
                         Send("bumperGatewayResult",new {request,error});return;
                     }
                     string body=await ReadGatewayBody(response,cts.Token);
-                    if(cts.IsCancellationRequested)return;
+                    if(cts.IsCancellationRequested||!BumperGatewayNetworkAllowed()||!BumperPageContextAllowed(a)||bumperGatewayPageScoped&&grant!=aiAccessEpoch)return;
                     object root=json.DeserializeObject(body);
                     if(chat) {
                         string text=GatewayParseText(root);
@@ -148,7 +166,7 @@ sealed partial class Glass {
             Send("bumperGatewayResult",new {request,error="Нет ответа от локального шлюза. Проверьте FreeLLMAPI и провайдера."});
         } finally {
             if(Object.ReferenceEquals(bumperGatewayPending,cts)) {
-                bumperGatewayPending=null;bumperGatewayId=0;
+                bumperGatewayPending=null;bumperGatewayId=0;bumperGatewayPageScoped=false;
             }
             cts.Dispose();
         }

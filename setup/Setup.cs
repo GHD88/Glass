@@ -6,8 +6,10 @@ using System.Reflection;
 using System.Drawing;
 using System.Diagnostics;
 using System.Linq;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
 [assembly:AssemblyTitle("GLASS — Установка")]
-[assembly:AssemblyVersion("1.0.0.51")]
+[assembly:AssemblyVersion("1.0.0.58")]
 [assembly:AssemblyProduct("Glass 1.0")]
 
 sealed partial class Setup : Form {
@@ -37,10 +39,11 @@ sealed partial class Setup : Form {
             throw new IOException("Введите полный путь к папке на диске (до 159 символов).");
         string path=Path.GetFullPath(input).TrimEnd('\\');
         string profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GlassBrowser");
-        if((path+"\\").StartsWith(profile+"\\",StringComparison.OrdinalIgnoreCase)||File.Exists(path))
+        if((path+"\\").StartsWith(profile+"\\",StringComparison.OrdinalIgnoreCase)||(profile+"\\").StartsWith(path+"\\",StringComparison.OrdinalIgnoreCase)||File.Exists(path))
             throw new IOException("Выберите отдельную папку для установки Glass.");
         for(var dir=new DirectoryInfo(path);dir!=null;dir=dir.Parent)
             if(dir.Exists&&(dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("Выберите обычную папку без ссылок.");
+        OrdinaryPath(path,true);
         if(prior!=null&&!String.Equals(path,prior,StringComparison.OrdinalIgnoreCase))
             throw new IOException("Чтобы перенести Glass, удалите старую версию через Windows. Профиль сохранится.");
         if(Directory.Exists(path)&&Directory.EnumerateFileSystemEntries(path).Any()&&prior==null)
@@ -50,7 +53,7 @@ sealed partial class Setup : Form {
     static void Register(){
         using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(uninstallKey)){
             key.SetValue("DisplayName","Glass 1.0");
-            key.SetValue("DisplayVersion","1.0.0.20");
+            key.SetValue("DisplayVersion",Assembly.GetExecutingAssembly().GetName().Version.ToString());
             key.SetValue("InstallLocation",target);
             key.SetValue("DisplayIcon",Path.Combine(target,"Glass.exe"));
             key.SetValue("UninstallString","\""+removalPath+"\" --uninstall");
@@ -58,18 +61,73 @@ sealed partial class Setup : Form {
             key.SetValue("NoRepair",1);
         }
     }
+    // Reject links (including dangling symlinks), ADS, DOS devices and aliased paths.
+    static void OrdinaryPath(string path,bool directory){
+        var full=Path.GetFullPath(path);
+        for(string item=full;item!=null;item=Path.GetDirectoryName(item)){
+            FileAttributes attr;
+            try{attr=File.GetAttributes(item);}catch(FileNotFoundException){continue;}catch(DirectoryNotFoundException){continue;}
+            if((attr&FileAttributes.ReparsePoint)!=0||
+                ((attr&FileAttributes.Directory)!=0)!=(directory||!String.Equals(full,item,StringComparison.OrdinalIgnoreCase)))
+                throw new IOException("Путь установки содержит ссылку или несовместимый тип файла.");
+        }
+    }
+    static string PayloadPath(string root,string name){
+        root=Path.GetFullPath(root).TrimEnd('\\');
+        string[] parts=name.Replace('/','\\').Split('\\');
+        if(parts.Length==0||parts.Any(part=>part.Length==0||part=="."||part==".."||part.EndsWith(".")||part.EndsWith(" ")||
+            part.IndexOfAny(Path.GetInvalidFileNameChars())>=0||Regex.IsMatch(part,@"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(\.|$)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)))
+            throw new InvalidDataException("Недопустимый путь в пакете Glass.");
+        string file=Path.GetFullPath(Path.Combine(root,String.Join("\\",parts)));
+        if(!file.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase)||String.Equals(file,Path.Combine(root,"Uninstall.exe"),StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Недопустимый путь в пакете Glass.");
+        return file;
+    }
+    static List<KeyValuePair<ZipArchiveEntry,string>> InspectPayload(ZipArchive zip,string root){
+        if(zip.Entries.Count>20000)throw new InvalidDataException("Слишком много элементов в пакете Glass.");
+        var files=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dirs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var items=new List<KeyValuePair<ZipArchiveEntry,string>>();
+        long total=0;
+        foreach(var entry in zip.Entries){
+            bool directory=entry.FullName.EndsWith("/")||entry.FullName.EndsWith("\\");
+            string file=PayloadPath(root,directory?entry.FullName.Substring(0,entry.FullName.Length-1):entry.FullName);
+            if(directory){
+                if(entry.Length!=0||files.Contains(file))throw new InvalidDataException("Конфликт путей в пакете Glass.");
+                dirs.Add(file);
+            }else{
+                if(!files.Add(file)||dirs.Contains(file)||entry.Length<0||entry.Length>512L*1024*1024||total>1024L*1024*1024-entry.Length)
+                    throw new InvalidDataException("Конфликт путей или размер пакета Glass превышен.");
+                total+=entry.Length;
+                items.Add(new KeyValuePair<ZipArchiveEntry,string>(entry,file));
+            }
+            for(string dir=Path.GetDirectoryName(file);!String.Equals(dir,Path.GetFullPath(root).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);dir=Path.GetDirectoryName(dir)){
+                if(files.Contains(dir))throw new InvalidDataException("Конфликт путей в пакете Glass.");
+                dirs.Add(dir);
+            }
+        }
+        return items;
+    }
+    // Never use recursive Delete on an external/replaced junction or link.
+    static void CleanStage(string dir){
+        OrdinaryPath(dir,true);
+        if(!Directory.Exists(dir))return;
+        foreach(string item in Directory.EnumerateFileSystemEntries(dir)){
+            var attr=File.GetAttributes(item);
+            if((attr&FileAttributes.ReparsePoint)!=0)throw new IOException("Временная папка содержит ссылку.");
+            if((attr&FileAttributes.Directory)!=0)CleanStage(item);
+            else{OrdinaryPath(item,false);File.Delete(item);}
+        }
+        OrdinaryPath(dir,true);
+        Directory.Delete(dir,false);
+    }
     static void RemovePayload(string folder,bool verifyOnly=false){
         string prefix=Path.GetFullPath(folder)+"\\";
         var files=new System.Collections.Generic.List<string>();
         var dirs=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Glass.zip"))
         using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
-            foreach(var entry in zip.Entries){
-                if(entry.Name.Length==0)continue;
-                string file=Path.GetFullPath(Path.Combine(folder,entry.FullName));
-                if(!file.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
-                files.Add(file);
-            }
+            foreach(var item in InspectPayload(zip,folder))files.Add(item.Value);
         }
         files.Add(Path.Combine(folder,"Uninstall.exe"));
         foreach(var file in files){
@@ -77,12 +135,15 @@ sealed partial class Setup : Form {
                 if(d.Exists&&(d.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("Проверьте путь установки. "+d.FullName);
                 if(d.FullName.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))dirs.Add(d.FullName);
             }
+            OrdinaryPath(file,false);
             if(File.Exists(file))using(var check=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None)){}
         }
         if(verifyOnly)return;
-        foreach(var file in files)if(File.Exists(file))File.Delete(file);
-        foreach(var dir in dirs.OrderByDescending(x=>x.Length).Concat(new[]{folder}))
+        foreach(var file in files){OrdinaryPath(file,false);if(File.Exists(file))File.Delete(file);}
+        foreach(var dir in dirs.OrderByDescending(x=>x.Length).Concat(new[]{folder})){
+            OrdinaryPath(dir,true);
             if(Directory.Exists(dir)&&!Directory.EnumerateFileSystemEntries(dir).Any())Directory.Delete(dir);
+        }
     }
     static string Links(bool start){
         return verifyRoot!=null?Path.Combine(verifyRoot,start?"Start":"Desktop"):
@@ -169,21 +230,40 @@ sealed partial class Setup : Form {
         string prefix=Path.GetFullPath(root).TrimEnd('\\')+"\\";
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Glass.zip"))
         using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
-            foreach(var entry in zip.Entries){
-                if(entry.Name.Length==0)continue;
-                string path=Path.GetFullPath(Path.Combine(root,entry.FullName.Replace('/','\\')));
-                if(!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+            OrdinaryPath(root,true);
+            var items=InspectPayload(zip,root);
+            int done=0;
+            foreach(var item in items){
+                var entry=item.Key;string path=item.Value;
+                OrdinaryPath(path,false);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                entry.ExtractToFile(path,false);
-                if(meter!=null)meter.Report(20+70*zip.Entries.IndexOf(entry)/zip.Entries.Count);
-                if(new FileInfo(path).Length!=entry.Length)throw new InvalidDataException(entry.Name);
+                OrdinaryPath(path,false);
+                using(var src=entry.Open())
+                using(var dst=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                    byte[] buffer=new byte[65536];long remaining=entry.Length;int n;
+                    while((n=src.Read(buffer,0,buffer.Length))>0){
+                        if(n>remaining)throw new InvalidDataException("Неверный размер файла в пакете Glass.");
+                        dst.Write(buffer,0,n);remaining-=n;
+                    }
+                    if(remaining!=0)throw new InvalidDataException("Неверный размер файла в пакете Glass.");
+                }
+                if(meter!=null)meter.Report(20+70*(++done)/items.Count);
             }
         }
         foreach(string name in new[]{"Glass.exe","WebView2Loader.dll","ui\\index.html","filters\\light.txt"})
             if(!File.Exists(Path.Combine(root,name)))throw new InvalidDataException(name);
     }
+    static void RejectDowngrade(string destination){
+        string executable=Path.Combine(destination,"Glass.exe");
+        OrdinaryPath(executable,false);
+        if(!File.Exists(executable))return;
+        Version installed;
+        if(!Version.TryParse(FileVersionInfo.GetVersionInfo(executable).FileVersion,out installed))throw new IOException("Не удалось определить установленную версию Glass.");
+        if(installed>Assembly.GetExecutingAssembly().GetName().Version)throw new IOException("Этот установщик старее установленной версии Glass.");
+    }
     static void Stage(string destination,IProgress<int> meter=null){
         destination=Validate(destination);
+        RejectDowngrade(destination);
         string id=Guid.NewGuid().ToString("N"),stage=destination+".stage-"+id,old=destination+".backup-"+id;
         bool keepBackup=false;
         var moved=new System.Collections.Generic.List<string>();
@@ -193,6 +273,7 @@ sealed partial class Setup : Form {
             File.Copy(Application.ExecutablePath,Path.Combine(stage,"Uninstall.exe"));
             if(FileVersionInfo.GetVersionInfo(Path.Combine(stage,"Glass.exe")).FileVersion!=Assembly.GetExecutingAssembly().GetName().Version.ToString())throw new InvalidDataException("Glass.exe");
             Validate(destination);
+            RejectDowngrade(destination);
             if(!Directory.Exists(destination)){
                 Directory.Move(stage,destination);
                 return;
@@ -203,11 +284,14 @@ sealed partial class Setup : Form {
                 string path=Path.Combine(destination,name);
                 for(var dir=new DirectoryInfo(Path.GetDirectoryName(path));dir!=null&&dir.FullName.Length>destination.Length;dir=dir.Parent)
                     if(dir.Exists&&(dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("Проверьте папку "+dir.FullName);
+                OrdinaryPath(path,false);
                 if(File.Exists(path))using(var check=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){}
             }
             try{
                 foreach(var name in names){
                     string path=Path.Combine(destination,name),backup=Path.Combine(old,name);
+                    OrdinaryPath(path,false);
+                    OrdinaryPath(backup,false);
                     if(File.Exists(path)){
                         if(prior==null)throw new IOException("Папка занята.");
                         Directory.CreateDirectory(Path.GetDirectoryName(backup));
@@ -220,16 +304,44 @@ sealed partial class Setup : Form {
                 }
             }catch{
                 keepBackup=true;
-                foreach(var name in moved)File.Delete(Path.Combine(destination,name));
-                foreach(var name in replaced)File.Move(Path.Combine(old,name),Path.Combine(destination,name));
+                foreach(var name in moved){var path=Path.Combine(destination,name);OrdinaryPath(path,false);File.Delete(path);}
+                foreach(var name in replaced){var from=Path.Combine(old,name);var to=Path.Combine(destination,name);OrdinaryPath(from,false);OrdinaryPath(to,false);File.Move(from,to);}
                 keepBackup=false;
                 throw;
             }
         }finally{
             foreach(string path in new[]{stage,old}){
                 if(keepBackup&&path==old)continue;
-                try{if(Directory.Exists(path))Directory.Delete(path,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+                try{CleanStage(path);}catch(IOException){}catch(UnauthorizedAccessException){}
             }
+        }
+    }
+    static void VerifyPayloadSecurity(string root){
+        string[][] bad={
+            new[]{"../outside.txt"},new[]{"/absolute.exe"},new[]{"C:/outside.exe"},
+            new[]{"ui/x.txt:stream"},new[]{"ui/CON.txt"},new[]{"ui/com¹.txt"},
+            new[]{"ui/a.txt."},new[]{"ui/a.txt "},new[]{"ui//a.txt"},new[]{"ui/../a.txt"},
+            new[]{"ui/a.txt","UI/A.TXT"},new[]{"ui/a","ui/a/b"},new[]{"ui/a/b","ui/a"},
+            new[]{"Uninstall.exe"},new[]{"ui/a","ui/a/"}};
+        foreach(var entries in bad){
+            using(var memory=new MemoryStream()){
+                using(var writer=new ZipArchive(memory,ZipArchiveMode.Create,true))
+                    foreach(var name in entries)writer.CreateEntry(name);
+                memory.Position=0;
+                using(var reader=new ZipArchive(memory,ZipArchiveMode.Read,true)){
+                    bool rejected=false;
+                    try{InspectPayload(reader,root);}catch(InvalidDataException){rejected=true;}
+                    if(!rejected)throw new IOException("Synthetic invalid package path accepted.");
+                }
+            }
+        }
+        using(var memory=new MemoryStream()){
+            using(var writer=new ZipArchive(memory,ZipArchiveMode.Create,true)){
+                writer.CreateEntry("ui/");writer.CreateEntry("ui/index.html");writer.CreateEntry("Glass.exe");
+            }
+            memory.Position=0;
+            using(var reader=new ZipArchive(memory,ZipArchiveMode.Read,true))
+                if(InspectPayload(reader,root).Count!=2)throw new IOException("Valid synthetic package rejected.");
         }
     }
     static int Verify(){
@@ -237,6 +349,7 @@ sealed partial class Setup : Form {
         uninstallKey=@"Software\GlassSetupTests\"+Path.GetFileName(verifyRoot);
         Directory.CreateDirectory(verifyRoot);
         try{
+            VerifyPayloadSecurity(Path.Combine(verifyRoot,"SecurityPayload"));
             Locate();
             using(var form=new Setup())form.Render("Installer.png");
             using(var dialog=new RemovalDialog()){

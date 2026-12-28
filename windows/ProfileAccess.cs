@@ -57,6 +57,7 @@ sealed partial class Glass{
     }
     static void WriteLocalProtected(string path,byte[] data,byte[] entropy){
         Directory.CreateDirectory(Path.GetDirectoryName(path));
+        if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
         var temp=path+"."+Guid.NewGuid().ToString("N");byte[] cipher=null;
         try{
             cipher=ProtectedData.Protect(data,entropy,DataProtectionScope.CurrentUser);
@@ -67,9 +68,16 @@ sealed partial class Glass{
     static byte[] ReadLocalProtected(string path,byte[] entropy,int limit){
         var info=new FileInfo(path);
         if(!info.Exists||info.Length<1||info.Length>limit||((info.Attributes&FileAttributes.ReparsePoint)!=0))throw new InvalidDataException();
-        var cipher=File.ReadAllBytes(path);
-        try{return ProtectedData.Unprotect(cipher,entropy,DataProtectionScope.CurrentUser);}
-        finally{Array.Clear(cipher,0,cipher.Length);}
+        byte[] cipher=null;
+        try{
+            using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                if(f.Length<1||f.Length>limit)throw new InvalidDataException();
+                cipher=new byte[(int)f.Length];int offset=0;
+                while(offset<cipher.Length){int read=f.Read(cipher,offset,cipher.Length-offset);if(read==0)throw new EndOfStreamException();offset+=read;}
+                if(f.ReadByte()!=-1)throw new InvalidDataException();
+            }
+            return ProtectedData.Unprotect(cipher,entropy,DataProtectionScope.CurrentUser);
+        }finally{if(cipher!=null)Array.Clear(cipher,0,cipher.Length);}
     }
     ProfileGateRecord ReadProfileGate(){
         if(!File.Exists(ProfileGatePath))return null;
@@ -188,7 +196,7 @@ sealed partial class Glass{
         if(profileChecking||profilePromptOpen||IsDisposed||Disposing)return;
         profileChecking=true;profileBlocked=true;bool oldAlternate=alternateOn;
         try{
-            ClearSiteNotices();if(alternate!=null)alternate.ClearSiteNotices();HidePeek();CancelExternalApp(false);CancelGoogleIdentity();CancelPasskey();CancelCardDialogs();
+            ClearSiteNotices();if(alternate!=null)alternate.ClearSiteNotices();HidePeek();CancelExternalApp(false);CancelGoogleIdentity();CancelPasskey();CancelAccountRequest();CancelSyncWatch();if(alternate!=null){alternate.CancelAccountRequest();alternate.CancelSyncWatch();}CancelCardDialogs();
             StopBumperSpeech(false);StopVideoAll();if(bumperGatewayPending!=null)bumperGatewayPending.Cancel();if(arcCancel!=null)arcCancel.Cancel();if(bumperCancel!=null)bumperCancel.Cancel();GeminiClearSession();
             surface.Hide();if(alternate!=null)alternate.Hide();
             var reply=AskProfilePin("GLASS — интерфейс заблокирован",false);

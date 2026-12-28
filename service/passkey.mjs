@@ -1,5 +1,6 @@
 import express from 'express';
 import {rateLimit} from 'express-rate-limit';
+import {concurrent,protectedWork} from './security.mjs';
 import {randomBytes,createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {dirname,resolve} from 'node:path';
@@ -116,7 +117,7 @@ export async function registerPasskeys(app,db,origin,{fixtureLoopback=false}={})
    res.json({mode:flow.mode,options});
   }catch{flow.phase='failed';res.sendStatus(502);}
  });
- app.post('/api/passkey/finish',cap(60),officialPage,parser,async(req,res)=>{
+ app.post('/api/passkey/finish',cap(60),officialPage,concurrent(8),parser,protectedWork(async(req,res)=>{
   const flow=lookup(req.body,'browserToken',byBrowser);
   if(!flow||!fresh(flow))return res.sendStatus(410);
   if(flow.phase!=='prepared')return res.sendStatus(409);
@@ -128,13 +129,14 @@ export async function registerPasskeys(app,db,origin,{fixtureLoopback=false}={})
    if(!credentialID(response?.id))throw new Error('Bad credential id');
    if(flow.mode==='enroll'){
     const {login,salt}=flow.account;
+    if((recentPassword.get(flow.session)||0)<=Date.now())throw new Error('Password confirmation expired');
     const check=await verifyRegistrationResponse({...common,response});
-    if(!check.verified||!fresh(flow))throw new Error('Not verified');
+    if(!check.verified||!fresh(flow)||(recentPassword.get(flow.session)||0)<=Date.now())throw new Error('Not verified');
     const {credential}=check.registrationInfo;
     // Keep the WebAuthn result and account/session eligibility tied together at the write.
     const committed=await db.run(
-     'INSERT INTO passkey_credentials (id,login,account_salt,public_key,counter) SELECT ?,u.login,u.salt,?,? FROM users u JOIN sessions s ON s.login=u.login WHERE u.login=? AND u.salt=? AND s.key=? AND s.expires>? ON CONFLICT(id) DO NOTHING',
-     credential.id,Buffer.from(credential.publicKey).toString('base64'),credential.counter,login,salt,flow.session,Date.now());
+     'INSERT INTO passkey_credentials (id,login,account_salt,public_key,counter) SELECT ?,u.login,u.salt,?,? FROM users u JOIN sessions s ON s.login=u.login WHERE u.login=? AND u.salt=? AND s.key=? AND s.expires>? AND (SELECT COUNT(*) FROM passkey_credentials WHERE login=? AND account_salt=?)<16 ON CONFLICT(id) DO NOTHING',
+     credential.id,Buffer.from(credential.publicKey).toString('base64'),credential.counter,login,salt,flow.session,Date.now(),login,salt);
     if(!committed.changes)throw new Error('Enrollment unavailable');
    }else{
     const found=await db.get('SELECT c.id,c.login,c.account_salt,c.public_key,c.counter FROM passkey_credentials c JOIN users u ON u.login=c.login AND u.salt=c.account_salt WHERE c.id=?',response.id);
@@ -152,7 +154,7 @@ export async function registerPasskeys(app,db,origin,{fixtureLoopback=false}={})
    }
    flow.phase='ready';res.json({ok:true});
   }catch{flow.phase='failed';res.sendStatus(401);}
- });
+ }));
  app.post('/api/passkey/poll',cap(180),handset,parser,async(req,res)=>{
   const flow=lookup(req.body,'deviceToken',byDevice);
   if(!flow||!fresh(flow))return res.json({state:'expired'});

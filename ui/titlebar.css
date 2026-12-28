@@ -186,3 +186,89 @@
 @container(max-width:615px){
   .pc04 #bar #profileButton:not([hidden]){display:inline-flex;width:29px;min-width:29px;flex-basis:29px}
 }
+
+/* One regular/private switch in the same management slot; no profile-as-exit. */
+.pc04[data-arc-layout] #strip :is(#privateNew,#privateFlag){
+  width:108px;min-width:108px;max-width:108px;height:32px;padding:0 6px;gap:6px;justify-content:center;flex:none
+}
+.pc04[data-arc-layout] #strip #privateFlag [data-i=arrow-left]{display:none!important}
+.pc04[data-arc-layout] #strip :is(#privateNew,#privateFlag)>span:not(.ic,[data-i]){font-size:12px}
+.pc04.titlebarClassic.classicTabsCrowded #strip :is(#privateNew,#privateFlag),
+.pc04.arcTopChrome #strip :is(#privateNew,#privateFlag){width:32px;min-width:32px;max-width:32px;padding:0;gap:0}
+.pc04.titlebarClassic.classicTabsCrowded #strip :is(#privateNew,#privateFlag)>span:not(.ic,[data-i]),
+.pc04.arcTopChrome #strip :is(#privateNew,#privateFlag)>span:not(.ic,[data-i]){display:none!important}
+@media(max-width:1200px){
+  .pc04[data-arc-layout]:not([data-arc-layout=classic]) #strip :is(#privateNew,#privateFlag){width:32px;min-width:32px;max-width:32px;padding:0;gap:0}
+  .pc04[data-arc-layout]:not([data-arc-layout=classic]) #strip :is(#privateNew,#privateFlag)>span:not(.ic,[data-i]){display:none!important}
+}
+/* Narrow windows: keep G, a real tab search and drag grip, incognito, native
+   window controls; secondary tools remain reachable in the existing menu. */
+@media(max-width:660px){
+  .pc04:not(.focused) #strip{padding-inline:4px;gap:2px;min-width:0;overflow:hidden}
+  .pc04:not(.focused) #strip #glassCommandButton{display:inline-flex!important;width:30px;min-width:30px;margin:0;padding:0}
+  .pc04:not(.focused) #strip #tabs{flex:0 1 auto;min-width:0;overflow:hidden}
+  .pc04:not(.focused) #strip #tabs>.tab.current:not(.pinned){min-width:0;flex:0 1 92px}
+  .pc04:not(.focused) #strip #drag{flex:1 1 12px;min-width:12px}
+  .pc04:not(.focused) #strip #win{margin:0;flex:none;gap:0}
+  .pc04:not(.focused) #strip #win button{width:30px;min-width:30px}
+  .pc04:not(.focused) #strip :is(#privateNew,#privateFlag){width:32px;min-width:32px;max-width:32px;padding:0;gap:0}
+  .pc04:not(.focused) #strip :is(#privateNew,#privateFlag)>span:not(.ic,[data-i]){display:none!important}
+  .pc04:not(.focused) #strip>#gtTabSearch{display:inline-flex;width:30px;min-width:30px}
+  .pc04:not(.focused) #strip>[data-act=new]{min-width:28px;width:28px}
+  .pc04:not(.focused) #strip :is(#orientation,#overview,#shield,#tabMore,#gtplayer,#gtshelfBtn){display:none!important}
+  .pc04:not(.focused) #strip #glassVoiceIndicator{max-width:31px;min-width:0;padding-inline:5px}
+  .pc04:not(.focused) #strip #glassVoiceLabel{display:none}
+}
+@container(max-width:660px){
+  .pc04:not(.focused) #bar{gap:2px;padding-inline:4px;min-width:0}
+  .pc04:not(.focused) #bar #address{flex:1 1 0;min-width:45px;padding-inline:4px;gap:3px}
+  .pc04:not(.focused) #bar>button{width:29px;min-width:29px;height:30px;padding:0;gap:0}
+  .pc04:not(.focused) #bar #aiTool{width:30px;min-width:30px;font-size:0;padding:0;gap:0}
+  .pc04:not(.focused) #bar #profileButton:not([hidden]),.pc04:not(.focused) #bar>[data-act=menu]{display:inline-flex!important}
+  .pc04:not(.focused) #bar :is(#translateButton,#extensionPins,#installFromStore){display:none!important}
+  .pc04:not(.focused) #bar #address .glassVoiceMic:not([hidden]){width:26px;min-width:26px}
+}
+@container(max-width:480px){
+  .pc04:not(.focused) #bar :is(#addonButton,#transfers,#gtplayer,#gtshelfBtn,#splitBtn,[data-act=forward]){display:none!important}
+}
+@container(max-width:340px){
+  .pc04:not(.focused) #bar :is([data-act=reload],#protocol){display:none!important}
+  .pc04:not(.focused) #bar #address>[data-act=bookmark]{display:none!important}
+}
+
+/* New-tab button: symmetric layout at all viewport widths.
+   The expanded rail centers plus+label; compact and horizontal use a square.
+   Keep the existing hover/press motion separate from layout geometry. */
+.pc04 :is(#strip,#rail .railHead)>button[data-act=new]{
+  box-sizing:border-box;align-items:center;justify-content:center;
+  transform-origin:center;
+  --sz:18px
+}
+.pc04:not(.vertical,.focused) #strip>button[data-act=new]{
+  display:inline-grid;place-items:center;align-self:center;flex:0 0 32px;
+  width:32px;min-width:32px;max-width:32px;height:32px;min-height:32px;
+  margin:0;padding:0;gap:0;line-height:1
+}
+.pc04[data-arc-layout=compact] #rail .railHead>button[data-act=new]{
+  display:inline-grid;place-items:center;align-self:center;flex:0 0 34px;
+  width:34px;min-width:34px;max-width:34px;height:34px;min-height:34px;
+  margin:0!important;padding:0;gap:0;line-height:1
+}
+.pc04:not([data-arc-layout=compact]) #rail .railHead>button[data-act=new]{
+  display:flex;align-items:center;justify-content:center;justify-self:stretch;
+  width:100%;min-width:0;max-width:100%;height:34px;min-height:34px;
+  padding:0 8px;gap:7px;line-height:1.2
+}
+.pc04 :is(#strip,#rail .railHead)>button[data-act=new]>.ic{
+  display:inline-grid;place-items:center;flex:0 0 18px;
+  width:18px;height:18px;min-width:18px;min-height:18px;
+  margin:0;padding:0;line-height:1
+}
+.pc04 :is(#strip,#rail .railHead)>button[data-act=new]>.ic>svg{
+  display:block;width:18px;height:18px
+}
+@media(max-width:660px){
+  .pc04:not(.vertical,.focused) #strip>button[data-act=new]{
+    width:28px;min-width:28px;max-width:28px;height:28px;min-height:28px;flex-basis:28px
+  }
+}

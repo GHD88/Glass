@@ -18,3 +18,7 @@ body #toast{box-sizing:border-box;max-width:min(calc(100vw - 24px),680px);width:
     }
 }
 @keyframes glassGReveal{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:none}}
+/* The native page is clipped to this exact rounded box while the tooltip is
+   visible. An opaque, untransformed bubble avoids transient gaps in that clip. */
+#glassHoverTip{background:var(--surface,#211831);box-shadow:none;visibility:hidden;transform:none;transition:none}
+#glassHoverTip.shown{visibility:visible;transform:none;opacity:1}

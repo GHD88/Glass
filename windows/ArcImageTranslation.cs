@@ -16,7 +16,7 @@ sealed partial class Glass{
     bool ArcImageReviewAllowed(ArcTarget target){
         // The owned review dialog hides the content WebView; the original page
         // must still be the foreground navigation and remain permitted.
-        if(incognito||!arcImageOn||target==null||target.kind!="image"||!ArcTargetValid(target))return false;
+        if(incognito||!aiPageAccess||!arcImageOn||target==null||target.kind!="image"||!ArcTargetValid(target))return false;
         try{return !arcExcluded.Contains(new Uri(target.uri).IdnHost);}catch{return false;}
     }
     static readonly HashSet<string> ArcImageLanguages=new HashSet<string>{"ru","en","de","es","fr","it","tr","uk","ja","ko","zh-CN"};
@@ -33,7 +33,7 @@ sealed partial class Glass{
         int request=Number(a,"request");
         string ticket=ArcString(a,"token",64),lang=ArcString(a,"language",12);
         var target=arcTarget;var review=arcImageReview;
-        if(incognito||arcBusy||generation!=null||review==null||arcImageReviewToken!=ticket||arcImageToken!=ticket||!ArcImageReviewAllowed(target)||!ArcImageLanguages.Contains(lang)){
+        if(incognito||GeminiOfflineOnly()||!aiPageAccess||arcBusy||generation!=null||review==null||arcImageReviewToken!=ticket||arcImageToken!=ticket||!ArcImageReviewAllowed(target)||!ArcImageLanguages.Contains(lang)){
             Send("arcImageTranslated",new{request,error="Изображение или язык недоступны. Откройте картинку заново."});return;
         }
         var indices=new List<int>();var texts=new List<string>();int total=0;object raw;
@@ -51,7 +51,7 @@ sealed partial class Glass{
             }
             if(indices.Count==0)throw new ArgumentException();
         }catch{Send("arcImageTranslated",new{request,error="Выберите до 24 строк, не более 1750 символов."});return;}
-        arcBusy=true;var stop=arcCancel=new CancellationTokenSource(30000);
+        arcBusy=true;arcPageScoped=true;int grant=aiAccessEpoch;var stop=arcCancel=new CancellationTokenSource(30000);
         try{
             string result;
 #if TEST
@@ -63,7 +63,7 @@ sealed partial class Glass{
             using(var client=new GoogleSession(this,target.page.id,false)){
                 result=await GoogleText(client,texts.ToArray(),lang,stop.Token);
             }
-            if(stop.IsCancellationRequested||!ReferenceEquals(arcTarget,target)||!ReferenceEquals(arcImageReview,review)||!ArcImageReviewAllowed(target)||arcImageReviewToken!=ticket)throw new IOException();
+            if(stop.IsCancellationRequested||GeminiOfflineOnly()||grant!=aiAccessEpoch||!ReferenceEquals(arcTarget,target)||!ReferenceEquals(arcImageReview,review)||!ArcImageReviewAllowed(target)||arcImageReviewToken!=ticket)throw new IOException();
             if(String.IsNullOrWhiteSpace(result)||result.Length>12000)throw new InvalidDataException();
             var split=result.Replace("\r","").Trim().Split('\n');
             // Mapping is optional. Unexpected line counts cannot be assigned to
@@ -73,6 +73,6 @@ sealed partial class Glass{
         }catch(OperationCanceledException){Send("arcImageTranslated",new{request,error="Перевод отменён или истекло время ожидания."});}
         catch(IOException ex){Send("arcImageTranslated",new{request,error=ex.Message=="RateLimited"?"Google ограничил частоту переводов. Попробуйте позже.":"Перевод недоступен или вкладка изменилась."});}
         catch{Send("arcImageTranslated",new{request,error="Google не вернул перевод. Исходный текст остаётся доступен."});}
-        finally{arcCancel=null;stop.Dispose();arcBusy=false;}
+        finally{arcPageScoped=false;arcCancel=null;stop.Dispose();arcBusy=false;}
     }
 }

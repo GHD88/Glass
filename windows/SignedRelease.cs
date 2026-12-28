@@ -72,6 +72,7 @@ sealed partial class Glass {
     void LaunchPending(){
         if(pendingSetup==null||resetting)return;
         try{
+            if((File.GetAttributes(pendingSetup)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
             using(var locked=new FileStream(pendingSetup,FileMode.Open,FileAccess.Read,FileShare.Read)){
                 if(SamePublisher(pendingSetup)&&SetupVersion(pendingSetup)>typeof(Glass).Assembly.GetName().Version)
                     Process.Start(new ProcessStartInfo(pendingSetup){UseShellExecute=false,WorkingDirectory=DeviceRoot});

@@ -2,7 +2,7 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "test": "node check.mjs && node account-regression-test.mjs && node google-identity-test.mjs && node sync-watch-test.mjs && node passkey-test.mjs && node download-manifest-test.mjs"
+    "test": "node check.mjs && node account-regression-test.mjs && node google-identity-test.mjs && node sync-watch-test.mjs && node passkey-test.mjs && node download-manifest-test.mjs && node security-regression-test.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.2.0",

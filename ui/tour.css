@@ -94,3 +94,136 @@
 .glassTourTip::before{background:color-mix(in srgb,var(--surface,#291842) 91%,var(--accent,#a458ff));border-color:color-mix(in srgb,var(--accent,#a458ff) 55%,var(--ink,#fbf5ff))}
 .glassTourTip.inDialog{z-index:1}
 @media(prefers-reduced-motion:no-preference){body:not(.still,.eco) .glassTourTip{animation:glassTrainingAppear .18s ease-out both}@keyframes glassTrainingAppear{from{opacity:0}to{opacity:1}}}
+
+/* A first-run tour is a single-screen sequence, not a document to scroll.
+   The JS fitter tests real bounds before switching to overflow:hidden. */
+#overlay:has(>#dialog.glassTour){padding:8px}
+#dialog.glassTour{max-height:100%;width:min(710px,100%);min-height:0}
+#dialog.glassTour>.content{min-height:0;padding:0 20px 14px;overscroll-behavior:contain}
+#dialog.glassTour.tourFits>.content{overflow:hidden}
+#dialog.glassTour .tourFooter{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
+#dialog.glassTour :is(.tourSteps,.tourButtons,.tourLastChoices){margin:0;min-width:0}
+#dialog.glassTour .tourSetup{margin:0}
+#dialog.glassTour .tourText{min-width:0}
+#dialog.glassTour .tourText p{overflow-wrap:anywhere}
+#dialog.glassTour .tourText>p:not(.tourLabel){font-size:13px}
+#dialog.glassTour .tourLabel{color:inherit;margin:0 0 4px}
+#dialog.glassTour .tourSettingsList{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#dialog.glassTour .tourSettingsList li:last-child{grid-column:1/-1}
+#dialog.glassTour .tourToolGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#dialog.glassTour .tourTool{min-width:0;overflow-wrap:anywhere}
+#dialog.glassTour .tourTool>div{min-width:0}
+#dialog.glassTour .tourText>p.tourLayoutStatus{font-size:12px}
+#dialog.glassTour .tourButtons button,#dialog.glassTour .tourLastChoices button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#dialog.glassTour .tourFinishActions{display:flex;flex-wrap:wrap}
+#dialog.glassTour .tourFinishActions button{flex:1}
+#dialog.glassTour .tourLastChoices{display:flex;justify-content:center}
+
+/* The four density levels are additive and chosen from actual available space.
+   Only illustrations (aria-hidden) are collapsed at the last two levels. */
+#dialog.glassTour.tourCompact .dialogHead{padding:10px 14px 8px;gap:8px;font-size:17px}
+#dialog.glassTour.tourCompact>.content{padding:0 14px 10px}
+#dialog.glassTour.tourCompact .tourMini{min-height:0;margin-bottom:8px;padding-bottom:7px;border-radius:13px}
+#dialog.glassTour.tourCompact .tourMiniTop{height:23px;margin-bottom:5px}
+#dialog.glassTour.tourCompact .tourMiniDuo section,#dialog.glassTour.tourCompact .tourMiniDuo aside,#dialog.glassTour.tourCompact .tourMiniAi section{min-height:65px;padding:5px}
+#dialog.glassTour.tourCompact .tourMiniPrivate{height:70px}
+#dialog.glassTour.tourCompact .tourWelcomeHero{min-height:96px;padding:25px 6px 6px;gap:6px;margin-bottom:8px}
+#dialog.glassTour.tourCompact .tourWelcomeWord{width:min(58%,200px)}
+#dialog.glassTour.tourCompact .tourWelcomeSearch{padding:4px 7px;font-size:10px}
+#dialog.glassTour.tourCompact .tourText h2{font-size:20px;margin-bottom:4px}
+#dialog.glassTour.tourCompact .tourText>p:not(.tourLabel){font-size:12px;line-height:1.35;margin-bottom:6px}
+#dialog.glassTour.tourCompact .tourFooter{margin-top:7px;gap:5px}
+#dialog.glassTour.tourCompact .tourButtons{gap:5px}
+#dialog.glassTour.tourCompact .tourFooter button{min-height:32px;height:auto;padding:6px 10px;border-radius:10px;font-size:12px;line-height:1.2}
+#dialog.glassTour.tourCompact .tourThemeChoices{margin:4px 0}
+#dialog.glassTour.tourCompact .tourThemeChoices>div{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#dialog.glassTour.tourCompact .tourThemeChoices button{gap:3px;padding:3px;border-radius:8px;min-height:0}
+#dialog.glassTour.tourCompact .tourThemePreview{height:32px}
+#dialog.glassTour.tourCompact :is(.tourThemeChoices h3,.tourThemeChoices p){margin:4px 0}
+#dialog.glassTour.tourCompact .arcLayoutChoices{margin:6px 0;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#dialog.glassTour.tourCompact .arcLayoutChoice{min-height:0!important;padding:5px;gap:3px}
+#dialog.glassTour.tourCompact .arcLayoutChoice .arcLayoutMini{height:46px;grid-template-rows:10px 1fr;padding:3px;gap:2px}
+#dialog.glassTour.tourCompact .arcLayoutChoice.arctic .arcLayoutMini{grid-template-rows:1fr}
+#dialog.glassTour.tourCompact .arcLayoutMini :is(.arcMiniHead,.arcMiniRail,.arcMiniPage){gap:2px;padding:2px}
+#dialog.glassTour.tourCompact .arcLayoutMini .arcMiniRail i{height:3px}
+#dialog.glassTour.tourCompact .arcLayoutChoice strong{font-size:12px}
+#dialog.glassTour.tourCompact .arcLayoutChoice small{font-size:10px;line-height:1.2}
+#dialog.glassTour.tourCompact .tourToolGrid,#dialog.glassTour.tourCompact .tourSettingsList{gap:5px;margin:5px 0}
+#dialog.glassTour.tourCompact .tourTool{gap:5px;padding:5px 6px;font-size:11px}
+#dialog.glassTour.tourCompact .tourTool p{font-size:10.5px;line-height:1.22}
+#dialog.glassTour.tourCompact .tourTool svg{width:13px;height:13px}
+#dialog.glassTour.tourCompact .tourOptionalSettings{margin:5px 0;gap:5px}
+#dialog.glassTour.tourCompact .tourOptionalSettings label{padding:5px 6px;gap:6px}
+#dialog.glassTour.tourCompact .tourOptionalSettings button{min-height:32px;padding:5px 9px}
+#dialog.glassTour.tourCompact .networkHintsInfo{margin:4px 0;padding:7px;gap:4px}
+#dialog.glassTour.tourCompact .networkHintsInfo button{padding:5px 9px;min-height:32px}
+#dialog.glassTour.tourCompact .tourFinishActions{gap:4px;justify-content:flex-end}
+@media(min-width:660px){
+ #dialog.glassTour.tourCompact .tourContent:has(.tourWelcomeHero){display:grid;grid-template-columns:minmax(0,.67fr) minmax(0,1.33fr);align-items:stretch;gap:10px}
+ #dialog.glassTour.tourCompact .tourWelcomeHero{margin:0;height:100%;min-height:0}
+ #dialog.glassTour.tourCompact .tourFooter{grid-column:1/-1;align-self:end}
+ #dialog.glassTour.tourCompact .tourContent:has(.tourMini){display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:10px;align-items:start}
+ #dialog.glassTour.tourCompact .tourMini{margin:0}
+}
+#dialog.glassTour.tourTight .dialogHead{padding:6px 10px 5px;font-size:15px;gap:6px}
+#dialog.glassTour.tourTight .dialogHead>button{width:28px;height:28px;min-width:28px;min-height:28px;--sz:15px}
+#dialog.glassTour.tourTight>.content{padding:0 10px 8px}
+#dialog.glassTour.tourTight .tourLabel{font-size:9px;margin-bottom:2px}
+#dialog.glassTour.tourTight .tourText h2{font-size:18px;line-height:1.15;margin-bottom:3px}
+#dialog.glassTour.tourTight .tourText>p:not(.tourLabel){font-size:11.5px;line-height:1.28;margin-bottom:4px}
+#dialog.glassTour.tourTight .tourFooter{margin-top:5px;gap:4px}
+#dialog.glassTour.tourTight .tourSteps{font-size:10px}
+#dialog.glassTour.tourTight .tourDots{gap:4px}
+#dialog.glassTour.tourTight .tourFooter button{min-height:29px;font-size:11px;padding:4px 8px}
+#dialog.glassTour.tourTight .tourWelcomeHero{min-height:46px;height:46px;padding:5px;margin-bottom:5px;border-radius:10px;gap:0}
+#dialog.glassTour.tourTight :is(.tourWelcomeTop,.tourWelcomeSearch){display:none}
+#dialog.glassTour.tourTight .tourWelcomeWord{width:min(42%,145px)}
+#dialog.glassTour.tourTight .tourThemeChoices>div{gap:4px}
+#dialog.glassTour.tourTight .tourThemeChoices button{display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:3px 4px;min-height:28px;font-size:11px}
+#dialog.glassTour.tourTight .tourThemePreview{width:18px;height:18px;flex:none}
+#dialog.glassTour.tourTight .tourThemeName{padding:0}
+#dialog.glassTour.tourTight .tourThemeName:before{display:none}
+#dialog.glassTour.tourTight .arcLayoutChoice{display:grid;grid-template-columns:45px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;align-items:center;column-gap:5px;row-gap:2px;min-height:0!important;padding:4px}
+#dialog.glassTour.tourTight .arcLayoutChoice .arcLayoutMini{grid-column:1;grid-row:1/3;height:37px;width:45px}
+#dialog.glassTour.tourTight .arcLayoutChoice strong,#dialog.glassTour.tourTight .arcLayoutChoice small{grid-column:2;min-width:0;text-align:left;overflow-wrap:anywhere}
+#dialog.glassTour.tourTight .tourMini{display:none}
+#dialog.glassTour.tourTight .tourContent:has(.tourMini){display:block}
+#dialog.glassTour.tourTight .tourKeys{gap:4px}
+#dialog.glassTour.tourTight .tourKeys kbd{font-size:10px;padding:2px 5px}
+#dialog.glassTour.tourTiny .tourWelcomeHero{display:none}
+#dialog.glassTour.tourTiny .tourContent:has(.tourWelcomeHero){display:block}
+#dialog.glassTour.tourTiny .tourTool{padding:4px;gap:4px}
+#dialog.glassTour.tourTiny .tourTool svg{display:none}
+#dialog.glassTour.tourTiny .tourTool>span{display:none}
+#dialog.glassTour.tourTiny .tourThemeChoices p{font-size:10px}
+#dialog.glassTour.tourTiny .tourFooter{gap:3px}
+#dialog.glassTour.tourTiny .tourFinishActions{width:auto;margin:0;flex:1 1 200px}
+#dialog.glassTour.tourTiny .tourButtons{justify-content:space-between}
+#dialog.glassTour.tourMicro .tourText h2{font-size:16px}
+#dialog.glassTour.tourMicro .tourText>p:not(.tourLabel){font-size:11px}
+#dialog.glassTour.tourMicro .tourFooter button{min-height:27px;padding:3px 6px}
+#dialog.glassTour.tourMicro .tourTool p{font-size:10px;line-height:1.17}
+#dialog.glassTour.tourMicro .tourThemeChoices button{min-height:24px;padding:2px 3px;font-size:10px}
+#dialog.glassTour.tourMicro .tourThemePreview{width:14px;height:14px}
+/* At the smallest normal window sizes, put progress and navigation on one
+   line. The semantic progress text stays visible, only decorative dots hide. */
+#dialog.glassTour.tourMicro .tourContent:not([data-tour-page=private]) .tourFooter{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:4px;margin-top:3px}
+#dialog.glassTour.tourMicro .tourContent:not([data-tour-page=private]) .tourSteps{white-space:nowrap}
+#dialog.glassTour.tourMicro .tourContent:not([data-tour-page=private]) .tourDots{display:none}
+#dialog.glassTour.tourMicro .tourContent:not([data-tour-page=private]) .tourButtons{flex-wrap:nowrap;justify-content:flex-end;gap:4px}
+#dialog.glassTour.tourMicro .tourContent:not([data-tour-page=private]) .tourButtons>.primary{margin-left:0}
+#dialog.glassTour.tourMicro .tourOptionalSettings{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px}
+#dialog.glassTour.tourMicro .tourOptionalSettings label,#dialog.glassTour.tourMicro .tourOptionalSettings>small:not(#tourSettingsStatus){grid-column:1/-1}
+#dialog.glassTour.tourMicro #tourSettingsStatus{font-size:10px;line-height:1.2}
+#dialog.glassTour.tourMicro .tourOptionalSettings button{min-height:28px;padding:4px 7px;font-size:11px}
+#dialog.glassTour.tourMicro .tourOptionalSettings label{padding:4px 5px}
+#dialog.glassTour.tourMicro .tourOptionalSettings label small{font-size:10px;line-height:1.2}
+#dialog.glassTour.tourMicro .tourToolGrid,#dialog.glassTour.tourMicro .tourSettingsList{margin:3px 0;gap:4px}
+#dialog.glassTour.tourMicro .tourTool{padding:3px 5px}
+#dialog.glassTour.tourMicro .arcLayoutChoices{margin:4px 0;gap:4px}
+#dialog.glassTour.tourMicro .arcLayoutChoice .arcLayoutMini{height:31px}
+#dialog.glassTour.tourMicro .arcLayoutChoice{padding:3px}
+#dialog.glassTour.tourMicro .networkHintsInfo{padding:5px 6px;gap:3px;margin:3px 0}
+#dialog.glassTour.tourMicro .networkHintsInfo p,#dialog.glassTour.tourMicro .networkHintsInfo small{font-size:10.5px;line-height:1.25}
+#dialog.glassTour.tourMicro .networkHintsInfo button{min-height:28px;padding:4px 7px;font-size:11px}
+

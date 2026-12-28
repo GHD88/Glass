@@ -126,7 +126,7 @@ sealed partial class Glass{
     VideoJob videoJob;
     static readonly Regex VideoLanguage=new Regex(@"^(ru|en|de|es|fr|it|tr|uk|ja|ko|zh-CN)$",RegexOptions.CultureInvariant);
     bool CurrentVideoDocument(Page p,string uri,ulong nav){
-        try{return p!=null&&ModeActive&&!resetting&&p.id>0&&p.loaded&&!p.loading&&!p.view.IsDisposed&&p.navigation==nav&&
+        try{return p!=null&&ModeActive&&!resetting&&!Frame.profileBlocked&&!Frame.profilePromptOpen&&p.id>0&&p.loaded&&!p.loading&&!p.view.IsDisposed&&p.navigation==nav&&
              Frame.WindowState!=FormWindowState.Minimized&&p.view.CoreWebView2!=null&&!p.view.CoreWebView2.IsSuspended&&
              IsWeb(uri)&&String.Equals(p.view.CoreWebView2.Source,uri,StringComparison.Ordinal);}
         catch{return false;}
@@ -283,11 +283,11 @@ sealed partial class Glass{
         j.queued.Add(text);j.queue.Enqueue(text);
     }
     async void VideoPump(VideoJob j){
-        if(!CurrentVideoJob(j)||GeminiOfflineOnly()||j.translating||j.queue.Count==0||DateTime.UtcNow<j.nextRequest)return;
+        if(!CurrentVideoJob(j)||!foreground.Contains(j.page.id)||incognito||GeminiOfflineOnly()||j.translating||j.queue.Count==0||DateTime.UtcNow<j.nextRequest)return;
         j.translating=true;string text=j.queue.Dequeue();
         try{
             var value=await TranslateVideoCue(j,text);
-            if(CurrentVideoJob(j)){
+            if(CurrentVideoJob(j)&&foreground.Contains(j.page.id)&&!GeminiOfflineOnly()&&!incognito){
                 if(j.cache.Count>=220)j.cache.Clear();
                 j.cache[text]=value;j.nextRequest=DateTime.UtcNow.AddMilliseconds(280);
             }
@@ -297,17 +297,19 @@ sealed partial class Glass{
     static string RecognizeVideoPcm(string recognizer,string pcm){
         if(String.IsNullOrEmpty(pcm)||pcm.Length>220000)return "";
         byte[] raw=Convert.FromBase64String(pcm);
-        if(raw.Length<16000||raw.Length>160000||raw.Length%2!=0)return "";
-        var info=SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(x=>x.Id==recognizer);
-        if(info==null)return "";
-        using(var engine=new SpeechRecognitionEngine(info))
-        using(var stream=new MemoryStream(raw,false)){
-            engine.LoadGrammar(new DictationGrammar());
-            engine.SetInputToAudioStream(stream,new SpeechAudioFormatInfo(16000,AudioBitsPerSample.Sixteen,AudioChannel.Mono));
-            engine.InitialSilenceTimeout=TimeSpan.FromSeconds(5);
-            var sb=new StringBuilder();for(int i=0;i<3;i++){var r=engine.Recognize(TimeSpan.FromSeconds(5));if(r==null)break;if(r.Confidence>=.30f)sb.Append(r.Text).Append(' ');}
-            return sb.ToString().Trim().Substring(0,Math.Min(700,sb.ToString().Trim().Length));
-        }
+        try{
+            if(raw.Length<16000||raw.Length>160000||raw.Length%2!=0)return "";
+            var info=SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(x=>x.Id==recognizer);
+            if(info==null)return "";
+            using(var engine=new SpeechRecognitionEngine(info))
+            using(var stream=new MemoryStream(raw,false)){
+                engine.LoadGrammar(new DictationGrammar());
+                engine.SetInputToAudioStream(stream,new SpeechAudioFormatInfo(16000,AudioBitsPerSample.Sixteen,AudioChannel.Mono));
+                engine.InitialSilenceTimeout=TimeSpan.FromSeconds(5);
+                var sb=new StringBuilder();for(int i=0;i<3;i++){var r=engine.Recognize(TimeSpan.FromSeconds(5));if(r==null)break;if(r.Confidence>=.30f)sb.Append(r.Text).Append(' ');}
+                return sb.ToString().Trim().Substring(0,Math.Min(700,sb.ToString().Trim().Length));
+            }
+        }finally{Array.Clear(raw,0,raw.Length);}
     }
     static byte[] VideoPcmWav(string pcm){
         if(String.IsNullOrEmpty(pcm)||pcm.Length>220000)return null;
@@ -340,7 +342,7 @@ sealed partial class Glass{
                 if(text!=null){text=text.Trim();if(text.Length>700)text=text.Substring(0,700);}
             }else text=await Task.Run(()=>RecognizeVideoPcm(j.recognizer,chunk.pcm));
             chunk.pcm=null;
-            if(!CurrentVideoJob(j)||j.epoch!=chunk.epoch||String.IsNullOrWhiteSpace(text))return;
+            if(!CurrentVideoJob(j)||!foreground.Contains(j.page.id)||j.epoch!=chunk.epoch||String.IsNullOrWhiteSpace(text))return;
             var cue=new VideoCue{start=chunk.start,end=chunk.end,text=text};
             if(!VideoCueGood(cue))return;
             j.recognized=cue;j.recognizedEpoch=chunk.epoch;

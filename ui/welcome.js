@@ -9,6 +9,17 @@ function welcome(){
         <div class="welcomeThemes">${Object.keys(themes).map(name=>`<button data-theme-choice="${name}" aria-pressed="${pref.theme.name===name}"><span style="background-image:url(${wallpaper(name)})">${ico('check')}</span>${name}</button>`).join('')}</div>
         <label class="setting">Поиск по умолчанию<select id="welcomeEngine">${Object.keys(engines).map(n=>`<option>${n}</option>`).join('')}</select></label>
         <div class="welcomeActions"><button id="welcomeImport" class="secondary">Перенести данные</button><button class="primary" data-act="dismiss">${glassLogin?'Начать':'Продолжить без входа'}</button></div>`);
+    $('dialog').classList.add('welcomeSetup');
+    const fitSetup=()=>{
+        const dlg=$('dialog'),content=dlg.querySelector('.content');
+        if(!dlg.classList.contains('welcomeSetup')||!content)return;
+        dlg.classList.remove('welcomeSetupFit','welcomeSetupTight');
+        if(content.scrollHeight>content.clientHeight+1)dlg.classList.add('welcomeSetupTight');
+        dlg.classList.toggle('welcomeSetupFit',content.scrollHeight<=content.clientHeight+1);
+    };
+    fitSetup();requestAnimationFrame(fitSetup);
+    const resize=()=>{if(!$('dialog').classList.contains('welcomeSetup'))window.removeEventListener('resize',resize);else fitSetup()};
+    window.addEventListener('resize',resize);
     $('createAccount').onclick=()=>accountPanel(true,true);
     $('loginAccount').onclick=()=>accountPanel(false,true);
     if(glassLogin){$('createAccount').textContent=profileDisplayName();$('loginAccount').hidden=true}
@@ -242,10 +253,11 @@ function updateProfileButton(){
     const b=$('profileButton');if(!b)return;
     b.hidden=false;
     if(incognito){
-        const classic=document.body.dataset.arcLayout==='classic';
-        b.innerHTML=ico(classic?'user-round':'hat-glasses');b.dataset.act=classic?'profileMenu':'incognito';
-        b.disabled=classic;
-        b.title=classic?'Профиль недоступен в инкогнито':'Вернуться в обычный профиль';b.setAttribute('aria-label',b.title);return;
+        // The titlebar owns the single private-window switch. Do not turn
+        // the profile into a second exit control or expose account actions.
+        b.innerHTML=ico('user-round');b.dataset.act='profileMenu';
+        b.disabled=true;b.hidden=true;
+        b.title='Профиль недоступен в инкогнито';b.setAttribute('aria-label',b.title);return;
     }
     b.disabled=false;
     b.innerHTML=glassLogin||localProfileAvatar()||localProfileName()?profileBadge():ico('user-round');

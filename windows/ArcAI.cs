@@ -28,7 +28,7 @@ sealed partial class Glass {
     ArcTarget arcTarget;
     byte[] arcImage;
     string arcImageToken="";
-    bool arcBusy,arcProbe;
+    bool arcBusy,arcProbe,arcPageScoped;
     HashSet<string> arcModels=new HashSet<string>();
     CancellationTokenSource arcCancel;
     System.Windows.Forms.Timer arcHoverTimer;
@@ -214,7 +214,7 @@ sealed partial class Glass {
             arcTarget=t;arcImageToken=t.token;arcImageReview=null;arcImageReviewToken="";
             // Do not export arbitrary signed or private image URLs.
             Uri u;string searchUrl="";
-            if(Uri.TryCreate(t.src,UriKind.Absolute,out u)&&u.Scheme=="https"&&String.IsNullOrEmpty(u.Query)&&String.IsNullOrEmpty(u.Fragment)&&String.IsNullOrEmpty(u.UserInfo)&&u.IsDefaultPort&&u.HostNameType==UriHostNameType.Dns&&u.Host.Contains(".")&&!u.Host.EndsWith(".local")&&!u.Host.EndsWith(".internal")&&!u.Host.EndsWith(".localhost")&&u.Host!="localhost")searchUrl=u.AbsoluteUri;
+            if(Uri.TryCreate(t.src,UriKind.Absolute,out u)&&AiPublicHttpsUrl(u,false))searchUrl=u.AbsoluteUri;
             Send("arcTarget",new{kind="image",tabId=t.page.id,uri=t.uri,token=t.token,preview="data:image/png;base64,"+Convert.ToBase64String(arcImage),searchUrl,preferred=kind,ocrLanguages=ArcOcrLanguages()});
         }catch(Exception){arcTarget=null;arcImage=null;arcImageToken="";arcImageReview=null;arcImageReviewToken="";Note("Не удалось получить видимую часть изображения.");}
         finally{arcBusy=false;}
@@ -289,19 +289,23 @@ sealed partial class Glass {
         if(!ArcPage(p)){Send("arcSource",new{request,error="Сначала откройте загруженную страницу."});return;}
         var c=p.view.CoreWebView2;string uri=c.Source;ulong nav=p.navigation;
         try{
-            string js=kind=="caption"?
-                "(()=>{const out=[];for(const m of document.querySelectorAll('video,audio'))for(const t of m.textTracks){if(t.mode==='disabled'||!t.cues)continue;for(const q of t.cues){if(typeof q.text==='string')out.push(q.text);if(out.length>=200)break;}}return {text:out.join('\\n').slice(0,12000),heading:''}})()":
-                "(()=>{const root=document.querySelector('article,main,[role=main]')||document.body;return {text:(root?.innerText||'').trim().slice(0,12000),heading:(document.querySelector('h1')?.innerText||document.title||'').trim().replace(/\\s+/g,' ').slice(0,100)}})()";
-            var data=json.Deserialize<Args>(await c.ExecuteScriptAsync(js));
-            if(epoch!=aiAccessEpoch||!ArcCurrent(p,nav,uri)||data==null)throw new IOException();
-            Send("arcSource",new{request,kind,tabId=p.id,uri,text=ArcString(data,"text",12000),heading=ArcString(data,"heading",100)});
+            // Reuse the Bumper reader's bounded visible-text/selection
+            // filters: never collect editable/login/payment form contents or
+            // hidden nodes just because a page requested the old Arc path.
+            var data=await BumperReadMaterial(p,uri,nav,kind=="caption"?"caption":"page");
+            if(epoch!=aiAccessEpoch||!aiPageAccess||!ArcCurrent(p,nav,uri)||data==null)throw new IOException();
+            string title=c.DocumentTitle??"";
+            if(title.Length>100)title=title.Substring(0,100);
+            Send("arcSource",new{request,kind,tabId=p.id,uri,text=ArcString(data,"text",12000),heading=title});
         }catch(Exception){Send("arcSource",new{request,error="Страница изменилась или текст недоступен."});}
     }
     async void ArcModelCommand(string command,Args a){
         if(command=="arcCancel"){if(arcCancel!=null)arcCancel.Cancel();return;}
         int request=Number(a,"request");
         if(arcBusy||generation!=null){Send("arcResult",new{request,error="Подождите завершения текущего действия."});return;}
-        arcBusy=true;var cancel=arcCancel=new CancellationTokenSource();
+        if(!BumperPageContextAllowed(a)){Send("arcResult",new{request,error="Разрешение чтения вкладок отозвано или страница изменилась."});return;}
+        arcBusy=true;arcPageScoped=command=="arcOcr"||BumperPageScoped(a)||!String.IsNullOrEmpty(ArcString(a,"token",64));int grant=aiAccessEpoch;
+        var cancel=arcCancel=new CancellationTokenSource();
         try{
             if(command=="arcModels"){
                 using(var response=await localClient.GetAsync("api/tags",cancel.Token)){
@@ -321,7 +325,7 @@ sealed partial class Glass {
                 if(!arcModels.Contains(name)||String.IsNullOrWhiteSpace(text))throw new ArgumentException();
                 var msg=new Dictionary<string,object>{{"role","user"},{"content",text}};
                 if(imageToken!=""){
-                    if(arcImage==null||arcImageToken!=imageToken||!ArcTargetValid(arcTarget))throw new IOException();
+                    if(arcImage==null||arcImageToken!=imageToken||!ArcImageReviewAllowed(arcTarget))throw new IOException();
                     msg["images"]=new[]{Convert.ToBase64String(arcImage)};
                 }
                 var payload=json.Serialize(new{model=name,messages=new[]{msg},stream=false,options=new{num_predict=1536}});
@@ -329,11 +333,12 @@ sealed partial class Glass {
                 using(var resp=await localClient.PostAsync("api/chat",body,cancel.Token)){
                     resp.EnsureSuccessStatusCode();var result=json.Deserialize<Reply>(await resp.Content.ReadAsStringAsync());
                     var answer=result.message["content"];if(String.IsNullOrWhiteSpace(answer)||answer.Length>24000)throw new IOException();
+                    if(cancel.IsCancellationRequested||!BumperPageContextAllowed(a)||arcPageScoped&&grant!=aiAccessEpoch)return;
                     Send("arcResult",new{request,text=answer});
                 }
             }
         }catch(OperationCanceledException){Send("arcResult",new{request,error="Операция отменена."});}
         catch(Exception){Send("arcResult",new{request,error=command=="arcOcr"?"OCR недоступно. Проверьте языки Windows.":command=="arcModels"?"Ollama недоступна или локальных моделей нет.":"Модель не ответила или не поддерживает изображения."});}
-        finally{arcCancel=null;cancel.Dispose();arcBusy=false;}
+        finally{arcPageScoped=false;arcCancel=null;cancel.Dispose();arcBusy=false;}
     }
 }

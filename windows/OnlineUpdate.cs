@@ -108,7 +108,9 @@ sealed partial class Glass {
     }
     static bool IsUpdateUrl(Uri uri){
         return uri!=null&&uri.Scheme=="https"&&uri.IsDefaultPort&&uri.UserInfo.Length==0&&
-            (uri.Host=="github.com"||uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com");
+            uri.Fragment.Length==0&&
+            ((uri.Host=="github.com"&&uri.AbsolutePath.StartsWith("/GHD88/Glass/releases/",StringComparison.OrdinalIgnoreCase)&&uri.Query.Length==0)||
+             uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com");
     }
     static bool IsOfficialMirrorUrl(Uri uri){
         return uri!=null&&uri.Scheme=="https"&&uri.IsDefaultPort&&uri.UserInfo.Length==0
@@ -334,6 +336,8 @@ sealed partial class Glass {
         if(pendingOnlineSetup==null||pendingOnlineManifest==null||resetting)return false;
         try{
             if(OtherGlassWindows())return true;
+            if(pendingOnlineManifest.Version<=typeof(Glass).Assembly.GetName().Version||!IsInstalledForUpdate()||
+                (File.GetAttributes(pendingOnlineSetup)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
             using(var input=new FileStream(pendingOnlineSetup,FileMode.Open,FileAccess.Read,FileShare.Read)){
                 if(!VerifyUpdate(input,pendingOnlineManifest,pendingOnlineSetup))throw new InvalidDataException();
                 Process.Start(new ProcessStartInfo(pendingOnlineSetup,"--auto-update "+Process.GetCurrentProcess().Id){UseShellExecute=false,WorkingDirectory=DeviceRoot});

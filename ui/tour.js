@@ -9,7 +9,9 @@ window.glassTour=(()=>{
         {key:'command',label:'Навигация',title:'Действия там, где они нужны',text:'Нажмите G и введите название действия. Частые инструменты уже в меню; их не нужно искать в настройках.',keys:['G в панели','Ctrl + L']},
         {key:'duo',label:'Дуэт и вкладки',title:'Две страницы перед глазами',text:'Откройте сайт и нажмите «Две страницы», затем выберите вторую вкладку. В обычном Glass можно переключить вкладки в список слева. Для новой компоновки выберите стиль в настройках.',keys:['Ctrl + Shift + D','Ctrl + Shift + U']},
         {key:'assistant',label:'ИИ',title:'Сначала черновик, потом отправка',text:'Откройте помощника или выберите «Обсудить страницу с ИИ». Проверьте текст черновика и уберите лишнее, прежде чем вставить его в выбранный сервис.',keys:['Ctrl + Shift + S']},
-        {key:'settings',label:'Настройки',title:'Три настройки, которые стоит знать',text:'Сделайте стекло читаемым, освободите ресурсы и управляйте доступом отдельно для каждого сайта.',keys:[]},
+        {key:'settings',label:'Настройки',title:'Три настройки, которые стоит знать',text:'Настройте стекло, ресурсы и доступ отдельно для каждого сайта.',keys:[]},
+        {key:'options',label:'Быстрая настройка',title:'Настройте Glass под себя',text:'Выберите движение интерфейса и паузу фоновых вкладок.',keys:[]},
+        {key:'hints',label:'Приватность поиска',title:'Сетевые подсказки',text:'',keys:[]},
         {key:'private',label:'Инкогнито',title:'Отдельный сеанс для личных вкладок',text:'В Инкогнито Glass не добавляет посещения в обычную историю и не синхронизирует их. Скачанные файлы остаются на устройстве; сайты и сеть всё равно могут видеть подключения.',keys:['Ctrl + Shift + N']}
     ];
     const tips={
@@ -93,11 +95,12 @@ window.glassTour=(()=>{
         $('tourWelcomeHero').style.setProperty('--tour-accent',themes[name][0]);
         for(const candidate of $('dialog').querySelectorAll('[data-tour-theme]'))candidate.setAttribute('aria-pressed',String(candidate===btn));
         $('tourThemeStatus').textContent='Выбрана тема '+name+'.';
+        scheduleTourFit();
     }
     function tourHintsCard(){
         if(incognito)return '';
         const status=networkHintsStatus(),unset=typeof pref.networkHints!=='boolean';
-        return '<section id="tourHintsConsent" class="networkHintsInfo"><h3>Сетевые подсказки</h3>'+
+        return '<section id="tourHintsConsent" class="networkHintsInfo" aria-label="Разрешение сетевых подсказок">'+
             '<strong class="networkHintsStatus" role="status">'+h(status)+'</strong><p>'+h(networkHintsDisclosure())+'</p>'+
             (unset?'<button type="button" class="primary" id="tourAllowHints">Разрешить сетевые подсказки</button><small>Без разрешения Glass показывает только локальные подсказки.</small>':'')+'</section>';
     }
@@ -109,7 +112,7 @@ window.glassTour=(()=>{
             if(setNetworkHintsConsent(true)){
                 $('tourHintsConsent').querySelector('.networkHintsStatus').textContent=networkHintsStatus();
                 button.remove();$('tourHintsConsent').querySelector('small')?.remove();
-                position();
+                scheduleTourFit();
             }
         };
     }
@@ -119,14 +122,13 @@ window.glassTour=(()=>{
             '<label><span><b>Пауза фоновых вкладок</b><small>Освобождает память; вкладка проснётся при выборе</small></span><select id="tourRest"'+disabled+'>'+
             [0,5,15,30,60].map(n=>'<option value="'+n+'"'+(n===rest?' selected':'')+'>'+(n?n+' мин':'Никогда')+'</option>').join('')+'</select></label>'+
             (disabled?'<small>В энергосбережении Glass выбирает время автоматически.</small>':'')+
-            '<button type="submit" class="secondary">Применить изменения</button><small id="tourSettingsStatus" role="status">Без нажатия «Применить» эти настройки не изменятся.</small></form>'+tourHintsCard();
+            '<button type="submit" class="secondary">Применить изменения</button><small id="tourSettingsStatus" role="status">Без нажатия «Применить» эти настройки не изменятся.</small></form>';
     }
     function bindSettingsChoices(){
         const form=$('tourOptionalSettings'),motion=$('tourMotion'),rest=$('tourRest');
         let motionDirty=false,restDirty=false;
         motion.onchange=()=>{motionDirty=true};
         rest.onchange=()=>{restDirty=true};
-        bindTourHints();
         form.onsubmit=e=>{
             e.preventDefault();
             const wanted=Number(rest.value);
@@ -143,30 +145,54 @@ window.glassTour=(()=>{
             }catch{}
             motionDirty=restDirty=false;
             $('tourSettingsStatus').textContent=changed?(durable?'Изменения сохранены.':'Применено сейчас, но не удалось сохранить на следующий запуск.'):'Нет изменений.';
+            scheduleTourFit();
         };
     }
 
+    // Compact the page only as much as the actual WebView area requires.
+    // Never hide a scrolling surface unless every element fits: browser zoom,
+    // a resized window or enlarged system fonts can make the viewport smaller.
+    const tourFitClasses=['tourCompact','tourTight','tourTiny','tourMicro'];
+    let tourFitFrame=0;
+    function fitTour(){
+        const dlg=$('dialog'),content=dlg?.querySelector('.content');
+        if(modal!=='glassTour'||!dlg.classList.contains('glassTour')||!content)return;
+        dlg.classList.remove('tourFits',...tourFitClasses);
+        const fits=()=>content.scrollHeight<=content.clientHeight+1&&content.scrollWidth<=content.clientWidth+1;
+        for(const level of tourFitClasses){if(fits())break;dlg.classList.add(level)}
+        const complete=fits();dlg.classList.toggle('tourFits',complete);
+        if(complete)content.scrollTop=0;
+        position();
+    }
+    function scheduleTourFit(){
+        cancelAnimationFrame(tourFitFrame);
+        tourFitFrame=requestAnimationFrame(fitTour);
+    }
+    window.addEventListener('resize',scheduleTourFit);
+    document.fonts?.ready.then(scheduleTourFit);
     function render(index,initial){
         const p=pages[index],last=index===pages.length-1,guestFinish=last&&!glassLogin;
         dialog('glassTour',initial?'Добро пожаловать в Glass':'Знакомство с Glass','sparkles',
-            '<div class="tourContent">'+(p.key==='welcome'?welcomeArt():p.key==='style'?'':art(p.key))+
-            '<section class="tourText"><p class="tourLabel">GLASS / '+p.label+'</p><h2 tabindex="-1" id="glassTourTitle">'+p.title+'</h2><p>'+p.text+'</p>'+
-            (p.key==='welcome'?welcomeThemes():p.key==='style'?glassArc.choices(true)+'<p class="tourLayoutStatus" role="status" id="tourLayoutStatus">Стиль можно изменить в любой момент.</p>':p.key==='command'?toolCards():p.key==='settings'?settingsCards()+settingsChoices():'')+(p.keys.length?'<div class="tourKeys">'+p.keys.map(k=>'<kbd>'+k+'</kbd>').join('')+'</div>':'')+'</section>'+
-            '<div class="tourSteps"><span aria-live="polite">Шаг '+(index+1)+' из '+pages.length+'</span><span class="tourDots" aria-hidden="true">'+
+            '<div class="tourContent" data-tour-page="'+p.key+'">'+(p.key==='welcome'?welcomeArt():['style','options','hints','settings'].includes(p.key)?'':art(p.key))+
+            '<section class="tourText"><p class="tourLabel">GLASS / '+p.label+'</p><h2 tabindex="-1" id="glassTourTitle">'+p.title+'</h2>'+(p.text?'<p>'+p.text+'</p>':'')+
+            (p.key==='welcome'?welcomeThemes():p.key==='style'?glassArc.choices(true)+'<p class="tourLayoutStatus" role="status" id="tourLayoutStatus">Стиль можно изменить в любой момент.</p>':p.key==='command'?toolCards():p.key==='settings'?settingsCards():p.key==='options'?settingsChoices():p.key==='hints'?tourHintsCard():'')+(p.keys.length?'<div class="tourKeys">'+p.keys.map(k=>'<kbd>'+k+'</kbd>').join('')+'</div>':'')+'</section>'+
+            '<div class="tourFooter"><div class="tourSteps"><span aria-live="polite">Шаг '+(index+1)+' из '+pages.length+'</span><span class="tourDots" aria-hidden="true">'+
             pages.map((_,n)=>'<i'+(n===index?' class="now"':'')+'></i>').join('')+'</span></div>'+
             '<div class="tourButtons">'+(!last?'<button type="button" class="secondary" id="glassTourSkip">Пропустить</button>':'')+
             (index?'<button type="button" class="secondary" id="glassTourBack">Назад</button>':'')+
             (guestFinish?'<div class="tourFinishActions"><button type="button" class="primary" id="glassTourAccount">Войти или зарегистрироваться</button><button type="button" class="tourContinueGuest" id="glassTourNext">Продолжить без входа</button></div>':
                 '<button type="button" class="primary" id="glassTourNext">'+(last?'Готово':p.key==='welcome'?'Выбрать стиль':'Далее')+'</button>')+'</div>'+
-            (last?'<div class="tourLastChoices"><button type="button" class="secondary tourSetup" id="glassTourSetup">Тема, поиск и импорт</button></div>':'')+'</div>');
+            (last?'<div class="tourLastChoices"><button type="button" class="secondary tourSetup" id="glassTourSetup">Тема, поиск и импорт</button></div>':'')+'</div></div>');
         $('glassTourTitle')?.focus({preventScroll:true});
         if(p.key==='welcome')for(const btn of $('dialog').querySelectorAll('[data-tour-theme]'))btn.onclick=()=>selectTourTheme(btn);
         if(p.key==='style')for(const btn of $('dialog').querySelectorAll('[data-tour-layout]'))btn.onclick=()=>{
             glassArc.chooseStyle(btn.dataset.tourLayout);
             for(const b of $('dialog').querySelectorAll('[data-tour-layout]'))b.setAttribute('aria-pressed',String(b===btn));
             $('tourLayoutStatus').textContent='Выбран стиль: '+btn.querySelector('strong').textContent+'.';
+            scheduleTourFit();
         };
-        if(p.key==='settings')bindSettingsChoices();
+        if(p.key==='options')bindSettingsChoices();
+        if(p.key==='hints')bindTourHints();
         const skip=$('glassTourSkip');
         if(skip){skip.textContent=initial?'Пропустить':'Закрыть';skip.onclick=dismiss;}
         if(index)$('glassTourBack').onclick=()=>render(index-1,initial);
@@ -176,6 +202,8 @@ window.glassTour=(()=>{
             const auth=$('glassTourAccount');
             if(auth)auth.onclick=()=>accountPanel(false,true);
         }
+        fitTour();
+        scheduleTourFit();
     }
     function replay(initial=false){
         if(incognito||!isDesktop||modal==='sessionRecovery')return false;

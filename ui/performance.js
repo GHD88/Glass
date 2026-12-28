@@ -3,7 +3,8 @@ let meterTimer,latestUsage;
 function syncOptions(){
     if(typeof glassArcAI!=='undefined')glassArcAI.sync();
     const {rest,filter,eco,allowed}=pref.pc;
-    host('preferences',{rest,filter,eco,allowed,logins:!!pref.pc.logins,forms:!!pref.pc.forms,noPasswords:pref.pc.noPasswords||[],denied:pref.pc.denied||[]});
+    const cookieOptions=typeof cookiePrivacyPrefs!=='undefined'?{cookieRestriction:cookiePrivacyPrefs.enabled,cookieCompatibility:cookiePrivacyPrefs.compat}:{};
+    host('preferences',{rest,filter,eco,allowed,logins:!!pref.pc.logins,forms:!!pref.pc.forms,noPasswords:pref.pc.noPasswords||[],denied:pref.pc.denied||[],...cookieOptions});
     trayPreferences();
     document.body.classList.toggle('eco',eco);
     if(eco){hidePeek();thumbnails.clear()}
@@ -78,6 +79,7 @@ function renderTasks(data){
     $('measureNote').textContent=(data.partialData?'Часть данных недоступна. ':'')+'Сумма рабочих наборов GLASS и WebView2. Общая память может учитываться несколько раз. У вкладки указан процесс основной страницы. Обновление каждые 2 секунды.';
 }
 function perfAction(action,arg){
+    if(typeof cookiePrivacyAction==='function'&&cookiePrivacyAction(action,arg))return true;
     const opt=pref.pc;
     switch(action){
     case 'tasks':openTasks();break;

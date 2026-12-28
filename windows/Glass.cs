@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Args = System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("GLASS")]
 [assembly:System.Reflection.AssemblyProduct("GLASS Browser")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.51")]
+[assembly:System.Reflection.AssemblyVersion("1.0.0.58")]
 
 sealed partial class Glass : Form {
     readonly string Shell = "https://glass.invalid/index.html";
@@ -40,6 +40,7 @@ sealed partial class Glass : Form {
     bool ready,escapePanel,dwmRoundsFrame;
     struct Cutout { public Rectangle box; public int diameter; public bool pagesOnly; }
     readonly List<Cutout> cutouts=new List<Cutout>();
+    readonly Dictionary<int,Cutout> pageFrameClips=new Dictionary<int,Cutout>();
 #if TEST
     Rectangle exclusion { get {return cutouts.Count>0?cutouts[0].box:Rectangle.Empty;} }
 #endif
@@ -195,11 +196,11 @@ sealed partial class Glass : Form {
             int rounded = 2;
             if(modeHost==null){dwmRoundsFrame=DwmSetWindowAttribute(Handle,33,ref rounded,4)==0;RoundFrame();}
             var loadRules=SharedRules.Value;
-            var loadDomainList=GlassDomainList.StartBundled(Root);
             var data = Data;
 #if TEST
             data = Path.Combine(Root,"testing");
 #endif
+            var loadDomainList=GlassDomainList.StartBundled(Root,DeviceRoot);
             PrepareFreshWelcome(data);
             ui=MakeView(true);
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(data,"Shell"));
@@ -235,6 +236,12 @@ sealed partial class Glass : Form {
             AttachGlassContext(ui,core);
             core.Settings.IsStatusBarEnabled=false;
             core.NavigationStarting+=(s,e)=>{e.Cancel=e.Uri!=Shell;};
+            // The privileged shell never embeds navigable documents, grants web
+            // permissions or launches protocol handlers via WebView2 defaults.
+            // Retain CSP as another independent layer.
+            core.FrameNavigationStarting+=(s,e)=>{e.Cancel=true;};
+            core.LaunchingExternalUriScheme+=(s,e)=>{e.Cancel=true;};
+            core.PermissionRequested+=(s,e)=>{e.SavesInProfile=false;e.State=CoreWebView2PermissionState.Deny;};
             core.NewWindowRequested+=(s,e)=>{e.Handled=true;};
             core.WebMessageReceived+=MessageFromUI;
             core.NavigationCompleted+=(s,e)=>{
@@ -322,7 +329,8 @@ sealed partial class Glass : Form {
     }
     static bool IsWeb(string text) {
         Uri u;
-        return text!=null && text.Length<=32768 && Uri.TryCreate(text,UriKind.Absolute,out u) &&
+        return text!=null && text.Length<=32768 && text==text.Trim() &&
+            !System.Linq.Enumerable.Any(text,ch=>Char.IsControl(ch)||ch=='\\') && Uri.TryCreate(text,UriKind.Absolute,out u) &&
             (u.Scheme=="http" || u.Scheme=="https") && !String.IsNullOrEmpty(u.Host) && u.UserInfo.Length==0;
     }
     static string Assistant(int id) {return id==-2?"https://gemini.google.com/app":"https://chatgpt.com/";}
@@ -331,7 +339,7 @@ sealed partial class Glass : Form {
         if(Frame.profileBlocked||Frame.profilePromptOpen||resetting||!ready||shellFailed||IsDisposed||Disposing||ui==null||ui.IsDisposed)return;
         try {
             var core=ui.CoreWebView2;
-            if(core==null||e.Source!=Shell||core.Source!=Shell)return;
+            if(core==null||!ReferenceEquals(sender,core)||e.Source!=Shell||core.Source!=Shell)return;
             Args m=json.Deserialize<Args>(e.WebMessageAsJson);
             var args=(Args)m["args"];
             int id=Number(args,"tabId");
@@ -392,7 +400,7 @@ sealed partial class Glass : Form {
                     if(args.ContainsKey("keep"))foreach(var key in (System.Collections.ArrayList)args["keep"])foreground.Add(Convert.ToInt32(key));
                     CheckVideoForeground();
                     escapePanel=args.ContainsKey("escape") && Convert.ToBoolean(args["escape"]);
-                    cutouts.Clear();
+                    cutouts.Clear();pageFrameClips.Clear();
                     foreach(object entry in (System.Collections.ArrayList)args["rects"]) {
                         var r=(Args)entry;
                         var area=new Rectangle(Number(r,"x"),Number(r,"y"),Number(r,"w"),Number(r,"h"));
@@ -400,7 +408,12 @@ sealed partial class Glass : Form {
                             int d=Math.Min(Math.Min(area.Width,area.Height),Number(r,"diameter"));
                             cutouts.Add(new Cutout{box=area,diameter=d,pagesOnly=r.ContainsKey("pagesOnly")});
                         }
-                        else layout[Number(r,"id")]=area;
+                        else {
+                            int pageId=Number(r,"id");layout[pageId]=area;
+                            Args f=pageId>0&&r.ContainsKey("frame")?r["frame"] as Args:null;
+                            if(f!=null){var box=new Rectangle(Number(f,"x"),Number(f,"y"),Number(f,"w"),Number(f,"h"));int diameter=Math.Min(Math.Min(box.Width,box.Height),Number(f,"diameter"));
+                                if(diameter>0&&box.IntersectsWith(area))pageFrameClips[pageId]=new Cutout{box=box,diameter=diameter};}
+                        }
                     }
                     foreach(var session in translations.Values)session.client.Place();
                     affected.UnionWith(layout.Keys);
@@ -491,7 +504,12 @@ sealed partial class Glass : Form {
         if(wasHidden)Resume(p);
         var bounds=Rectangle.Intersect(ClientRectangle,r);
         if(p.view.Bounds!=bounds)p.view.Bounds=bounds;
-        Region clip=null;
+        Region clip=null;Cutout frameClip;
+        if(pageFrameClips.TryGetValue(p.id,out frameClip)){
+            var box=frameClip.box;box.Offset(-p.view.Left,-p.view.Top);
+            using(var path=RoundedBox(box,frameClip.diameter))clip=new Region(path);
+            clip.Intersect(p.view.ClientRectangle);
+        }
         foreach(var item in cutouts){
             if(item.pagesOnly&&p.id<0)continue;
             var box=item.box;
@@ -620,10 +638,14 @@ sealed partial class Glass : Form {
             var c=p.view.CoreWebView2;
             c.Settings.AreHostObjectsAllowed=false;
             c.Settings.IsWebMessageEnabled=false;
+            // Keep WebView2's default SmartScreen request enabled. Windows
+            // policy/user settings may override it; no policy/registry changes.
+            try{c.Settings.IsReputationCheckingRequired=true;domainSmartScreenRequested=c.Settings.IsReputationCheckingRequired;}
+            catch(NotImplementedException){}catch(System.Runtime.InteropServices.COMException){}
             c.Settings.IsStatusBarEnabled=true;
             FormOptions(c);
             ApplySiteAppearance(c);
-            AttachFeatures(p,c,env);DailyAttach(p,c,env);AttachGestures(p,c);AttachGlassContext(p.view,c,p);AttachSiteNotifications(p,c);
+            AttachFeatures(p,c,env);DailyAttach(p,c,env);AttachGestures(p,c);AttachPrivacySurface(p,c,env);AttachGlassContext(p.view,c,p);AttachSiteNotifications(p,c);AttachDomainFrames(p,c);
             p.view.GotFocus+=delegate{if(!p.parkedPopup&&layout.ContainsKey(id))Send("contentFocus",new{tabId=id,mouse=GestureKeyDown(1)||GestureKeyDown(2)||GestureKeyDown(4)});};
             c.NavigationStarting+=(s,e)=>{
 #if TEST
@@ -631,12 +653,17 @@ sealed partial class Glass : Form {
 #endif
                 // A new/redirected navigation invalidates a prior retry offer.
                 Page navOwner;
-                if(!pages.TryGetValue(id,out navOwner)||!object.ReferenceEquals(navOwner,p))return;
+                if(!pages.TryGetValue(id,out navOwner)||!object.ReferenceEquals(navOwner,p)){e.Cancel=true;return;}
                 autoRetryOffers.Remove(id);
                 TrackInitialRetry(p,e);
                 if(HandleStoreRequest(p,c,e)){ClearInitialRetry(p);return;}
                 if(!IsWeb(e.Uri)){ClearInitialRetry(p);e.Cancel=true;QueueExternalApp(e.Uri,c.Source,e.IsUserInitiated,false,c);return;}
+                // Expire approvals as soon as a new document is attempted,
+                // even when a reload keeps Source unchanged.
+                if(!e.IsRedirected)InvalidateExternalAppSource(c);
                 if(BlockDomainNavigation(p,e)){ClearInitialRetry(p);return;}
+                if(!ApplyPrivacySurface(p,c,e.Uri)){ClearInitialRetry(p);e.Cancel=true;return;}
+                CookiePrivacyNavigationStarting(p,c,e);
                 p.domainCancelled=false;
                 if(!e.IsRedirected||p.navigation!=e.NavigationId)ResetPageRendererProbe(p);
                 ResetStoreBridge(p);
@@ -681,8 +708,9 @@ sealed partial class Glass : Form {
 #if TEST
                 if(Array.IndexOf(Environment.GetCommandLineArgs(),"--foreground-popup-fixture")>=0)Log("Nav completed "+id+" "+e.NavigationId+" "+c.Source+" ok="+e.IsSuccess);
 #endif
-                if(p.domainCancelled&&p.domainCancelledNavigation==e.NavigationId)return;
+                if(p.domainCancelled&&p.domainCancelledNavigation==e.NavigationId){CookiePrivacyNavigationCompleted(p,c,e);return;}
                 if(p.navigation!=e.NavigationId)return;
+                CookiePrivacyNavigationCompleted(p,c,e);
                 p.completedNavigation=e.NavigationId;
                 p.loading=false;p.initialLoadPending=false;
                 if(e.NavigationId!=0&&p.downloadNavigation==e.NavigationId){RestoreDownloadNavigation(p,c);return;}
@@ -724,6 +752,8 @@ sealed partial class Glass : Form {
             // Some Chromium network failures arrive as WebErrorStatus.Unknown.
             // Collect only this background GET's main-document network reason.
             await StartInitialRetryEvidence(p,c);
+            if(p.view.IsDisposed)return;
+            await PrepareInitialCookiePrivacy(p,c);
             if(p.view.IsDisposed)return;
             p.loaded=true;
             NavigateTab(p,p.pending);

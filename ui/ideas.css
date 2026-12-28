@@ -8,7 +8,7 @@
 #protocol{cursor:pointer;padding:5px;margin:-5px;border-radius:50%}
 #protocol:hover{background:var(--haze)}
 #protocol:focus-visible{outline:2px solid var(--tint)}
-#space{box-shadow:inset 4px 0 var(--room)}
+#space{box-shadow:inset 4px 0 var(--workspace-dot,var(--accent))}
 .pc04 #tabs .tab,.pc04 #rail .tab{transition:background .16s ease}
 #edgePreview{position:fixed;display:grid;place-items:center;pointer-events:none;color:var(--ink);font-weight:600;background:linear-gradient(130deg,var(--haze),transparent),var(--surface);border:2px dashed var(--tint);border-radius:18px;z-index:60}
 #videoOffer{position:fixed;bottom:15px;right:16px;z-index:20;max-width:min(360px,92vw);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:9px}

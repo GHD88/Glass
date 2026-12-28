@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import pg from 'pg';
 import {randomBytes} from 'node:crypto';
+import {quotaAllows} from './security.mjs';
 const newGoogleAccount=()=>({login:'g_'+randomBytes(14).toString('hex'),salt:randomBytes(32).toString('hex'),hash:randomBytes(64)});
 
 const schema = [
@@ -46,6 +47,26 @@ export async function makeDatabase({url, filename, postgresClient}){
                 }
                 throw new Error('Google account allocation failed');
             },
+            async writeVault({key,login,vault,rev,payload,limits={}}){
+                const cx=await client.connect();
+                try{
+                    await cx.query('BEGIN');
+                    const owner=(await cx.query('SELECT login FROM users WHERE login=$1 FOR UPDATE',[login])).rows[0];
+                    const session=(await cx.query('SELECT key FROM sessions WHERE key=$1 AND login=$2 AND expires>$3 FOR SHARE',[key,login,Date.now()])).rows[0];
+                    if(!owner||!session){await cx.query('ROLLBACK');return {state:'unauthorized'}}
+                    const old=(await cx.query('SELECT rev,payload FROM vaults WHERE login=$1',[vault])).rows[0];
+                    if(Number(old?.rev||0)!==rev){await cx.query('COMMIT');return {state:'conflict',current:old||{rev:0,payload:null}}}
+                    const prefix=login+':';
+                    const totals=(await cx.query('SELECT COUNT(*) AS items, COALESCE(SUM(length(payload)),0) AS total FROM vaults WHERE login=$1 OR substr(login,1,$2)=$3',[login,prefix.length,prefix])).rows[0];
+                    if(!quotaAllows({total:Number(totals.total),items:Number(totals.items),oldSize:old?old.payload.length:null,newSize:payload.length,...limits})){
+                        await cx.query('COMMIT');return {state:'quota'};
+                    }
+                    if(old)await cx.query('UPDATE vaults SET rev=rev+1,payload=$1 WHERE login=$2',[payload,vault]);
+                    else await cx.query('INSERT INTO vaults (login,rev,payload) VALUES ($1,1,$2)',[vault,payload]);
+                    await cx.query('COMMIT');return {state:'written'};
+                }catch(error){await cx.query('ROLLBACK');throw error}
+                finally{cx.release()}
+            },
             async get(sql,...args){
                 const row=(await query(sql,args)).rows[0];
                 if(row?.hash)row.hash=Buffer.from(row.hash);
@@ -72,6 +93,23 @@ export async function makeDatabase({url, filename, postgresClient}){
                 client.prepare('INSERT INTO sessions (key,login,expires) VALUES (?,?,?)').run(sessionKey,row.login,expires);
                 client.exec('COMMIT');
                 return row.login;
+            }catch(error){client.exec('ROLLBACK');throw error}
+        },
+        async writeVault({key,login,vault,rev,payload,limits={}}){
+            client.exec('BEGIN IMMEDIATE');
+            try{
+                const session=client.prepare('SELECT s.key FROM sessions s JOIN users u ON u.login=s.login WHERE s.key=? AND s.login=? AND s.expires>?').get(key,login,Date.now());
+                if(!session){client.exec('ROLLBACK');return {state:'unauthorized'}}
+                const old=client.prepare('SELECT rev,payload FROM vaults WHERE login=?').get(vault);
+                if(Number(old?.rev||0)!==rev){client.exec('COMMIT');return {state:'conflict',current:old||{rev:0,payload:null}}}
+                const prefix=login+':';
+                const totals=client.prepare('SELECT COUNT(*) AS items, COALESCE(SUM(length(payload)),0) AS total FROM vaults WHERE login=? OR substr(login,1,?)=?').get(login,prefix.length,prefix);
+                if(!quotaAllows({total:Number(totals.total),items:Number(totals.items),oldSize:old?old.payload.length:null,newSize:payload.length,...limits})){
+                    client.exec('COMMIT');return {state:'quota'};
+                }
+                if(old)client.prepare('UPDATE vaults SET rev=rev+1,payload=? WHERE login=?').run(payload,vault);
+                else client.prepare('INSERT INTO vaults (login,rev,payload) VALUES (?,1,?)').run(vault,payload);
+                client.exec('COMMIT');return {state:'written'};
             }catch(error){client.exec('ROLLBACK');throw error}
         },
         async get(sql,...args){return client.prepare(sql).get(...args)},

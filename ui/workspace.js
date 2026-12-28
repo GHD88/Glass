@@ -24,7 +24,7 @@ function aiScopeMarkup(){
     return '<div id="aiAccessRow" class="aiAccessRow">'+aiAccessSwitch()+
         '<button type="button" id="aiScopeButton" hidden aria-expanded="false" aria-controls="aiScopeDetails">'+
         '<span class="aiScopeIcon" aria-hidden="true">'+ico('eye-off')+'</span><span class="aiScopeCount">0</span>'+ico('chevron-down')+
-        '</button><div id="aiScopeDetails" hidden class="aiScopeDetails" role="region" aria-label="Доступные вкладки ИИ"></div></div>';
+        '</button><button type="button" id="voiceWakeSwitch" class="glassVoiceControl voiceWakeSwitch" role="switch" aria-checked="false" aria-label="Голосовая активация: ждёт фразу Гоша, слушай" data-voice-action="wake" hidden><span class="voiceWakeText"><b class="voiceWakeLabel">Голосовая активация</b><small class="voiceWakeStatus">«Гоша, слушай»</small></span><span class="voiceWakeLever" aria-hidden="true"></span></button><div id="aiScopeDetails" hidden class="aiScopeDetails" role="region" aria-label="Доступные вкладки ИИ"></div></div>';
 }
 function closeAiPageScope(){
     const b=$('aiScopeButton'),details=$('aiScopeDetails');if(!b||!details)return;
@@ -452,7 +452,7 @@ function renderConfig(){
             (!incognito?'<section class="networkHintsInfo" id="networkHintsInfo"><h3>Сетевые подсказки</h3><strong class="networkHintsStatus">'+h(networkHintsStatus())+'</strong><p>'+h(networkHintsDisclosure())+'</p>'+
                 (pref.networkHints===true?'':row('allowNetworkHints','search','Разрешить сетевые подсказки'))+'</section>':'<p>В режиме инкогнито сетевые подсказки не отправляются.</p>')+
             '<p>Подсказки показаны одним списком: сетевые выше, посещённые страницы и недавний поиск ниже.</p>',
-        'Приватность':exceptionRows()+row('filterMode','shield-check','Фильтр рекламы','',opt.filter?'Вкл.':'Выкл.')+row('history','history','История')+row('incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито')+(incognito?row('endPrivate','x','Завершить инкогнито'):'')+'<p>При переключении режимов приватные вкладки остаются открытыми. История инкогнито не записывается. Скачанные файлы остаются на компьютере.</p>'+(incognito?comfortSettings():row('section','lock-keyhole','Пароли и параметры сайтов','Сайты')+(pref.networkHints===true?row('revokeNetworkHints','shield-check','Отозвать согласие на сетевые подсказки') :'')),
+        'Приватность':exceptionRows()+row('filterMode','shield-check','Фильтр рекламы и трекеров','',opt.filter?'Вкл.':'Выкл.')+privacyProtectionDetails()+row('history','history','История')+row('incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито')+(incognito?row('endPrivate','x','Завершить инкогнито'):'')+'<p>При переключении режимов приватные вкладки остаются открытыми. История инкогнито не записывается. Скачанные файлы остаются на компьютере.</p>'+(incognito?comfortSettings():row('section','lock-keyhole','Пароли и параметры сайтов','Сайты')+(pref.networkHints===true?row('revokeNetworkHints','shield-check','Отозвать согласие на сетевые подсказки') :'')),
         'ИИ':aiAccessSwitch()+'<p>До закрытия этого окна помощник сможет читать выбранные страницы, выделения и снимки только по вашей команде. Отправка в чат требует отдельного действия.</p>'+row('prompt','sparkles','Черновик','',aiName(provider()))+row('localOpen','monitor','Локальный чат Ollama')+'<p>Сайты ChatGPT и Gemini открываются по запросу. Для локального чата запустите Ollama с установленной моделью.</p>'
     };
     $('sectionBody').innerHTML=pages[section];bindDeny();bindTreeSettings();

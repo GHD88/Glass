@@ -1,4 +1,4 @@
-#if TEST
+﻿#if TEST
 using System;
 using System.IO;
 using System.Linq;
@@ -46,6 +46,10 @@ sealed partial class Glass{
         File.WriteAllText(malformed,"{");
         await Eval("host('downloads')");
         await WaitBackground("transfers.length===5&&transfers.some(x=>x.external)&&transfers.some(x=>x.reason==='BrowserClosed')");
+        Check("Legacy inactive record migrated; active other-window record retained",HistoryProtected(File.ReadAllBytes(deadRecord))&&!HistoryProtected(File.ReadAllBytes(liveRecord)));
+        bool wrongKeyRejected=false;try{bool legacyFormat;DecodeHistory(File.ReadAllBytes(deadRecord),external.id,out legacyFormat);}catch(System.Security.Cryptography.CryptographicException){wrongKeyRejected=true;}
+        Check("Ciphertext bound to original record ID",wrongKeyRejected);
+
         await AssertUI("Interruption and external window states distinguished","$('files').textContent.includes('Прервано при закрытии')&&$('files').textContent.includes('В другом окне')&&document.querySelectorAll('#files [data-act=resumeFile]').length===0");
         var legacy=downloads.First(x=>x.Value.historyId==interrupted.id);
         await Eval("[...document.querySelectorAll('#files .transfer')].find(x=>Number(x.dataset.transferId)==="+legacy.Key+").querySelector('[data-act=downloadMenu]').click()");

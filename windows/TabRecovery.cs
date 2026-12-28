@@ -101,11 +101,10 @@ sealed partial class Glass {
         return args!=null&&args.TryGetValue(key,out value)?value as string:null;
     }
     async void DisableInitialRetryNetwork(CoreWebView2 core,Task enabling=null){
-        // This domain is enabled only on initial background controllers.
-        try{
-            if(enabling!=null)await enabling;
-            await core.CallDevToolsProtocolMethodAsync("Network.disable","{}");
-        }catch(Exception){}
+        // Initial retry evidence and the optional cookie mode share the
+        // Network domain. The serialized lease prevents either disabling
+        // the other while its operation/handlers are still live.
+        await DisableInitialRetryCookieNetwork(core,enabling);
     }
     void StopInitialRetryEvidence(Page p){
         var proof=p.retryEvidence;
@@ -123,7 +122,7 @@ sealed partial class Glass {
         Task<string> enable=null;
         try{
             var frame=core.CallDevToolsProtocolMethodAsync("Page.getFrameTree","{}");
-            enable=core.CallDevToolsProtocolMethodAsync("Network.enable","{}");
+            enable=EnableInitialRetryCookieNetwork(core);
             var both=Task.WhenAll(frame,enable);
             if(await Task.WhenAny(both,Task.Delay(500))!=both){
                 // Optional evidence must not stall normal navigation.

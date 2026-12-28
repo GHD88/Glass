@@ -113,10 +113,11 @@ function fitStrip(){
     const nodes=[...strip.children].filter(n=>!n.hidden);
     more.hidden=true;
     if(!nodes.length)return;
-    const room=strip.clientWidth+Math.max(0,$('drag').offsetWidth-24);
+    const narrow=innerWidth<=660;
+    const room=strip.clientWidth+Math.max(0,$('drag').offsetWidth-(narrow?12:24));
     const current=nodes.find(n=>n.classList.contains('current'));
-    const cost=n=>n===current?112:n.classList.contains('groupChip')?(n.getAttribute('aria-expanded')==='false'?38:20):38;
-    let available=room-(nodes.reduce((sum,n)=>sum+cost(n),0)>room?64:0);
+    const cost=n=>n===current?(narrow?Math.min(72,Math.max(34,Math.floor(room/2))):112):n.classList.contains('groupChip')?(n.getAttribute('aria-expanded')==='false'?38:20):38;
+    let available=room-(!narrow&&nodes.reduce((sum,n)=>sum+cost(n),0)>room?64:0);
     const show=new Set();
     if(current){show.add(current);available-=cost(current)}
     const activeGroup=liveGroup(active());
@@ -134,5 +135,5 @@ function fitStrip(){
         for(const [id,t] of roomTabs())if(liveGroup(t)===group&&id!==activeTabId)omitted.add(id);
     }
     const count=omitted.size;
-    more.hidden=!count;more.textContent='+'+count;more.title='Ещё вкладок · '+count;
+    more.hidden=narrow||!count;more.textContent='+'+count;more.title='Ещё вкладок · '+count;
 }

@@ -117,7 +117,7 @@ sealed partial class Glass{
         await WaitBackground("active().uri==='https://download-fixture.invalid/'&&!active().isLoading");
         await AssertUI("Visit source opens the original site, not redirected asset","active().uri==='https://download-fixture.invalid/'&&libraryType===''");
         Check("History record count respects private mode",Directory.Exists(DownloadHistoryRoot)?Directory.GetFiles(DownloadHistoryRoot,"*.json").Length==historyBefore+(incognito?0:3):incognito&&historyBefore==0);
-        if(!incognito)Check("Persisted records contain only source origin",Directory.GetFiles(DownloadHistoryRoot,"*.json").All(f=>{string raw=File.ReadAllText(f);return raw.Contains("https://download-fixture.invalid")&&!raw.Contains("fixture-only")&&!raw.Contains("download-cdn.invalid")&&!raw.Contains("download-page.html")&&!raw.Contains("#fragment");}));
+        if(!incognito)Check("Persisted records contain only source origin",Directory.GetFiles(DownloadHistoryRoot,"*.json").All(f=>{byte[] bytes=ReadHistoryRecordBytes(f);bool legacy;string raw=DecodeHistory(bytes,Path.GetFileNameWithoutExtension(f),out legacy);return HistoryProtected(bytes)&&!legacy&&!System.Text.Encoding.UTF8.GetString(bytes).Contains("https://download-fixture.invalid")&&raw.Contains("https://download-fixture.invalid")&&!raw.Contains("fixture-only")&&!raw.Contains("download-cdn.invalid")&&!raw.Contains("download-page.html")&&!raw.Contains("#fragment");}));
         Log("Download flow fixture done");Close();
     }
 }

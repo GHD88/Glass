@@ -102,8 +102,27 @@ sealed partial class Glass {
         }
         return decisions[host]=false;
     }
+    string engineTracking="unknown";
+    bool ApplyEngineTracking(CoreWebView2 core,bool enabled){
+        try{
+            var profile=core.Profile;
+            var target=enabled?CoreWebView2TrackingPreventionLevel.Strict:CoreWebView2TrackingPreventionLevel.Balanced;
+            if(profile.PreferredTrackingPreventionLevel!=target)profile.PreferredTrackingPreventionLevel=target;
+            return profile.PreferredTrackingPreventionLevel==target;
+        }catch(NotImplementedException){return false;}
+        catch(System.Runtime.InteropServices.COMException){return false;}
+        catch(InvalidOperationException){return false;}
+    }
+    void SyncEngineTracking(IEnumerable<CoreWebView2> cores,bool enabled){
+        bool any=false,ok=true;
+        foreach(var core in cores){any=true;if(!ApplyEngineTracking(core,enabled))ok=false;}
+        // This is a read-back of a profile preference, not a proof of
+        // individual request/website protection on all runtime versions.
+        engineTracking=!any?"unknown":!ok?"limited":enabled?"strict":"balanced";
+        statDirty=true;
+    }
     void Stats(){
-        statDirty=false;Send("protection",new{size=rules.Count,count=blocked});
+        statDirty=false;Send("protection",new{size=rules.Count,count=blocked,engineTracking});
     }
     // Keep catch-all resource interception enabled only during protection.
     // TEST still needs interception of locally hosted fixture responses.
@@ -132,8 +151,21 @@ sealed partial class Glass {
         filter=enabled;
         if(changed)decisions.Clear();
 #if !TEST
-        if(changed)SyncTrackerFilters(true);
+        if(changed){
+            SyncTrackerFilters(true);
+            SyncEngineTracking(trackerFilters.Keys.ToArray(),enabled);
+        }
+#else
+        if(changed)SyncEngineTracking(pages.Values.Where(p=>p.loaded&&!p.view.IsDisposed).Select(p=>p.view.CoreWebView2).ToArray(),enabled);
 #endif
+    }
+    static bool ShouldSendGpc(bool enabled,string requestUri,bool document,string source,HashSet<string> allowed){
+        Uri uri;
+        if(!enabled||!Uri.TryCreate(requestUri,UriKind.Absolute,out uri)||
+            (uri.Scheme!="https"&&uri.Scheme!="http"))return false;
+        // A main-frame document can arrive before SourceChanged. Use its
+        // request host rather than the previous page's exception.
+        return allowed.Count==0||!allowed.Contains(document?SiteHost(requestUri):SiteHost(source));
     }
     void AttachFeatures(Page p,CoreWebView2 c,CoreWebView2Environment env){
 #if TEST
@@ -145,13 +177,31 @@ sealed partial class Glass {
         p.view.Disposed+=delegate{trackerFilters.Remove(c);};
         ApplyTrackerFilter(c,filter);
 #endif
+        SyncEngineTracking(new[]{c},filter);
+        AttachCookiePrivacy(p,c);
+        // Preserve the runtime's normal camera/microphone/location prompt.
+        // Private-mode permission decisions must not be written to a profile.
+        if(incognito)c.PermissionRequested+=(s,e)=>{
+            try{e.SavesInProfile=false;}catch(NotImplementedException){}catch(System.Runtime.InteropServices.COMException){}
+        };
         c.WebResourceRequested+=(s,e)=>{
 #if TEST
             if(DownloadFlowFixtureResponse(e,env)||ForegroundPopupFixtureResponse(e,env))return;
 #endif
-            if(!filter||e.ResourceContext==CoreWebView2WebResourceContext.Document)return;
-            if(exceptions.Count>0&&exceptions.Contains(SiteHost(c.Source)))return;
-            if(Block(e.Request.Uri)){
+            if(!filter)return;
+            bool document=e.ResourceContext==CoreWebView2WebResourceContext.Document;
+            string uri=e.Request.Uri;
+            // Keep the existing Glass exceptions and avoid modifying
+            // non-HTTP(S) requests. GPC is a signal, not enforced compliance.
+            string source=!document&&exceptions.Count>0?c.Source:null;
+            if(!ShouldSendGpc(filter,uri,document,source,exceptions))return;
+            try{e.Request.Headers.SetHeader("Sec-GPC","1");}
+            catch(NotImplementedException){}
+            catch(System.Runtime.InteropServices.COMException){}
+            catch(InvalidOperationException){}
+            catch(ArgumentException){}
+            if(document)return;
+            if(Block(uri)){
                 e.Response=env.CreateWebResourceResponse(null,403,"Blocked","Content-Length: 0\r\nCache-Control: no-store\r\n");
                 p.hits++;blocked++;statDirty=true;
             }
@@ -358,6 +408,7 @@ sealed partial class Glass {
                 bool enabled=a.TryGetValue("enabled",out value)&&value is bool&&(bool)value;
                 if(enabled!=aiPageAccess){aiAccessEpoch++;aiPageAccess=enabled;}
                 if(!enabled){
+                    CancelAiPageRequests();
                     ArcHideHover();arcImage=null;arcImageToken="";arcImageReview=null;arcImageReviewToken="";
                 }
                 break;
@@ -368,10 +419,10 @@ sealed partial class Glass {
             case "arcInsert":ArcInsert(a);break;
             case "arcTranslateReview":ArcTranslateImageReview(a);break;
             case "arcModels":case "arcChat":case "arcOcr":case "arcCancel":ArcModelCommand(command,a);break;
-            case "bumperGatewayModels":case "bumperGatewayChat":case "bumperGatewayCancel":BumperGateway(command,a);break;
+            case "bumperGatewayAllow":case "bumperGatewayModels":case "bumperGatewayChat":case "bumperGatewayCancel":BumperGateway(command,a);break;
             case "bumperGeminiStatus":case "bumperGeminiConfigure":case "bumperGeminiRemove":case "bumperGeminiAllow":case "bumperGeminiSelectModel":case "bumperGeminiModels":case "bumperGeminiChat":case "bumperGeminiCancel":case "bumperOfflineMode":BumperGemini(command,a);break;
             case "bumperSpeechPlay":case "bumperSpeechStop":BumperSpeechCommand(command,a);break;
-            case "voiceInputStatus":case "voiceInputStart":case "voiceInputStop":case "voicePackInstall":case "voicePackCancel":VoiceInputCommand(command,a);break;
+            case "voiceInputStatus":case "voiceInputStart":case "voiceInputStop":case "voiceWakeReady":case "voiceWakeCancel":case "voicePackInstall":case "voicePackCancel":VoiceInputCommand(command,a);break;
             case "arcShotOcr":ArcShotOcr(Number(a,"request"),a);break;
             case "bumperRead":BumperRead(p,a);break;
             case "bumperCapture":BumperCapture(p,a);break;
@@ -386,7 +437,9 @@ sealed partial class Glass {
             case "welcomePresented":AcknowledgeFreshWelcome();break;
             case "measure":Measure();break;
             case "sleepAll":Sweep(true);break;
+            case "cookiePrivacyReload":ReloadCookiePrivacy(p,a);break;
             case "preferences":
+                ApplyCookiePrivacyOptions(a);
                 Options(a);
                 minutes=Math.Max(0,Math.Min(120,Number(a,"rest")));SetTrackerFilter(Convert.ToBoolean(a["filter"]));
                 Stats();

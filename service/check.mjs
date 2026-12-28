@@ -4,7 +4,9 @@ import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import sharp from 'sharp';
-const child=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{env:{...process.env,GLASS_DB:':memory:',PORT:'18461',SMTP_HOST:''}});
+// Never inherit production database, mail, Google or bind credentials.
+const cleanEnv=Object.fromEntries(Object.entries(process.env).filter(([k])=>!(/^(?:GLASS_|SMTP_|HOST67_|DATABASE_URL$|PORT$)/i.test(k))));
+const child=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{env:{...cleanEnv,GLASS_DB:':memory:',PORT:'18461'},windowsHide:true});
 let token='';
 async function post(body,status=200,route='account'){
  const r=await fetch('http://127.0.0.1:18461/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body)});

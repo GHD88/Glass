@@ -15,7 +15,7 @@ sealed partial class Glass {
         Check("No mic running on startup",voiceJob==null);
         // UI receives synthetic recognition results via the same adapter; do
         // not call a real microphone device here or access any personal audio.
-        await Eval("dismiss();act('home');window.qaVoiceHost=host;window.qaVoiceCalls=[];host=function(m,a){if(typeof m==='string'&&(m.startsWith('voiceInput')||m.startsWith('voicePack')||m.startsWith('bumperSpeech'))){qaVoiceCalls.push({m,a});return;}qaVoiceHost(m,a)};glassVoice.event('voiceInputState',{request:0,phase:'off',available:true,wake:false,installing:false,mode:''});glassVoice.render()");
+        await Eval("dismiss();act('home');window.qaVoiceHost=host;window.qaVoiceCalls=[];host=function(m,a){if(typeof m==='string'&&(m.startsWith('voiceInput')||m.startsWith('voiceWake')||m.startsWith('voicePack')||m.startsWith('bumperSpeech'))){qaVoiceCalls.push({m,a});return;}qaVoiceHost(m,a)};glassVoice.event('voiceInputState',{request:0,phase:'off',available:true,wake:false,installing:false,mode:''});glassVoice.render()");
         await AssertUI("Home mic visible, ongoing microphone badge off by default","document.querySelector('[data-voice-action=home]').offsetWidth>0&&$('glassVoiceIndicator').hidden");
         await Eval("document.querySelector('[data-voice-action=home]').click();window.qaVoiceRequest=qaVoiceCalls.at(-1).a.request");
         await AssertUI("Explicit mic click requests home mode and displays indicator","qaVoiceCalls.at(-1).m==='voiceInputStart'&&qaVoiceCalls.at(-1).a.mode==='home'&&!$('glassVoiceIndicator').hidden");
@@ -23,20 +23,44 @@ sealed partial class Glass {
         await AssertUI("Stale vocal result ignored","$('query').value!=='неверно'");
         await Eval("glassVoice.event('voiceInputResult',{request:qaVoiceRequest,mode:'home',text:'голосовой тест'});glassVoice.event('voiceInputState',{request:qaVoiceRequest,phase:'off',available:true,wake:false,installing:false,mode:''});");
         await AssertUI("Transcript placed in search field without automatic network submission","$('query').value==='голосовой тест'&&active().home&&$('glassVoiceIndicator').hidden");
-        await Eval("glassBumper.open();window.qaBeforeVoice=tabs.size;document.querySelector('#bumperPanel [data-voice-action=wake]').click();window.qaWakeRequest=qaVoiceCalls.at(-1).a.request;glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'command',available:true,wake:true,installing:false,mode:'wake'});");
-        await AssertUI("Wake toggle is explicitly armed","qaVoiceCalls.at(-1).m==='voiceInputStart'&&qaVoiceCalls.at(-1).a.mode==='wake'&&$('glassVoiceIndicator').classList.contains('recording')");
+        await Eval("glassBumper.open();window.qaBeforeVoice=tabs.size;$('voiceWakeSwitch').click();window.qaWakeRequest=qaVoiceCalls.at(-1).a.request;glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'wake',available:true,wake:true,installing:false,mode:'wake',cycle:0});");
+        await AssertUI("Visible activation switch and background status","qaVoiceCalls.at(-1).m==='voiceInputStart'&&qaVoiceCalls.at(-1).a.mode==='wake'&&$('glassVoiceIndicator').classList.contains('recording')&&$('voiceWakeSwitch').getAttribute('aria-checked')==='true'");
         await Eval("glassVoice.event('voiceInputState',{request:0,phase:'off',available:true,wake:false,installing:false,mode:''});");
         await AssertUI("Delayed startup status cannot retire active wake request","$('glassVoiceIndicator').classList.contains('recording')");
-        await Eval("glassVoice.event('voiceInputResult',{request:qaWakeRequest,mode:'command',text:'что такое ютуб'});");
-        Log("Synthetic wake UI: "+await Eval("JSON.stringify({calls:qaVoiceCalls.map(c=>c.m),draft:$('bumperInput')?.value,status:$('bumperStatus')?.textContent,hidden:document.hidden,badge:$('glassVoiceLabel')?.textContent,log:$('bumperLog')?.textContent})"));
+        await Eval("hideAssistant(false,true);$('glassVoiceIndicator').click()");
+        await AssertUI("Background badge opens chat and highlights toggle, not stop","viewMode==='bumper'&&!$('side').hidden&&$('voiceWakeSwitch').classList.contains('voiceAttention')&&!qaVoiceCalls.some(c=>c.m==='voiceInputStop')");
+        await Eval("hideAssistant(false,true);window.qaBeforeWakeTurn=$('side').hidden;glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'waking',available:true,wake:true,installing:false,mode:'wake',cycle:1});glassVoice.event('voiceInputWake',{request:qaWakeRequest,cycle:1});");
+        await AssertUI("Wake phrase opens chat and acknowledges before any command","qaBeforeWakeTurn&&!$('side').hidden&&viewMode==='bumper'&&qaVoiceCalls.some(c=>c.m==='voiceWakeReady'&&c.a.cycle===1)&&!qaVoiceCalls.some(c=>c.m==='bumperSpeechPlay')");
+        await Eval("glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'command',available:true,wake:true,installing:false,mode:'wake',cycle:1});glassVoice.event('voiceInputResult',{request:qaWakeRequest,mode:'command',cycle:99,text:'новая вкладка'});");
+        await AssertUI("Wrong wake cycle cannot execute a command","tabs.size===qaBeforeVoice");
+        await Eval("glassVoice.event('voiceInputResult',{request:qaWakeRequest,mode:'command',cycle:1,text:'что такое ютуб'});");
         await AssertUI("One spoken answer for the wake turn; native audio mocked","qaVoiceCalls.filter(c=>c.m==='bumperSpeechPlay').length===1");
         await Eval("glassBumper.handle('что такое ютуб',true);");
         await AssertUI("Typed follow-up does not speak automatically","qaVoiceCalls.filter(c=>c.m==='bumperSpeechPlay').length===1");
-        await Eval("glassVoice.event('voiceInputResult',{request:qaWakeRequest,mode:'command',text:'новая вкладка'});");
-        await AssertUI("Spoken command reaches the existing safe Bumper action pipeline","tabs.size===qaBeforeVoice+1");
-        await Eval("$('glassVoiceIndicator').click();glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'off',available:true,wake:false,installing:false,mode:''});host=qaVoiceHost");
-        await AssertUI("Visible microphone badge stops voice","$('glassVoiceIndicator').hidden&&qaVoiceCalls.some(c=>c.m==='voiceInputStop')");
+        await Eval("glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'wake',available:true,wake:true,installing:false,mode:'wake',cycle:1});glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'waking',available:true,wake:true,installing:false,mode:'wake',cycle:2});glassVoice.event('voiceInputWake',{request:qaWakeRequest,cycle:2});");
+        await Eval("glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'command',available:true,wake:true,installing:false,mode:'wake',cycle:2});glassVoice.event('voiceInputResult',{request:qaWakeRequest,mode:'command',cycle:2,text:'новая вкладка'});");
+        await AssertUI("Spoken navigation executes and confirms aloud without disarming wake","tabs.size===qaBeforeVoice+1&&qaVoiceCalls.filter(c=>c.m==='bumperSpeechPlay').length===2&&!qaVoiceCalls.some(c=>c.m==='voiceInputStop')");
+        await Eval("$('glassVoiceIndicator').click();$('voiceWakeSwitch').click();glassVoice.event('voiceInputState',{request:qaWakeRequest,phase:'off',available:true,wake:false,installing:false,mode:''});host=qaVoiceHost");
+        await AssertUI("Explicit activation toggle stops voice","$('glassVoiceIndicator').hidden&&qaVoiceCalls.some(c=>c.m==='voiceInputStop')");
         Check("Synthetic UI fixture never opened microphone",voiceJob==null);
+        // No real capture, no live profile: exercise the native background
+        // policy and tray lifecycle with an inert job on disposable TEST shell.
+        WireVoiceGuard();
+        Check("Session-lock subscription available",WireVoiceSession());
+        Check("Native wake indicator starts explicitly",StartWakeIndicator());
+        var fake=new VoiceJob{request=777,mode="wake",phase="wake"};voiceJob=fake;
+        try{
+            Check("Background wake owns explicit visible tray indicator",VoiceBackgroundAllowed()&&voiceWakeTray.Visible);
+            Frame.WindowState=System.Windows.Forms.FormWindowState.Minimized;await Task.Delay(350);
+            Check("Minimized ordinary window retains background wake without manual capture",FrameIconic()&&VoiceBackgroundAllowed()&&!VoiceAllowed()&&!fake.stop.IsCancellationRequested);
+            RestoreTrayBackground(true);await Task.Delay(500);
+            Check("Ordinary window restores without enabling capture",!FrameIconic()&&VoiceBackgroundAllowed());
+            VoiceSessionChanged(this,new Microsoft.Win32.SessionSwitchEventArgs(Microsoft.Win32.SessionSwitchReason.SessionLock));
+            Check("Session lock cancels inert wake job immediately",fake.stop.IsCancellationRequested);
+        }finally{
+            voiceJob=null;fake.stop.Dispose();fake.wakeAck.Dispose();DisposeWakeIndicator();
+        }
+        Check("Native indicator removed; no jobs on exit",voiceWakeTray==null&&wakeOwner==null&&voiceJob==null);
         string pack=Environment.GetEnvironmentVariable("GOSHA_QA_STT_PACK");
         string wav=Environment.GetEnvironmentVariable("GOSHA_QA_WAKE_WAV");
         string commandWav=Environment.GetEnvironmentVariable("GOSHA_QA_COMMAND_WAV");

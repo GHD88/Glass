@@ -54,7 +54,7 @@ export async function registerIdentity(app,db,env,limit,exchange=exchangeGoogle)
     const secret=env.GLASS_GOOGLE_CLIENT_SECRET;
     const enabled=env.GLASS_ORIGIN===ORIGIN&&clientIdValid(clientId)&&typeof secret==='string'&&secret.length>0;
     if(enabled)await db.run('CREATE TABLE IF NOT EXISTS google_identities (subject TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE REFERENCES users(login) ON DELETE CASCADE)');
-    const flows=new Map(),recentPassword=new Map();
+    const flows=new Map(),recentPassword=new Map();let exchanges=0;
     function cleanup(now){for(const [token,flow] of flows)if(flow.expires<=now)flows.delete(token);for(const [key,until] of recentPassword)if(until<=now)recentPassword.delete(key)}
     function notePasswordSession(token){if(!enabled||!hexToken(token))return;const now=Date.now();cleanup(now);if(recentPassword.size>=1024)recentPassword.delete(recentPassword.keys().next().value);recentPassword.set(digest(token),now+REAUTH_MS);}
     function sessionKey(req){const token=req.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];return token?digest(token):null}
@@ -91,14 +91,16 @@ export async function registerIdentity(app,db,env,limit,exchange=exchangeGoogle)
         if(flow.mode==='link'&&sessionKey(req)!==flow.key)return res.sendStatus(403);
         // Bind to the original native-generated challenge before consuming.
         if(sha256Challenge(codeVerifier)!==flow.codeChallenge)return res.sendStatus(401);
+        if(exchanges>=8){res.set('Retry-After','5');return res.sendStatus(429)}
         flows.delete(key); // one-time before any provider or DB await
         let claims;
+        ++exchanges;
         try{
             claims=await exchange({clientId,clientSecret:secret,redirectUri:flow.redirectUri,code,codeVerifier});
         }catch(error){
             if(error?.unavailable)return res.status(503).json({state:'provider_unavailable'});
             return res.status(401).json({state:'provider_rejected'});
-        }
+        }finally{--exchanges}
         if(!claims||!['accounts.google.com','https://accounts.google.com'].includes(claims.iss)||
             claims.aud!==clientId||!Number.isSafeInteger(claims.exp)||claims.exp<=Math.floor(Date.now()/1000)||
             claims.nonce!==flow.nonce||typeof claims.sub!=='string'||claims.sub.length<1||claims.sub.length>255||

@@ -20,6 +20,21 @@ sealed partial class Glass{
         }
         Check("Actual local test content loaded",p!=null&&p.loaded&&!p.loading&&p.view.CoreWebView2.Source=="https://sample.invalid/notice.html");
         var c=p.view.CoreWebView2;
+        // An explicit grant in this isolated TEST profile allows the document-
+        // binding test to run even when Windows denies synthetic focus.
+        await c.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications,"https://sample.invalid",CoreWebView2PermissionState.Allow);
+        await c.ExecuteScriptAsync("window.n4=new Notification('Old document fixture')");
+        for(int i=0;i<30&&siteToasts.Count==0;i++)await Task.Delay(150);
+        Check("Notification exists before same-origin navigation",siteToasts.Count==1);
+        var staleToast=siteToasts[0];
+        File.WriteAllText(Path.Combine(DeviceRoot,"notice-next.html"),"<title>Same origin next</title>");
+        c.Navigate("https://sample.invalid/notice-next.html");
+        for(int i=0;i<50&&(!staleToast.IsDisposed||p.loading);i++)await Task.Delay(100);
+        Check("Same-origin navigation retires the old document toast",staleToast.IsDisposed&&siteToasts.Count==0);
+        await c.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications,"https://sample.invalid",CoreWebView2PermissionState.Default);
+        c.Navigate("https://sample.invalid/notice.html");
+        for(int i=0;i<60&&(p.loading||c.Source!="https://sample.invalid/notice.html");i++)await Task.Delay(100);
+        Check("Returned to original test page",!p.loading&&c.Source=="https://sample.invalid/notice.html");
         // The permission fixture requires actual foreground and a trusted CDP
         // pointer event; programmatic DOM activation is deliberately insufficient.
         Frame.Activate();SetForegroundWindow(Frame.Handle);await Task.Delay(200);

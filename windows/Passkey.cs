@@ -89,7 +89,7 @@ sealed partial class Glass {
     async void PasskeyRequest(Args args){
         var mode=PasskeyValue(args,"mode");
         var ticket=PasskeyValue(args,"ticket");
-        if(ticket==null||!Regex.IsMatch(ticket,@"\A[0-9a-f-]{36}\z")||(mode!="login"&&mode!="enroll"))return;
+        if(!AccountUiAllowed()||!IdentityTicket(ticket)||(mode!="login"&&mode!="enroll"))return;
         if(passkeyFlow!=null||googleIdentityFlow!=null||accountPending||mode=="login"&&accountToken!=null||mode=="enroll"&&accountToken==null){
             Send("passkeyResult",new{ticket,state="error",status=409});return;
         }
@@ -106,6 +106,7 @@ sealed partial class Glass {
                 client.Timeout=TimeSpan.FromSeconds(15);
                 client.MaxResponseContentBufferSize=65536;
                 var start=await PostPasskey(client,origin,"/api/passkey/start",new{mode},mode=="enroll"?original:null,flow.Token);
+                flow.Token.ThrowIfCancellationRequested();if(PasskeySessionChanged(original))throw new OperationCanceledException();
                 object status;
                 if(start!=null&&start.TryGetValue("status",out status)){
                     Send("passkeyResult",new{ticket,state="error",status});return;
@@ -121,6 +122,7 @@ sealed partial class Glass {
                     await Task.Delay(2250,flow.Token);
                     if(PasskeySessionChanged(original))throw new OperationCanceledException();
                     var reply=await PostPasskey(client,origin,"/api/passkey/poll",new{deviceToken},null,flow.Token);
+                    flow.Token.ThrowIfCancellationRequested();if(PasskeySessionChanged(original))throw new OperationCanceledException();
                     var state=PasskeyValue(reply,"state");
                     if(state=="pending")continue;
                     if(state!="ready"){
@@ -151,5 +153,5 @@ sealed partial class Glass {
         }
     }
 
-    bool PasskeySessionChanged(string expected){return IsDisposed||resetting||accountToken!=expected;}
+    bool PasskeySessionChanged(string expected){return !AccountUiAllowed()||accountToken!=expected;}
 }

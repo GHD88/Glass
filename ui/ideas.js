@@ -126,6 +126,7 @@ function dockHeader(type){
 function ideaMenu(){
     return [
         ['diagnostics','monitor','Диагностика запуска'],['sets','columns-2','Сохранённые пары'],['shelf','bookmark','Полка ссылок','',shelf.length],
+        ['chromeShelf','layers','Полка'],['gMediaCenter','volume-2','Медиацентр'],
         ['undoSet','history','Вернуть закрытую группу','',closedSets.length],
         ['pipToggle','monitor','Автоматическое видео в окне','',pref.pc.pipSuggest!==false?'Вкл.':'Выкл.'],
         ...(eligible(activeTabId)?[['access','shield-check','Разрешения сайта'],['snippet','pencil','Выделение в заметки'],['edgeChoice','monitor','Перенести вкладку',activeTabId]]:[])

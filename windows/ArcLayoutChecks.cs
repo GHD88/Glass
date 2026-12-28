@@ -68,7 +68,7 @@ sealed partial class Glass {
         await AssertUI("Calendar compact and usable","modal==='arcCalendar'&&$('dialog').getBoundingClientRect().width<=445&&!!$('arcEventForm')");
         await Snapshot("GCalendar",ui.CoreWebView2);
         await Eval("act('arcBoard')");
-        await AssertUI("Board compact and usable","modal==='arcBoard'&&$('dialog').getBoundingClientRect().width<=445&&!!$('arcBoardForm')");
+        await AssertUI("Board compact and usable","modal==='arcBoard'&&$('dialog').getBoundingClientRect().width<=645&&!!$('arcBoardForm')&&!!$('arcBoardList')");
         await Snapshot("GBoard",ui.CoreWebView2);
         await Eval("dismiss()");
 

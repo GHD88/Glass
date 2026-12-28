@@ -93,7 +93,7 @@ function sameSiteIcon(from,to){
 function sessionIcons(){
     const icons=Object.create(null);
     let left=256*1024;
-    for(const t of tabs.values()){
+    for(const [,t] of userTabEntries()){
         if(!web(t.uri)||!validTabIcon(t.favicon)||t.favicon.length>left)continue;
         const origin=new URL(t.uri).origin;
         if(!icons[origin]){icons[origin]=t.favicon;left-=t.favicon.length}
@@ -135,7 +135,7 @@ function tabPicker(){
     input.value=old||'';
     const match=()=>{
         const q=input.value.trim().toLowerCase();
-        list.innerHTML=[...tabs].map(([key,t])=>{
+        list.innerHTML=userTabEntries().map(([key,t])=>{
             const title=t.home?'Новая вкладка':t.title;
             const info=[liveGroup(t)?.title,!inRoom(t)?pref.spaces[t.room]?.title:null,t.home?'':compactUrl(t.uri)].filter(Boolean).join(' · ');
             if(!(title+' '+info+' '+(t.home?'':t.uri)).toLowerCase().includes(q))return '';

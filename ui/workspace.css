@@ -184,3 +184,31 @@ body[data-theme=Orange]{--base:#140b08;--panel:#2b1810;--muted:#e0c3b0;--surface
 .pc04 #dialog.recentFiles .recentDownloadFooter button:hover{background:var(--haze)}
 .pc04 #dialog.recentFiles .recentDownloadFooter button>span:not(.ic){min-width:0;overflow-wrap:anywhere;text-align:center}
 
+
+/* Read-only AI context chip beside the session permission switch. */
+.pc04 #aiAccessRow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:6px;flex:none;min-width:0}
+.pc04 #aiAccessRow>.aiAccess{gap:7px;min-width:0;padding:7px 9px;border:1px solid var(--keyline);font-size:12px;line-height:1.2}
+.pc04 #aiAccessRow>.aiAccess>span{min-width:0;overflow-wrap:anywhere}
+.pc04 #aiAccessRow:not(:has(#aiScopeButton:not([hidden])))>.aiAccess{grid-column:1/-1}
+.pc04 #side:has(#bumperPanel) #aiAccessRow{margin:0 0 8px}
+.pc04 #aiScopeButton{display:flex;align-items:center;justify-content:center;gap:6px;align-self:stretch;min-height:36px;min-width:58px;padding:5px 9px;border:1px solid var(--keyline);border-radius:11px;background:var(--soft);color:var(--muted);font-size:12px;font-weight:600;line-height:1;--sz:15px}
+.pc04 #aiScopeButton[hidden],.pc04 #aiScopeDetails[hidden]{display:none!important}
+.pc04 #aiScopeButton:hover,.pc04 #aiScopeButton[aria-expanded=true]{background:var(--haze);color:var(--ink);border-color:var(--tint,var(--accent))}
+.pc04 #aiScopeButton.hasPage{color:var(--ink);background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:color-mix(in srgb,var(--accent) 42%,var(--keyline))}
+.pc04 #aiScopeButton.hasPage .aiScopeIcon{color:var(--tint,var(--accent))}
+.pc04 #aiScopeButton .aiScopeCount{font-variant-numeric:tabular-nums}
+.pc04 #aiScopeButton>.chevron-down{--sz:12px;opacity:.75}
+.pc04 #aiScopeButton[aria-expanded=true]>.chevron-down{transform:rotate(180deg)}
+.pc04 #aiScopeDetails{grid-column:1/-1;min-width:0;padding:10px;border:1px solid var(--keyline);border-radius:12px;background:var(--surface);box-shadow:0 6px 16px #0001;max-height:min(190px,32vh);overflow:auto;overscroll-behavior:contain}
+.pc04 #aiScopeDetails header{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;font-size:12px;color:var(--ink)}
+.pc04 #aiScopeDetails header small,.pc04 .aiScopeText small{font-size:11px;color:var(--muted)}
+.pc04 .aiScopeList{list-style:none;padding:0;margin:8px 0 0}
+.pc04 .aiScopeActive{display:flex;align-items:center;gap:8px;padding:7px;border-radius:10px;border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);background:color-mix(in srgb,var(--accent) 9%,var(--surface));min-width:0}
+.pc04 .aiScopeSite{display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;--sz:18px}
+.pc04 .aiScopeSite .siteMark{width:20px;height:20px;flex:none}
+.pc04 .aiScopeText{display:grid;gap:3px;flex:1;min-width:0}
+.pc04 .aiScopeText b,.pc04 .aiScopeText small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc04 .aiScopeText b{font-size:12px;font-weight:600;color:var(--ink)}
+.pc04 .aiScopeTag{flex:0 1 auto;max-width:45%;overflow-wrap:anywhere;border-radius:7px;padding:4px 6px;color:var(--ink);background:var(--haze);font-size:10px;line-height:1.25;text-align:center}
+.pc04 #aiScopeDetails p{margin:7px 0 0;font-size:11px;line-height:1.45;color:var(--muted)}
+.pc04 #aiScopeDetails .aiScopeEmpty{color:var(--ink)}

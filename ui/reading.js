@@ -18,7 +18,7 @@ function wordPanel(){
     $('wordsForm').onsubmit=e=>{
         e.preventDefault();
         const query=e.target.elements[0].value.trim();if(!query)return;
-        const list=[...tabs].filter(([,t])=>!t.home&&!t.config&&web(t.uri));
+        const list=userTabEntries().filter(([,t])=>!t.home&&!t.config&&web(t.uri));
         const loaded=list.filter(([,t])=>!t.lazy&&!t.isLoading).map(([id,t])=>({id,uri:t.uri}));
         $('readState').dataset.skipped=list.length-loaded.length;
         $('readState').textContent='Поиск…';$('matches').replaceChildren();
@@ -165,8 +165,10 @@ const voiceActions={'сравнить вкладки':'compareTabs','обсуд�
 function voiceBox(){
     assistantView('voice',provider(),toolHeader('Команды')+`
       <p>Введи команду или нажми Win + H и продиктуй её через голосовой ввод Windows. Для диктовки может понадобиться интернет.</p>
+      <p>Голосовая команда Гоши включается отдельно: <button type="button" class="glassVoiceControl" data-voice-action="wake" aria-pressed="false" hidden><span class="voiceWakeLabel">Включить фразу «Гоша, слушай»</span></button> <button type="button" class="glassVoiceControl" data-voice-action="setup" hidden>Модель речи</button></p>
       <form class="line" id="voiceForm"><input type="text" placeholder="Например, история" aria-label="Команда"><button class="primary">Выполнить</button></form>
       <div class="readTools">${Object.keys(voiceActions).map(n=>'<button data-act="voiceRun" data-arg="'+n+'">'+n+'</button>').join('')}</div>`);
+    window.glassVoice?.render();
     $('voiceForm').onsubmit=e=>{e.preventDefault();act('voiceRun',e.target.elements[0].value.trim().toLowerCase().replace(/[.!?]+$/,''))};
 }
 function readerAction(action,arg){

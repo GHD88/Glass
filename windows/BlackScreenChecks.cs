@@ -59,18 +59,23 @@ sealed partial class Glass{
         await Eval("dismiss()");
         // Simulate delayed shell boot without touching the actual profile or reloading a healthy WebView.
         shellPresented=shellHandshakeReady=shellDocumentReady=false;
+        ShowStartupCover();
         BeginShellReadiness();
+        // Exercise the old 2s status panel and 2.2s logo-hiding deadlines.
         await Task.Delay(2400);
-        Check("Slow startup is not an all-black screen",shellStatusPanel!=null&&shellStatusPanel.Visible&&!shellFailed);
+        Check("Slow startup keeps one readable loading surface",!shellFailed&&
+            (SystemInformation.HighContrast?shellStatusPanel!=null&&shellStatusPanel.Visible&&shellStatusClose!=null&&!shellStatusClose.Visible:
+                startupCover!=null&&startupCover.Visible&&shellStatusPanel==null));
         ShellUiHandshake();
-        Check("Handshake alone keeps waiting screen",shellStatusPanel!=null&&!shellPresented);
+        Check("Handshake alone keeps the same startup surface",!shellPresented&&
+            (SystemInformation.HighContrast?shellStatusPanel!=null&&!shellStatusClose.Visible:startupCover!=null&&startupCover.Visible&&shellStatusPanel==null));
         shellDocumentReady=true;PresentReadyShell();
-        Check("Both signals remove wait panel",shellPresented&&shellStatusPanel==null&&ready);
+        Check("Both signals remove the loading surface",shellPresented&&startupCover==null&&shellStatusPanel==null&&ready);
         Check("Regular session marker exists",recoveryMarker!=null&&File.Exists(recoveryMarker));
         // Real isolated shell-renderer failure, not the user's installed browser.
         try{ObserveLateFault(shellCore.CallDevToolsProtocolMethodAsync("Page.crash","{}"));}catch(Exception e){Log("Crash fixture call: "+e.GetType().Name);}
         for(int i=0;i<80&&!shellFailed;i++)await Task.Delay(150);
-        Check("Actual renderer failure produces native error panel",shellFailed&&!ready&&shellStatusPanel!=null&&shellStatusPanel.Visible&&!ui.Visible&&!tab.view.Visible);
+        Check("Actual renderer failure produces actionable native error panel",shellFailed&&!ready&&startupCover==null&&shellStatusPanel!=null&&shellStatusPanel.Visible&&shellStatusClose!=null&&shellStatusClose.Visible&&!ui.Visible&&!tab.view.Visible);
         Log("BLACK SCREEN FIXTURE PASS");Close();
     }
 }

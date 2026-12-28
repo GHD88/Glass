@@ -13,3 +13,5 @@ The browser can be used without creating an account. Users can delete local hist
 Glass checks GitHub Releases for a signed update manifest when the browser starts or the user requests an update. These requests do not include browser history or account credentials.
 
 Microsoft WebView2 is used to render websites. Its privacy information is available at https://privacy.microsoft.com/privacystatement. External search engines, websites, translation services and AI providers publish their own privacy policies.
+
+Optional voice features use local Russian speech recognition and Piper speech synthesis. The microphone is enabled only by the user, with an active status indicator and a stop control; audio is processed locally and not sent to search/AI providers. A spoken text query uses the same search and AI settings as a typed query. The optional checked voice and recognition packages download from their upstream repositories on request and remain on the device. Voice input is not enabled in Incognito.

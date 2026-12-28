@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 using Args = System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("GLASS")]
 [assembly:System.Reflection.AssemblyProduct("GLASS Browser")]
-[assembly:System.Reflection.AssemblyVersion("1.0.0.48")]
+[assembly:System.Reflection.AssemblyVersion("1.0.0.51")]
 
 sealed partial class Glass : Form {
     readonly string Shell = "https://glass.invalid/index.html";
@@ -56,8 +56,15 @@ sealed partial class Glass : Form {
         public DateTime previewAt;
         public ulong previewNavigation;
         public bool capturing;
-        public ulong navigation,downloadNavigation;
+        public ulong navigation,downloadNavigation,documentNavigation,completedNavigation;
         public bool provisionalPopup,committed,downloadNavigationKnown,parkedPopup;
+        // A fresh tab must initialize and load even without a shell layout.
+        public bool initialLoadPending=true,popupCandidate,downloadRestored;
+        public int popupSourceTab;
+        // Only a shell-created background URL's initial GET is eligible.
+        public string retryInitialUri;
+        public ulong retryInitialNavigation;
+        public InitialRetryEvidence retryEvidence;
         public string committedUri,committedTitle,popupDownloadOrigin;
         public int committedStatus;
         public string storeNonce,storeBridgeId;
@@ -66,6 +73,8 @@ sealed partial class Glass : Form {
         public string domainPermit;
         public ulong domainCancelledNavigation;
         public bool domainCancelled;
+        public int rendererProbeTicket;
+        public bool rendererProbePending,rendererProbeSlow,rendererProbeNotified;
     }
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr wp,IntPtr lp);
@@ -358,15 +367,21 @@ sealed partial class Glass : Form {
                     if (id==0 || id < -2) break;
                     string uri=id<0?Assistant(id):Convert.ToString(args["uri"]);
                     if(!IsWeb(uri))break;
-                    if(p==null) Open(id,uri,args.ContainsKey("popup")&&Convert.ToBoolean(args["popup"]),Number(args,"popupSourceTab"),args.ContainsKey("popupSourceOrigin")?Convert.ToString(args["popupSourceOrigin"]):null);
-                    else NavigateTab(p,uri);
+                    autoRetryOffers.Remove(id);
+                    if(p==null) Open(id,uri,args.ContainsKey("popup")&&Convert.ToBoolean(args["popup"]),Number(args,"popupSourceTab"),args.ContainsKey("popupSourceOrigin")?Convert.ToString(args["popupSourceOrigin"]):null,0,
+                        id>0&&args.ContainsKey("backgroundInitial")&&Convert.ToBoolean(args["backgroundInitial"])&&args.ContainsKey("active")&&!Convert.ToBoolean(args["active"]));
+                    else {
+                        ClearInitialRetry(p);
+                        if(!p.provisionalPopup)p.popupCandidate=false;
+                        NavigateTab(p,uri);
+                    }
                     break;
-                case "3": if(c!=null && c.CanGoForward)c.GoForward();break;
-                case "4": if(c!=null && c.CanGoBack)c.GoBack();break;
-                case "7": if(c!=null)ReloadTab(p);break;
-                case "8": if(c!=null)c.Stop();break;
+                case "3": ClearInitialRetry(p);autoRetryOffers.Remove(id);if(c!=null && c.CanGoForward)c.GoForward();break;
+                case "4": ClearInitialRetry(p);autoRetryOffers.Remove(id);if(c!=null && c.CanGoBack)c.GoBack();break;
+                case "7": ClearInitialRetry(p);autoRetryOffers.Remove(id);if(c!=null)ReloadTab(p);break;
+                case "8": ClearInitialRetry(p);autoRetryOffers.Remove(id);if(c!=null)c.Stop();break;
                 case "12": break;
-                case "13": if(p!=null)StopVideoFor(p);ForgetTranslation(id);if(p!=null) CloseContentPage(p);break;
+                case "13": autoRetryOffers.Remove(id);if(p!=null)StopVideoFor(p);ForgetTranslation(id);if(p!=null) CloseContentPage(p);break;
                 case "14": if(ModeActive)Frame.BeginInvoke(new Action(Frame.Close));break;
                 case "themeIcon": SetThemeIcon((string)args["name"]);break;
                 case "contextAppearance": SetContextAppearance(args);break;
@@ -414,8 +429,11 @@ sealed partial class Glass : Form {
                 case "gemForget":if(gemRequest!=null)gemRequest.Cancel();gemKey="";Send("gemStatus",new{available=false});break;
                 case "gemCancel":if(gemRequest!=null)gemRequest.Cancel();break;
                 case "gemSend":SendGem(args);break;
+                case "retryBackgroundPage":
+                    RetryBackgroundPage(id,args.ContainsKey("token")?Convert.ToString(args["token"]):"");break;
                 case "retryPage":
                     if(id<=0||!IsWeb(Convert.ToString(args["uri"])))break;
+                    autoRetryOffers.Remove(id);
                     if(p!=null){pages.Remove(id);p.view.Dispose();}
                     Open(id,Convert.ToString(args["uri"]));break;
                 case "shelfDrop":ui.AllowExternalDrop=(bool)args["on"];break;
@@ -445,25 +463,24 @@ sealed partial class Glass : Form {
             WindowState=FormWindowState.Maximized;
         }
     }
+    void ParkLoadingView(WebView2 view){
+        view.TabStop=false;
+        int w=Math.Max(320,ClientSize.Width),h=Math.Max(240,ClientSize.Height-80);
+        view.Bounds=new Rectangle(-w-16,-h-16,w,h);
+        var hidden=new Region();hidden.MakeEmpty();view.Region=hidden;
+        view.SendToBack();view.Visible=true;
+    }
     void Position(Page p) {
         if(p.domainWarning!=null){if(p.view!=null&&!p.view.IsDisposed)p.view.Visible=false;return;}
         if(p.view.IsDisposed)return;
         if(shellFailed||FrameIconic()){p.view.Visible=false;return;}
         Rectangle r;
         if(!layout.TryGetValue(p.id,out r) || r.Width<=0 || r.Height<=0) {
-            // A new invisible WebView2 can stall before initializing or
-            // navigating. Keep only the provisional controller warm in a
-            // fully clipped viewport outside the client area. It is not a
-            // visible tab, takes no focus, and cannot flash a blank download.
-            if(p.provisionalPopup&&!p.committed&&ModeActive&&surface.Visible){
-                if(!p.parkedPopup){
-                    p.parkedPopup=true;p.view.TabStop=false;
-                    int w=Math.Max(320,ClientSize.Width),h=Math.Max(240,ClientSize.Height-80);
-                    p.view.Bounds=new Rectangle(-w-16,-h-16,w,h);
-                    var hidden=new Region();hidden.MakeEmpty();p.view.Region=hidden;
-                    p.view.SendToBack();
-                }
-                p.view.Visible=true;return;
+            // Keep fresh background controllers clipped until their first load.
+            if(p.id>0&&(p.initialLoadPending||p.provisionalPopup&&!p.committed)&&ModeActive&&surface.Visible){
+                if(!p.parkedPopup){p.parkedPopup=true;ParkLoadingView(p.view);}
+                else p.view.Visible=true;
+                return;
             }
             if(p.parkedPopup){p.view.Visible=false;p.parkedPopup=false;p.view.TabStop=true;p.view.Region=null;p.view.BringToFront();p.hiddenSince=DateTime.UtcNow;p.previewTicket++;}
             if(p.view.Visible){p.hiddenSince=DateTime.UtcNow;p.previewTicket++;}
@@ -488,6 +505,7 @@ sealed partial class Glass : Form {
         }
         if(clip!=null||p.view.Region!=null)p.view.Region=clip;
         p.view.Visible=true;
+        NotifyPageUnresponsive(p);
         if(wasHidden && p.loaded && !p.loading)ScheduleImage(p);
     }
     void UpdateState(Page p,object message) {
@@ -540,6 +558,7 @@ sealed partial class Glass : Form {
             IsDisposed||Disposing||pages.Count!=0)return;
         firstPageStandbyAttempted=true;
         var view=MakeView(false);
+        if(ModeActive&&surface.Visible&&!FrameIconic())ParkLoadingView(view);
         firstPageStandby=view;
         firstPageStandbyReady=InitializeFirstPageStandby(view);
     }
@@ -563,7 +582,7 @@ sealed partial class Glass : Form {
         firstPageStandbyReady=null;
         if(!view.IsDisposed)view.Dispose();
     }
-    async void Open(int id,string uri,bool popup=false,int sourceTab=0,string sourceOrigin=null) {
+    async void Open(int id,string uri,bool popup=false,int sourceTab=0,string sourceOrigin=null,int openAttempts=0,bool backgroundRetry=false) {
         var standby=id>0 ? firstPageStandby : null;
         var standbyReady=standby==null ? null : firstPageStandbyReady;
         if(standby!=null){
@@ -573,18 +592,21 @@ sealed partial class Glass : Form {
         Page opener;
         string popupOrigin=popup?DownloadOrigin(sourceOrigin):"";
         if(popup&&String.IsNullOrEmpty(popupOrigin)&&pages.TryGetValue(sourceTab,out opener)&&opener.committed)popupOrigin=DownloadOrigin(opener.committedUri);
-        var p=new Page {id=id,pending=uri,provisionalPopup=popup,popupDownloadOrigin=popupOrigin};
+        var p=new Page {id=id,pending=uri,provisionalPopup=popup,popupCandidate=popup,
+            popupDownloadOrigin=popupOrigin,popupSourceTab=sourceTab,retryInitialUri=backgroundRetry&&id>0?uri:null};
         using(var quit=new System.Threading.CancellationTokenSource()){
         var deadline=Task.Delay(TabStartupTimeout,quit.Token);
         var environment=webEnv;
         try {
             p.view=standby??MakeView(false);
+            p.parkedPopup=standby!=null&&standby.Region!=null;
             pages.Add(id,p);
             Position(p);
             if(standbyReady!=null && !await AwaitTabStartup(standbyReady,deadline)){
                 if(p.view.IsDisposed)return;
                 p.view.Dispose();
                 p.view=MakeView(false);
+                p.parkedPopup=false;
                 Position(p);
                 // Replace a faulted lazy environment, not the environment shared by other views.
                 RefreshFailedTabEnvironment(environment,false);
@@ -607,12 +629,20 @@ sealed partial class Glass : Form {
 #if TEST
                 if(Array.IndexOf(Environment.GetCommandLineArgs(),"--foreground-popup-fixture")>=0)Log("Nav start "+id+" "+e.NavigationId+" "+e.Uri);
 #endif
-                if(HandleStoreRequest(p,c,e))return;
-                if(!IsWeb(e.Uri)){e.Cancel=true;QueueExternalApp(e.Uri,c.Source,e.IsUserInitiated,false,c);return;}
-                if(BlockDomainNavigation(p,e))return;
+                // A new/redirected navigation invalidates a prior retry offer.
+                Page navOwner;
+                if(!pages.TryGetValue(id,out navOwner)||!object.ReferenceEquals(navOwner,p))return;
+                autoRetryOffers.Remove(id);
+                TrackInitialRetry(p,e);
+                if(HandleStoreRequest(p,c,e)){ClearInitialRetry(p);return;}
+                if(!IsWeb(e.Uri)){ClearInitialRetry(p);e.Cancel=true;QueueExternalApp(e.Uri,c.Source,e.IsUserInitiated,false,c);return;}
+                if(BlockDomainNavigation(p,e)){ClearInitialRetry(p);return;}
                 p.domainCancelled=false;
+                if(!e.IsRedirected||p.navigation!=e.NavigationId)ResetPageRendererProbe(p);
                 ResetStoreBridge(p);
-                if(!e.IsRedirected){p.downloadNavigationKnown=false;p.downloadNavigation=0;if(p.committed){p.committedUri=c.Source;p.committedTitle=c.DocumentTitle;}}
+                if(!e.IsRedirected){
+                    p.downloadNavigationKnown=false;p.downloadNavigation=0;p.downloadRestored=false;p.documentNavigation=0;
+                }
                 p.pending=e.Uri;
                 StopVideoFor(p);FormOptions(c,e.Uri);ForgetTranslation(id);p.checkVideo=false;p.hits=0;p.loading=true; p.status=0;p.navigation=e.NavigationId;
                 Send(5,new { tabId=id,uri=e.Uri });
@@ -622,64 +652,91 @@ sealed partial class Glass : Form {
             c.LaunchingExternalUriScheme+=(s,e)=>{e.Cancel=true;QueueExternalApp(e.Uri,e.InitiatingOrigin,e.IsUserInitiated,true,c);};
             c.NewWindowRequested+=(s,e)=>HandleLinkPopup(e,backgroundMarker,c,p);
             c.WindowCloseRequested+=(s,e)=>Send(13,new {tabId=id});
-            c.DocumentTitleChanged+=(s,e)=>{if(!p.downloadNavigationKnown)UpdateState(p,11);};
-            c.SourceChanged+=(s,e)=>{CheckExternalAppSource(c);if(p.downloadNavigationKnown)return;UpdateStoreOffer(p);UpdateState(p,2);if(!e.IsNewDocument)Tint(p);};
+            c.DocumentTitleChanged+=(s,e)=>{
+                ReleaseDownloadStateGuard(p,c);
+                if(p.downloadNavigationKnown)return;
+                if(p.committed&&(p.documentNavigation==p.navigation||p.downloadRestored))p.committedTitle=c.DocumentTitle;
+                UpdateState(p,11);
+            };
+            c.SourceChanged+=(s,e)=>{
+                CheckExternalAppSource(c);ReleaseDownloadStateGuard(p,c);if(p.downloadNavigationKnown)return;
+                if(!e.IsNewDocument&&p.committed&&(p.documentNavigation==p.navigation||p.downloadRestored)&&IsWeb(c.Source))p.committedUri=c.Source;
+                UpdateStoreOffer(p);UpdateState(p,2);if(!e.IsNewDocument)Tint(p);
+            };
             c.ContentLoading+=(s,e)=>{
-                // ContentLoading precedes DOMContentLoaded on real HTML documents.
-                // Attachments do not load content, so they retain the provisional path.
-                if(!e.IsErrorPage&&p.provisionalPopup&&e.NavigationId==p.navigation&&!p.downloadNavigationKnown&&IsWeb(c.Source)){
+                if(!e.IsErrorPage&&e.NavigationId==p.navigation&&!p.downloadNavigationKnown&&(e.NavigationId==0||p.downloadNavigation!=e.NavigationId)&&IsWeb(c.Source)){
+                    ClearInitialRetry(p);
+                    p.documentNavigation=e.NavigationId;
                     p.committed=true;p.committedUri=c.Source;p.committedTitle=c.DocumentTitle;p.committedStatus=p.status;
-                    p.provisionalPopup=false;Position(p);UpdateState(p,2);Send("popupReady",new{tabId=id});
+                    p.popupCandidate=false;
+                    if(p.provisionalPopup){p.provisionalPopup=false;UpdateState(p,2);Send("popupReady",new{tabId=id});}
                 }
             };
             c.DOMContentLoaded+=(s,e)=>{
-#if TEST
-                if(Array.IndexOf(Environment.GetCommandLineArgs(),"--foreground-popup-fixture")>=0)Log("DOM ready "+id+" "+e.NavigationId+" "+c.Source+" provisional="+p.provisionalPopup+" current="+p.navigation);
-#endif
-                // A genuine document is now available. Select a normal popup
-                // before slow images/scripts finish, but never activate on an
-                // intermediate redirect or a download attachment.
-                if(p.provisionalPopup&&e.NavigationId==p.navigation&&!p.downloadNavigationKnown&&IsWeb(c.Source)){
-                    p.committed=true;p.committedUri=c.Source;p.committedTitle=c.DocumentTitle;p.committedStatus=p.status;
-                    p.provisionalPopup=false;Position(p);UpdateState(p,2);Send("popupReady",new{tabId=id});
-                }
-                Tint(p);
+                // Error documents can emit DOMContentLoaded; never promote on it.
+                if(p.documentNavigation==e.NavigationId&&!p.downloadNavigationKnown){p.committedTitle=c.DocumentTitle;Tint(p);}
             };
-            c.HistoryChanged+=(s,e)=>{if(!p.downloadNavigationKnown)UpdateState(p,2);};
+            c.HistoryChanged+=(s,e)=>{ReleaseDownloadStateGuard(p,c);if(!p.downloadNavigationKnown)UpdateState(p,2);};
             c.NavigationCompleted+=(s,e)=>{
 #if TEST
                 if(Array.IndexOf(Environment.GetCommandLineArgs(),"--foreground-popup-fixture")>=0)Log("Nav completed "+id+" "+e.NavigationId+" "+c.Source+" ok="+e.IsSuccess);
 #endif
                 if(p.domainCancelled&&p.domainCancelledNavigation==e.NavigationId)return;
                 if(p.navigation!=e.NavigationId)return;
-                p.loading=false;
-                if(p.downloadNavigationKnown&&p.downloadNavigation==e.NavigationId){RestoreDownloadNavigation(p,c);p.downloadNavigationKnown=false;return;}
+                p.completedNavigation=e.NavigationId;
+                p.loading=false;p.initialLoadPending=false;
+                if(e.NavigationId!=0&&p.downloadNavigation==e.NavigationId){RestoreDownloadNavigation(p,c);return;}
                 p.status=e.HttpStatusCode;
                 if(e.IsSuccess&&IsWeb(c.Source)){
+                    ClearInitialRetry(p);
+                    p.documentNavigation=e.NavigationId;
                     p.committed=true;p.committedUri=c.Source;p.committedTitle=c.DocumentTitle;p.committedStatus=p.status;
-                    if(p.provisionalPopup){p.provisionalPopup=false;Position(p);Send("popupReady",new{tabId=id});}
-                    UpdateState(p,6);UpdateStoreOffer(p);DetectLanguage(p);if(id>0&&firstPageAt==0)firstPageAt=startup.ElapsedMilliseconds;Tint(p);ScheduleImage(p);ReadTabIcon(p,c,true);
+                    p.popupCandidate=false;UpdateState(p,6);
+                    if(p.provisionalPopup){p.provisionalPopup=false;Send("popupReady",new{tabId=id});}
+                    Position(p);UpdateStoreOffer(p);DetectLanguage(p);if(id>0&&firstPageAt==0)firstPageAt=startup.ElapsedMilliseconds;Tint(p);ScheduleImage(p);ReadTabIcon(p,c,true);
                 }else{
-                    UpdateState(p,6);
-                    if(!e.IsSuccess&&e.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled)ReportNavigationFailure(p,e.NavigationId);
+                    Position(p);
+                    if(!e.IsSuccess&&e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled){ClearInitialRetry(p);FinishCanceledNavigation(p,c,e.NavigationId);}
+                    else if(!e.IsSuccess)ReportNavigationFailure(p,e.NavigationId,e.WebErrorStatus);
+                    else UpdateState(p,6);
                 }
             };
             c.FaviconChanged+=(s,e)=>ReadTabIcon(p,c,false);
             c.ProcessFailed+=(s,e)=>{
-                if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited||
-                    e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited||
-                    e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive){
-                    if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                var kind=e.ProcessFailedKind;
+                if(kind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive){
+                    // Hung scripts often recover; never dispose the page on this event.
+                    ulong nav=p.navigation;
+                    int ticket=p.rendererProbeTicket;
+                    if(!IsDisposed&&!Disposing)try{BeginInvoke(new Action(()=>ProbePageResponsiveness(p,c,nav,ticket)));}
+                    catch(InvalidOperationException){}
+                    return;
+                }
+                if(kind==CoreWebView2ProcessFailedKind.BrowserProcessExited||
+                    kind==CoreWebView2ProcessFailedKind.RenderProcessExited){
+                    if(kind==CoreWebView2ProcessFailedKind.BrowserProcessExited)
                         RefreshFailedTabEnvironment(environment,true);
-                    // Dispose only after the WebView2 callback returns.
-                    if(!IsDisposed&&!Disposing)BeginInvoke(new Action(()=>FailTab(p,"renderer")));
+                    // A genuine process exit still uses existing recovery, off callback stack.
+                    if(!IsDisposed&&!Disposing)try{BeginInvoke(new Action(()=>FailTab(p,"renderer")));}
+                    catch(InvalidOperationException){}
                 }
             };
+            // Some Chromium network failures arrive as WebErrorStatus.Unknown.
+            // Collect only this background GET's main-document network reason.
+            await StartInitialRetryEvidence(p,c);
+            if(p.view.IsDisposed)return;
             p.loaded=true;
             NavigateTab(p,p.pending);
         } catch(Exception ex) {
             RefreshFailedTabEnvironment(environment,ex is TimeoutException);
-            if(p.view==null)Send("pageError",new{tabId=id,kind="create",uri=p.pending});
+            // Retry creation once only, never reissue a started navigation.
+            Page current;
+            if(id>0&&openAttempts==0&&!p.loaded&&!layout.ContainsKey(id)&&
+                !IsDisposed&&!Disposing&&!shellFailed&&pages.TryGetValue(id,out current)&&object.ReferenceEquals(p,current)){
+                pages.Remove(id);
+                if(p.view!=null&&!p.view.IsDisposed)p.view.Dispose();
+                Open(id,p.pending,popup,sourceTab,sourceOrigin,1,p.retryInitialUri!=null);
+            }else if(p.view==null)Send("pageError",new{tabId=id,kind="create",uri=p.pending,retryToken=OfferInitialRetry(p,false,0)});
             else FailTab(p,ex is TimeoutException?"timeout":"create");
         } finally {quit.Cancel();}
         }

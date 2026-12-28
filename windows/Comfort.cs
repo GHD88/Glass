@@ -81,7 +81,9 @@ sealed partial class Glass {
     // an already-open PiP after leaving its page; do not close a manual PiP
     // immediately while the user is still on the same tab.
     readonly System.Windows.Forms.Timer miniClock=new System.Windows.Forms.Timer {Interval=250};
-    int miniTab,miniLast;
+    int miniTab,miniLast,miniProbeLast;
+    readonly System.Diagnostics.Stopwatch miniProbeClock=System.Diagnostics.Stopwatch.StartNew();
+    long miniNextProbe;
     ulong miniNavigation;
     string miniUri="";
     bool miniAway,miniBusy,miniAllowed;
@@ -119,7 +121,7 @@ sealed partial class Glass {
     void ClearMini(){
         Page old;
         if(pages.TryGetValue(miniTab,out old))old.checkVideo=false;
-        miniTab=0;miniNavigation=0;miniUri="";
+        miniTab=0;miniNavigation=0;miniUri="";miniNextProbe=0;
     }
     void QueueMini(int tabId,bool automatic){
         Page page;
@@ -154,7 +156,7 @@ sealed partial class Glass {
         if(miniBusy||IsDisposed||Disposing||!ready||shellFailed||!ModeActive)return;
         miniBusy=true;
         try{
-            bool away=MiniCovered(),enter=away&&!miniAway;miniAway=away;
+            bool away=MiniCovered(),transition=away!=miniAway,enter=away&&!miniAway;miniAway=away;
             if(enter&&miniLast>0)QueueMini(miniLast,miniAllowed);
             Page page;
             if(miniTab>0){
@@ -164,7 +166,14 @@ sealed partial class Glass {
                     if(!away&&miniLast==miniTab){
                         await web.CallDevToolsProtocolMethodAsync("Runtime.evaluate",json.Serialize(new{expression="(async()=>{if(document.pictureInPictureElement)await document.exitPictureInPicture();return !document.pictureInPictureElement})()",awaitPromise=true,returnByValue=true}));
                         if(await web.ExecuteScriptAsync(MiniExistingScript)!="true")ClearMini();
-                    }else if(await web.ExecuteScriptAsync(MiniExistingScript)!="true")ClearMini();
+                    }else{
+                        // Cheap native coverage and tab transitions check
+                        // every 250 ms; steady renderer IPC only once per second.
+                        if(!transition&&miniProbeLast==miniLast&&miniProbeClock.ElapsedMilliseconds<miniNextProbe)return;
+                        miniProbeLast=miniLast;
+                        miniNextProbe=miniProbeClock.ElapsedMilliseconds+1000;
+                        if(await web.ExecuteScriptAsync(MiniExistingScript)!="true")ClearMini();
+                    }
                     if(miniTab>0)return;
                 }
             }
@@ -198,6 +207,7 @@ sealed partial class Glass {
             if(!MiniPageValid(request.page,request.navigation,request.uri))return;
             if(exists){
                 miniTab=request.page.id;miniNavigation=request.navigation;miniUri=request.uri;request.page.checkVideo=true;
+                miniProbeLast=miniLast;miniNextProbe=miniProbeClock.ElapsedMilliseconds+1000;
                 // The user may have returned before the asynchronous opening
                 // completed. Do not lose the tracked popup in that race.
                 if(!MiniCovered()&&miniLast==miniTab){

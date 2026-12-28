@@ -32,7 +32,8 @@
 #dialog.shelf .line button:not([data-act=unshelve]){flex:none;width:auto;padding:0 12px;min-height:40px}
 #dialog.shelf .line:last-child{gap:10px;flex-wrap:wrap}
 #dialog.shelf .line:last-child [data-act=storeShelf]{background:var(--haze);border-radius:16px}
-#space i{background:var(--room)!important}
+/* Workspace colour still marks its badge edge; its dot always tracks the effective theme. */
+#space i{background:var(--workspace-dot,var(--accent))!important}
 .pc04.private #privateFlag:after{content:"Обсидиан";opacity:.75;font-size:11px}
 @media(max-width:980px){.pc04.private #privateFlag:after{display:none}}
 #dialog #destinations .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

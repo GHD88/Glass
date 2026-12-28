@@ -2,8 +2,8 @@
 const lastRoomTab=new WeakMap();
 let pair=[],focusMode=false;
 const inRoom=t=>(t.room??0)===pref.space;
-const roomTabs=()=>[...tabs].filter(([,t])=>inRoom(t));
-const eligible=id=>{const t=tabs.get(id);return !!t&&!t.failure&&!t.home&&!t.config&&web(t.uri)&&inRoom(t)};
+const roomTabs=()=>userTabEntries().filter(([,t])=>inRoom(t));
+const eligible=id=>{const t=tabs.get(id);return !!t&&!t.popupIntent&&!t.failure&&!t.home&&!t.config&&web(t.uri)&&inRoom(t)};
 function initDuo(){
     $('page').insertAdjacentHTML('afterend',`<section id="duo" hidden>
       <section class="leaf"><div class="leafHead" id="head0"></div><div class="leafSite" id="view0"></div></section>

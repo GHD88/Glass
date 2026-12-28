@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="domain-reputation.css"><script defer src="domain-reputation.js"></script>
 <script defer src="glass-features.js"></script>
 <script defer src="app.js"></script>
+<link rel="stylesheet" href="voice-input.css"><script defer src="voice-input.js"></script>
 <link rel="stylesheet" href="workspace.css">
 
 <link rel="stylesheet" href="duo.css">
@@ -81,6 +82,7 @@
 <button class="pc" id="transfers" data-act="recentFiles" data-i="download" title="Последние загрузки · История загрузок Ctrl+J" aria-label="Загрузки и история загрузок"></button>
 <button class="pc" id="overview" data-act="overview" data-i="layout-grid" title="Обзор вкладок · Ctrl+Shift+E"></button>
 <button data-act="tablist" data-i="chevron-down" title="Все вкладки"></button>
+<button type="button" id="glassVoiceIndicator" class="glassVoiceControl" data-voice-action="stop" aria-live="polite" aria-label="Выключить микрофон" hidden><span data-i="mic"></span><span id="glassVoiceLabel"></span></button>
 <div id="win"><button data-act="minimize" data-i="minus" title="Свернуть"></button><button data-act="maximize" data-i="square" title="Развернуть"></button><button data-act="exit" data-i="x" title="Закрыть окно"></button></div>
 </header>
 <div id="main">
@@ -94,7 +96,7 @@
 <nav id="bar" hidden>
 <button data-act="back" data-i="arrow-left" title="Назад"></button><button data-act="forward" data-i="arrow-right" title="Вперёд"></button>
 <button data-act="reload" title="Обновить"></button><button class="extra" data-act="home" data-i="house" title="Главная"></button>
-<form id="address"><span id="protocol"></span><input id="url" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"><button type="button" data-act="bookmark" title="Закладка · Ctrl+D"></button></form>
+<form id="address"><span id="protocol"></span><input id="url" autocomplete="off" spellcheck="false" aria-label="Адрес сайта"><button type="button" class="glassVoiceControl glassVoiceMic" data-voice-action="address" data-i="mic" aria-label="Голосовой ввод адреса" title="Голосовой ввод адреса" aria-pressed="false" hidden></button><button type="button" data-act="bookmark" title="Закладка · Ctrl+D"></button></form>
 <button class="pc" data-act="prompt" data-i="file-text-sparkles" title="Обсудить страницу с ИИ · Ctrl+Shift+S"></button>
 <button data-act="ai" data-i="sparkles" title="Спросить ИИ"></button><button data-act="menu" data-i="ellipsis" title="Меню"></button>
 </nav>
@@ -115,6 +117,7 @@
 <form id="search" class="glass glow">
 <span data-i="search"></span><input id="query" aria-label="Поиск или адрес" placeholder="Поиск в интернете или вопрос ИИ" autocomplete="off">
 <div class="sep"></div>
+<button type="button" class="glassVoiceControl glassVoiceMic" data-voice-action="home" data-i="mic" aria-label="Голосовой поиск" title="Голосовой поиск" aria-pressed="false" hidden></button>
 <button type="button" data-act="ask" data-i="sparkles" title="Спросить ИИ"></button>
 <button type="submit" data-i="arrow-right" title="Искать в интернете"></button>
 </form>

@@ -7,10 +7,16 @@ const INVALID_TAB_ID=0, recentlyClosed=[];
 function getNewTabId(){return ++tabIdCounter}
 function isValidTabId(tabId){return tabId!==INVALID_TAB_ID && tabs.has(tabId)}
 function active(){return tabs.get(activeTabId)}
+// A native popup may resolve to an attachment rather than a web document.
+// It is not a real user-facing tab until native confirms a page (or a real error).
+const userTabEntries=()=>[...tabs].filter(([,t])=>!isDesktop||!t.popupIntent);
 function createNewTab(shouldBeActive=true,uri='',popup=null){
     const opening=!!uri&&web(uri);
-    const arriving=isDesktop&&!restoring&&activeTabId!==0;
-    const rail=arriving&&document.body.classList.contains('vertical');
+    // Only a user-created blank tab has the decorative drop-in animation.
+    // URL navigation must appear in its final location without a pre-paint move.
+    const arriving=isDesktop&&!restoring&&activeTabId!==0&&!opening&&!popup;
+    const insertAtRail=isDesktop&&!restoring&&activeTabId!==0&&!popup;
+    const rail=insertAtRail&&document.body.classList.contains('vertical');
     const plus=arriving&&document.querySelector(rail?'.railHead [data-act=new]':'#strip > [data-act=new]');
     const source=plus&&plus.getBoundingClientRect();
     if(arriving)animateTabLayout();
@@ -63,7 +69,7 @@ function dropTab(id,source,rail){
     });
 }
 function switchToTab(id,updateOnHost=true){
-    if(!isValidTabId(id))return;
+    if(!isValidTabId(id)||isDesktop&&tabs.get(id).popupIntent)return;
     if(id!==activeTabId)$('homeAsk')?.closeQuestion();
     if(isDesktop){
         if(id!==activeTabId)capturePagePosition(activeTabId);
@@ -75,6 +81,7 @@ function switchToTab(id,updateOnHost=true){
     }
     activeTabId=id;
     wakeTab(id);
+    requestBackgroundRetry(id);
     if(updateOnHost)host(commands.MG_SWITCH_TAB,{tabId:id});
     if(modal!=='sessionRecovery'){
         if($('overlay').hidden===false)dismiss();
@@ -87,11 +94,12 @@ function switchToTab(id,updateOnHost=true){
 function closeTab(id,remember=true){
     if(!isValidTabId(id))return;
     const ids=isDesktop?roomTabs().map(([key])=>key):Array.from(tabs.keys()),idx=ids.indexOf(id);
-    if(isDesktop&&!restoring)animateTabLayout(id);
     const old=tabs.get(id);
+    if(isDesktop&&!restoring&&!old.popupIntent)animateTabLayout(id);
+    if(old.popupIntent)remember=false;
     if(remember&&web(old.uri))recentlyClosed.unshift({title:old.title,uri:old.uri,pinned:old.pinned,room:pref.spaces[old.room??0],idx:[...tabs.keys()].indexOf(id),group:old.group});
     recentlyClosed.length=Math.min(25,recentlyClosed.length);
-    if(isDesktop&&web(old.uri))persistClosed();
+    if(isDesktop&&!old.popupIntent&&web(old.uri))persistClosed();
     if(isDesktop)treeDetach(id);
     tabs.delete(id);
     if(isDesktop)clips=clips.filter(v=>v.id!==id);
@@ -114,19 +122,38 @@ function historyItemFromTab(tabId){
 function navigate(uri,id=activeTabId,newTab=false){
     if(!isValidTabId(id)||!web(uri))return;
     let tab=tabs.get(id),fresh=!tab.uri||tab.failure;
-    delete tab.failure;delete tab.reputation;
+    delete tab.failure;delete tab.reputation;delete tab.backgroundRetryToken;delete tab.backgroundRetryPending;
     if(tab.config)return createNewTab(true,uri);
     Object.assign(tab,{uri,title:domain(uri),home:false,isLoading:true,favicon:sameSiteIcon(tab.uri,uri)?tab.favicon:'',isFavorite:false,lazy:false,sleeping:false,pending:''});
     thumbnails.delete(id);
     // Start the native request before dismissal, layout, and tab-strip rendering.
-    host(fresh?commands.MG_CREATE_TAB:commands.MG_NAVIGATE,{tabId:id,uri,active:id===activeTabId,popup:!!tab.popupIntent,popupSourceTab:tab.popupIntent?.sourceTab||0,popupSourceOrigin:tab.popupIntent?.downloadOrigin||''});
-    if(newTab&&isDesktop&&!restoring)animateTabLayout();
+    host(fresh?commands.MG_CREATE_TAB:commands.MG_NAVIGATE,{tabId:id,uri,active:id===activeTabId,backgroundInitial:isDesktop&&newTab&&id!==activeTabId&&!tab.popupIntent?.foreground,popup:!!tab.popupIntent,popupSourceTab:tab.popupIntent?.sourceTab||0,popupSourceOrigin:tab.popupIntent?.downloadOrigin||''});
+    if(isDesktop&&tab.popupIntent)return; // classified by popupReady or downloadNavigation
     if(id===activeTabId){
         if(newTab&&isDesktop)clearMatches();
         dismiss();document.activeElement?.blur();
     }
     drawTabs(true);
     if(id===activeTabId)updateNavigationUI();else if(isDesktop&&pair.includes(id))position();
+}
+// One native-issued token may be consumed only when the failed background
+// tab becomes active. Do not issue Reload (which could resubmit a form).
+function requestBackgroundRetry(id){
+    if(!isDesktop||id!==activeTabId)return false;
+    const t=tabs.get(id),token=t?.backgroundRetryToken;
+    if(!t||t.home||t.config||t.lazy||t.popupIntent||t.reputation||t.isLoading||
+        !['network','create','timeout','renderer'].includes(t.failure)||typeof token!=='string'||!/^[a-f0-9]{32}$/.test(token))return false;
+    delete t.backgroundRetryToken;t.backgroundRetryPending=token;
+    host('retryBackgroundPage',{tabId:id,token});return true;
+}
+function backgroundRetryResult(a){
+    const t=tabs.get(a.tabId);
+    if(!t||t.backgroundRetryPending!==a.token)return;
+    delete t.backgroundRetryPending;
+    if(a.started===true&&t.failure&&!t.reputation&&!t.home&&!t.config){
+        delete t.failure;t.isLoading=true;t.pending=t.uri;t.keepSent=undefined;
+        drawTabs();if(a.tabId===activeTabId)updateNavigationUI();else if(pair.includes(a.tabId))position();
+    }
 }
 // Several native source/history/title/icon/completion events can describe one
 // navigation. Keep the model/history synchronous; batch only the display.
@@ -190,9 +217,9 @@ function navigationEvent(message,a){
     if(message===13)return closeTab(id);
     if(message===20){
         if(!validTabIcon(a.icon)||a.uri&&!sameSiteIcon(t.uri,a.uri))return;
-        if(t.favicon!==a.icon){t.favicon=a.icon;scheduleNativeNavigationPaint(id)}return;
+        if(t.favicon!==a.icon){t.favicon=a.icon;if(!isDesktop||!t.popupIntent)scheduleNativeNavigationPaint(id)}return;
     }
-    if(message===5){delete t.language;delete t.scale;delete t.failure;delete t.reputation;t.isLoading=true;t.pending=a.uri;thumbnails.delete(id)}
+    if(message===5){delete t.language;delete t.scale;delete t.failure;delete t.reputation;delete t.backgroundRetryToken;delete t.backgroundRetryPending;t.isLoading=true;t.pending=a.uri;thumbnails.delete(id)}
     if([2,6,11].includes(message)&&web(a.uri)){
         if(t.uri!==a.uri&&!sameSiteIcon(t.uri,a.uri))t.favicon='';
         Object.assign(t,{uri:a.uri,title:a.title||domain(a.uri),canGoBack:a.canGoBack,canGoForward:a.canGoForward,isLoading:a.isLoading});
@@ -202,7 +229,7 @@ function navigationEvent(message,a){
             delete t.receipt;
         }
         if(message!==11)refreshNavigationFavorite(id,t,a.uri);
-        if(!incognito&&(message===6 || (message===2 && !a.isLoading))&&t.visited!==a.uri&&a.status>0){
+        if(!incognito&&(!isDesktop||!t.popupIntent)&&(message===6 || (message===2 && !a.isLoading))&&t.visited!==a.uri&&a.status>0){
             t.visited=a.uri;
             t.historyItemId=INVALID_HISTORY_ID;
             addHistoryItem(historyItemFromTab(id),k=>{if(t.visited===a.uri)t.historyItemId=k});
@@ -213,6 +240,7 @@ function navigationEvent(message,a){
         if(!tabs.has(id))return;
     }
     if(message===6&&isDesktop&&!t.failure&&a.status>=200&&a.status<400&&web(t.uri))sendPagePosition(id,t.uri);
+    if(isDesktop&&t.popupIntent)return;
     // Keep committed navigation durable even if the native shell crashes
     // before the next animation frame. A loading selected tab keeps the
     // existing 180-ms session debounce in drawTabs; closing also saves on

@@ -25,7 +25,11 @@ const arcCustom=(()=>{
             const list=(k,n)=>(Array.isArray(r[k])?r[k]:[]).slice(0,n).filter(x=>x&&typeof x==='object');
             saved.themes=list('themes',20).filter(x=>str(x.id,64)&&str(x.title,40)&&Object.hasOwn(themes,x.data?.name)).map(x=>({id:str(x.id,64),title:str(x.title,40),data:themeData(x.data)}));
             saved.events=list('events',120).filter(x=>validDate(x.date)&&str(x.title,120)).map(x=>({id:str(x.id,64),title:str(x.title,120),date:x.date,time:/^\d{2}:\d{2}$/.test(x.time)?x.time:''}));
-            saved.notes=list('notes',100).filter(x=>str(x.text,2000)).map(x=>({id:str(x.id,64),text:str(x.text,2000),color:colors.includes(x.color)?x.color:colors[0]}));
+            const noteIds=new Set();
+            saved.notes=list('notes',100).filter(x=>str(x.text,2000)).map(x=>{
+                let id=str(x.id,64);while(!id||noteIds.has(id))id=uid();
+                noteIds.add(id);return {id,text:str(x.text,2000),color:colors.includes(x.color)?x.color:colors[0]};
+            });
             saved.notices=list('notices',80).filter(x=>['download','update','service'].includes(x.kind)&&Number.isFinite(x.time)).map(x=>({id:str(x.id,64),kind:x.kind,title:str(x.title,180),time:x.time,read:!!x.read}));
             saved.order=(Array.isArray(r.order)?r.order:[]).filter(k=>orderKeys.includes(k)).slice(0,5);
             if(r.weather&&typeof r.weather.name==='string'&&Number.isFinite(r.weather.lat)&&Math.abs(r.weather.lat)<=90&&Number.isFinite(r.weather.lon)&&Math.abs(r.weather.lon)<=180)saved.weather={name:str(r.weather.name,120),lat:r.weather.lat,lon:r.weather.lon};
@@ -85,12 +89,75 @@ const arcCustom=(()=>{
         $('arcEventDate').onchange=()=>{const d=$('arcEventDate').value;if(validDate(d)){month=new Date(d.slice(0,7)+'-01T12:00:00');draw()}};
         $('arcEventForm').onsubmit=e=>{e.preventDefault();const date=$('arcEventDate').value,title=$('arcEventTitle').value.trim(),time=$('arcEventTime').value;if(!validDate(date)||!title)return;if(items.length>=120)return toast('Хранится не больше 120 событий');items.push({id:uid(),date,title,time});persist();$('arcEventTitle').value='';draw();refreshWidget('calendar');toast('Событие добавлено')};draw();
     }
-    function boardDialog(editId=''){
-        const items=model().notes,edit=items.find(x=>x.id===editId);
-        dialog('arcBoard','Доска заметок','pencil','<div class="arcTool"><form id="arcBoardForm" class="arcFields"><label>Заметка<textarea id="arcBoardText" maxlength="2000" required placeholder="Записать мысль…">'+h(edit?.text||'')+'</textarea></label><label>Цвет<select id="arcBoardColor">'+options(colors.map((c,i)=>[c,['Тёплый','Зелёный','Лиловый','Синий','Розовый','Янтарный'][i]]),edit?.color||colors[0])+'</select></label><button class="primary">'+(edit?'Сохранить изменения':'Добавить карточку')+'</button></form><div class="arcNotesGrid">'+items.map(n=>'<article style="--note-color:'+n.color+'"><p>'+h(n.text)+'</p><div class="line"><button data-arc-note="'+h(n.id)+'">Изменить</button><button data-arc-note-remove="'+h(n.id)+'">Удалить</button></div></article>').join('')+'</div><small>Карточки хранятся локально. Обычная панель заметок Glass остаётся прежней.</small></div>');
+    const noteColorNames=['Тёплый','Зелёный','Лиловый','Синий','Розовый','Янтарный'];
+    function notesCount(n){return n+' '+(n%100>=11&&n%100<=14?'заметок':n%10===1?'заметка':n%10>=2&&n%10<=4?'заметки':'заметок')}
+    function homeBoardHeading(){const n=model().notes.length;return 'Заметки<span class="homeNoteCount" title="'+h(notesCount(n))+'" aria-label="'+h(notesCount(n))+'">'+n+'</span>'}
+    function homeBoardPreview(){
+        const note=model().notes.at(-1);
+        return note?'<button type="button" class="homeNotePreview" data-act="arcBoardEdit" data-arg="'+h(note.id)+'" aria-label="Изменить последнюю заметку" title="Изменить последнюю заметку" style="--note-color:'+note.color+'"><i aria-hidden="true"></i><span>'+h(note.text.slice(0,200))+'</span></button>':
+            '<p class="homeNotesEmpty">Пока пусто. Запишите мысль.</p>';
+    }
+    function commitNotes(next){
+        if(incognito)return false;
+        const before=model().notes;model().notes=next;
+        if(!persist()){model().notes=before;return false}
+        refreshWidget('board');return true;
+    }
+    function boardDialog(editId='',focusComposer=false){
+        if(incognito)return;
+        let editing='',removeConfirm='';
+        dialog('arcBoard','Доска заметок','pencil','<div class="arcBoardLayout">'+
+            '<form id="arcBoardForm" class="arcNoteComposer"><div class="arcNoteComposerHead"><label for="arcBoardText" id="arcBoardComposerTitle">Новая заметка</label><span id="arcBoardLength">0 / 2000</span></div>'+
+            '<textarea id="arcBoardText" maxlength="2000" required rows="3" placeholder="Идея, список дел, важная мысль…"></textarea>'+
+            '<div class="arcNoteComposerTools"><label class="arcNoteColorLabel" for="arcBoardColor"><i aria-hidden="true"></i><span>Цвет</span><select id="arcBoardColor">'+options(colors.map((c,i)=>[c,noteColorNames[i]]),colors[0])+'</select></label><div class="arcNoteSubmitTools"><button type="button" id="arcBoardCancel" hidden>Отмена</button><button type="submit" class="primary" id="arcBoardSave">'+ico('plus')+'Добавить</button></div></div></form>'+
+            '<div class="arcNotesToolbar"><div><strong>Карточки</strong><small id="arcBoardCount" role="status"></small></div><label class="arcNoteSearch">'+ico('search')+'<input type="search" id="arcBoardSearch" aria-label="Найти заметку" placeholder="Поиск заметок" maxlength="150"></label></div>'+
+            '<div class="arcNotesScroll" id="arcBoardList" tabindex="0" aria-label="Карточки заметок"><div class="arcNotesGrid"></div></div>'+
+            '<small class="arcNotesFoot">Хранятся на этом устройстве · обычные заметки Glass отдельно</small></div>');
         if(!$('arcBoardForm'))return;
-        $('arcBoardForm').onsubmit=e=>{e.preventDefault();const text=$('arcBoardText').value.trim(),color=$('arcBoardColor').value;if(!text||!colors.includes(color))return;if(edit){edit.text=text;edit.color=color}else{if(items.length>=100)return toast('Слишком много карточек');items.push({id:uid(),text,color})}persist();boardDialog();refreshWidget('board')};
-        $$('[data-arc-note]').forEach(b=>b.onclick=()=>boardDialog(b.dataset.arcNote));$$('[data-arc-note-remove]').forEach(b=>b.onclick=()=>{const i=items.findIndex(n=>n.id===b.dataset.arcNoteRemove);if(i>=0){items.splice(i,1);persist();boardDialog();refreshWidget('board')}});
+        const form=$('arcBoardForm'),text=$('arcBoardText'),color=$('arcBoardColor'),list=$('arcBoardList'),grid=list.querySelector('.arcNotesGrid'),search=$('arcBoardSearch');
+        const updateComposer=()=>{$('arcBoardLength').textContent=text.value.length+' / 2000';form.style.setProperty('--draft-color',colors.includes(color.value)?color.value:colors[0])};
+        function compose(id='',focus=false){
+            const entry=model().notes.find(x=>x.id===id);editing=entry?.id||'';
+            text.value=entry?.text||'';color.value=entry?.color||colors[0];
+            $('arcBoardComposerTitle').textContent=entry?'Редактирование карточки':'Новая заметка';
+            $('arcBoardSave').innerHTML=entry?ico('check')+'Сохранить':ico('plus')+'Добавить';
+            $('arcBoardCancel').hidden=!entry;updateComposer();draw();
+            if(focus)text.focus({preventScroll:true});
+        }
+        function draw(){
+            const items=model().notes,term=search.value.trim().toLocaleLowerCase('ru-RU'),shown=items.slice().reverse().filter(n=>!term||n.text.toLocaleLowerCase('ru-RU').includes(term));
+            $('arcBoardCount').textContent=term?'Найдено '+shown.length+' из '+items.length:notesCount(items.length);
+            grid.innerHTML=shown.length?shown.map(n=>{
+                const label=noteColorNames[colors.indexOf(n.color)]||noteColorNames[0];
+                const isRemoving=removeConfirm===n.id;
+                return '<article class="arcNoteCard'+(editing===n.id?' arcNoteEditing':'')+'" style="--note-color:'+n.color+'"><div class="arcNoteCardHead"><span><i aria-hidden="true"></i>'+h(label)+'</span>'+(editing===n.id?'<small>Редактируется</small>':'')+'</div><p>'+h(n.text)+'</p>'+
+                    (isRemoving?'<div class="arcNoteDeleteAsk"><span>Удалить карточку?</span><button type="button" data-arc-note-confirm="'+h(n.id)+'" class="arcNoteDanger">Удалить</button><button type="button" data-arc-note-cancel="'+h(n.id)+'">Отмена</button></div>':
+                    '<div class="arcNoteCardActions"><button type="button" data-arc-note="'+h(n.id)+'">'+ico('pencil')+'Изменить</button><button type="button" data-arc-note-remove="'+h(n.id)+'" class="arcNoteRemove" title="Удалить заметку" aria-label="Удалить заметку">'+ico('trash-2')+'</button></div>')+'</article>';
+            }).join(''):'<div class="arcNotesEmpty">'+ico(term?'search':'pencil')+'<strong>'+(term?'Ничего не найдено':'Место для ваших мыслей')+'</strong><p>'+(term?'Попробуйте другой запрос.':'Создайте первую цветную карточку выше.')+'</p>'+(term?'<button type="button" id="arcNotesClearSearch">Сбросить поиск</button>':'<button type="button" id="arcNotesFirst">Написать заметку</button>')+'</div>';
+            grid.querySelectorAll('[data-arc-note]').forEach(b=>b.onclick=()=>{removeConfirm='';compose(b.dataset.arcNote,true)});
+            grid.querySelectorAll('[data-arc-note-remove]').forEach(b=>b.onclick=()=>{removeConfirm=b.dataset.arcNoteRemove;draw();grid.querySelector('[data-arc-note-confirm]')?.focus({preventScroll:true})});
+            grid.querySelectorAll('[data-arc-note-cancel]').forEach(b=>b.onclick=()=>{const id=b.dataset.arcNoteCancel;removeConfirm='';draw();[...grid.querySelectorAll('[data-arc-note-remove]')].find(x=>x.dataset.arcNoteRemove===id)?.focus({preventScroll:true})});
+            grid.querySelectorAll('[data-arc-note-confirm]').forEach(b=>b.onclick=()=>{
+                const id=b.dataset.arcNoteConfirm,items=model().notes;
+                if(!items.some(n=>n.id===id)||!commitNotes(items.filter(n=>n.id!==id)))return;
+                removeConfirm='';if(editing===id)compose();else draw();toast('Заметка удалена');
+            });
+            if($('arcNotesClearSearch'))$('arcNotesClearSearch').onclick=()=>{search.value='';draw();search.focus({preventScroll:true})};
+            if($('arcNotesFirst'))$('arcNotesFirst').onclick=()=>text.focus({preventScroll:true});
+        }
+        text.oninput=updateComposer;color.onchange=updateComposer;
+        search.oninput=()=>{removeConfirm='';draw();list.scrollTop=0};
+        $('arcBoardCancel').onclick=()=>{removeConfirm='';compose('',true)};
+        form.onsubmit=e=>{
+            e.preventDefault();const value=text.value.trim(),tint=color.value,items=model().notes;
+            if(!value||!colors.includes(tint))return;
+            const id=editing;if(id&&!items.some(n=>n.id===id))return compose('',true);
+            if(!id&&items.length>=100)return toast('На доске уже 100 заметок');
+            const next=id?items.map(n=>n.id===id?{...n,text:value,color:tint}:n):[...items,{id:uid(),text:value,color:tint}];
+            if(!commitNotes(next))return;
+            removeConfirm='';search.value='';compose('',true);list.scrollTop=0;toast(id?'Изменения сохранены':'Карточка добавлена');
+        };
+        compose(editId,focusComposer);
     }
     const sourceLinks=Object.freeze({weather:'https://open-meteo.com/',weatherLicense:'https://creativecommons.org/licenses/by/4.0/',weatherTerms:'https://open-meteo.com/en/terms',geonames:'https://www.geonames.org/',cbr:'https://www.cbr.ru/currency_base/daily/'});
     const sourceLink=(k,title)=>'<a class="arcSourceLink" data-arc-source="'+k+'" href="'+sourceLinks[k]+'">'+h(title)+'</a>';
@@ -255,11 +322,11 @@ const arcCustom=(()=>{
         switch(k){
         case 'weather':return '<section class="glass arcWidget" data-arc-widget="weather"><strong>Погода</strong><div class="arcWidgetBody">'+weatherMini()+'</div><button data-act="arcWeatherWeek" class="homeWidgetOpen">'+(model().weather?'На 7 дней':'Выбрать город')+ico('chevron-right')+'</button></section>';
         case 'calendar':return '<section class="glass arcWidget" data-arc-widget="calendar"><strong>Календарь</strong><div class="arcWidgetBody">'+miniCalendar()+'</div><button data-act="arcCalendarMonth" class="homeWidgetOpen">Месяц и события'+ico('chevron-right')+'</button></section>';
-        case 'board':return '<section class="glass arcWidget" data-arc-widget="board"><strong>Доска заметок</strong><div class="arcWidgetBody arcBoardPreview">'+model().notes.slice(-3).reverse().map(x=>'<div style="--note-color:'+x.color+'">'+h(x.text.slice(0,100))+'</div>').join('')+(model().notes.length?'':'<p>Здесь появятся цветные карточки.</p>')+'</div><button data-act="arcBoard" class="homeWidgetOpen">Открыть доску'+ico('chevron-right')+'</button></section>';
+        case 'board':return '<section class="glass arcWidget" data-arc-widget="board"><strong class="homeNoteHeading">'+homeBoardHeading()+'</strong><div class="arcWidgetBody arcBoardPreview">'+homeBoardPreview()+'</div><div class="homeNoteActions"><button type="button" data-act="arcBoardAdd" class="homeNoteAdd" title="Быстро добавить заметку" aria-label="Быстро добавить заметку">'+ico('plus')+'</button><button type="button" data-act="arcBoard" class="homeWidgetOpen">Открыть доску'+ico('chevron-right')+'</button></div></section>';
         }return '';
     }
     function addWidgets(area){if(incognito)return;for(const k of ['weather','calendar','board'])if(enabledWidget(k))area.insertAdjacentHTML('beforeend',widgetHtml(k));if(area.children.length)area.hidden=false}
-    function refreshWidget(k){const body=$('widgets')?.querySelector('[data-arc-widget="'+k+'"] .arcWidgetBody');if(!body)return;const tmp=document.createElement('template');tmp.innerHTML=widgetHtml(k);body.innerHTML=tmp.content.querySelector('.arcWidgetBody').innerHTML;if(k==='weather'){const old=body.parentElement.querySelector('.homeWidgetOpen'),next=tmp.content.querySelector('.homeWidgetOpen');if(old&&next)old.innerHTML=next.innerHTML}}
+    function refreshWidget(k){const body=$('widgets')?.querySelector('[data-arc-widget="'+k+'"] .arcWidgetBody');if(!body)return;const tmp=document.createElement('template');tmp.innerHTML=widgetHtml(k);body.innerHTML=tmp.content.querySelector('.arcWidgetBody').innerHTML;if(k==='weather'){const old=body.parentElement.querySelector('.homeWidgetOpen'),next=tmp.content.querySelector('.homeWidgetOpen');if(old&&next)old.innerHTML=next.innerHTML}else if(k==='board'){const head=body.parentElement.querySelector('.homeNoteHeading');if(head)head.innerHTML=homeBoardHeading()}}
     function arrange(area){
         const cards=[...area.children];if(!cards.length||incognito)return;cards.forEach(c=>{if(!c.dataset.arcWidget)c.dataset.arcWidget=c.querySelector('#taskForm')?'todo':'timer'});
         const order=model().order, rank=k=>order.includes(k)?order.indexOf(k):order.length+orderKeys.indexOf(k);
@@ -279,7 +346,7 @@ const arcCustom=(()=>{
         }
     }
     function actions(){if(!isDesktop)return [];return [...(!incognito?[['arcThemes','palette','Конструктор тем','','','редизайн тема шрифт цвет пространство'],['arcWeather','sun','Погода','','','прогноз город'],['arcCalendar','calendar','Календарь','','','события дата'],['arcBoard','pencil','Доска заметок','','','карточки цветные доска'],['arcNotifications','info','Уведомления','','','загрузки обновления сервисы']]:[]),['arcConvert','sliders-horizontal','Конвертер','','','валюта меры температура timezone часовые пояса'],['arcQr','layout-grid','QR-код ссылки','','','qr код отправить телефон ссылка']]}
-    function action(name,arg){if(!isDesktop)return false;if(['arcCalendarDay','arcCalendarShift','arcCalendarMonth','arcWeatherWeek'].includes(name)){if(incognito)return true;if(name==='arcCalendarShift')shiftCalendar(arg);else if(name==='arcCalendarDay'){if(validDate(String(arg))){dismiss();calendarDialog(String(arg))}}else if(name==='arcCalendarMonth'){dismiss();calendarDialog(miniMonth?today(miniMonth):today())}else{dismiss();weekDialog()}return true}const funcs={arcThemes:themeDialog,arcCalendar:calendarDialog,arcBoard:boardDialog,arcWeather:weatherDialog,arcConvert:converter,arcQr:qrDialog,arcNotifications:notifications};if(!Object.hasOwn(funcs,name))return false;if(incognito&&!['arcConvert','arcQr'].includes(name))return true;dismiss();funcs[name]();return true}
+    function action(name,arg){if(!isDesktop)return false;if(name==='arcBoardAdd'||name==='arcBoardEdit'){if(!incognito){dismiss();boardDialog(name==='arcBoardEdit'?String(arg):'',true)}return true}if(['arcCalendarDay','arcCalendarShift','arcCalendarMonth','arcWeatherWeek'].includes(name)){if(incognito)return true;if(name==='arcCalendarShift')shiftCalendar(arg);else if(name==='arcCalendarDay'){if(validDate(String(arg))){dismiss();calendarDialog(String(arg))}}else if(name==='arcCalendarMonth'){dismiss();calendarDialog(miniMonth?today(miniMonth):today())}else{dismiss();weekDialog()}return true}const funcs={arcThemes:themeDialog,arcCalendar:calendarDialog,arcBoard:boardDialog,arcWeather:weatherDialog,arcConvert:converter,arcQr:qrDialog,arcNotifications:notifications};if(!Object.hasOwn(funcs,name))return false;if(incognito&&!['arcConvert','arcQr'].includes(name))return true;dismiss();funcs[name]();return true}
     function init(){if(incognito||!isDesktop)return;document.addEventListener('click',e=>{const a=e.target.closest('a[data-arc-source]');if(!a)return;e.preventDefault();const url=Object.hasOwn(sourceLinks,a.dataset.arcSource)?sourceLinks[a.dataset.arcSource]:'';if(url){dismiss();createNewTab(true,url)}},true);const root=$('home')?.querySelector('.top');if(root&&!root.querySelector('[data-act=arcNotifications]'))root.insertAdjacentHTML('beforeend',button('arcNotifications','info','Уведомления','','glass circle arcBell'));badge()}
     return {action,actions,observe,addWidgets,arrange,effectiveTheme,roomChanged,init,convert,themeData,dayChanged};
 })();

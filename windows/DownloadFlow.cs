@@ -44,25 +44,55 @@ sealed partial class Glass{
         return Uri.TryCreate(x,UriKind.Absolute,out a)&&Uri.TryCreate(y,UriKind.Absolute,out b)&&
             String.Equals(a.GetLeftPart(UriPartial.Query),b.GetLeftPart(UriPartial.Query),StringComparison.Ordinal);
     }
+    void ReleaseDownloadStateGuard(Page p,CoreWebView2 core){
+        // Keep the failed navigation identity but allow the original page to
+        // resume normal title/history updates after WebView2 returns to it.
+        if(p.downloadNavigationKnown&&p.downloadRestored&&p.committed&&p.downloadNavigation!=0&&p.completedNavigation==p.downloadNavigation&&
+            IsWeb(core.Source)&&String.Equals(core.Source,p.committedUri,StringComparison.Ordinal))p.downloadNavigationKnown=false;
+    }
     void RestoreDownloadNavigation(Page p,CoreWebView2 core){
         if(p.view.IsDisposed)return;
-        p.loading=false;p.status=p.committedStatus;
+        if(p.downloadRestored){ReleaseDownloadStateGuard(p,core);return;}
+        p.downloadRestored=true;
+        p.loading=false;p.initialLoadPending=false;p.status=p.committedStatus;
         p.pending=p.committed?p.committedUri:"";
-        Send("downloadNavigation",new{tabId=p.id,blank=!p.committed,uri=p.committedUri??"",title=p.committedTitle??"",
-            canGoBack=core.CanGoBack,canGoForward=core.CanGoForward});
+        bool discardPopup=p.popupCandidate&&!p.committed;
+        Send("downloadNavigation",new{tabId=p.id,blank=!p.committed,discardPopup,sourceTab=p.popupSourceTab,
+            uri=p.committedUri??"",title=p.committedTitle??"",canGoBack=core.CanGoBack,canGoForward=core.CanGoForward});
+        if(!discardPopup)Position(p);
+        ReleaseDownloadStateGuard(p,core);
     }
-    async void ReportNavigationFailure(Page p,ulong navigation){
-        await Task.Delay(900);
-        if(IsDisposed||Disposing||p.view.IsDisposed||p.navigation!=navigation||p.downloadNavigation==navigation&&navigation!=0)return;
-        if(!pages.ContainsKey(p.id))return;
-        if(p.provisionalPopup){p.provisionalPopup=false;Position(p);Send("popupReady",new{tabId=p.id});}
-        RecordIssue("Ошибка сети");Send("pageError",new{tabId=p.id,kind="network"});
+    bool AwaitingNavigationResult(Page p,ulong navigation){
+        Page live;
+        return !IsDisposed&&!Disposing&&p.view!=null&&!p.view.IsDisposed&&pages.TryGetValue(p.id,out live)&&object.ReferenceEquals(live,p)&&
+            p.navigation==navigation&&!p.loading&&p.domainWarning==null&&!(navigation!=0&&p.downloadNavigation==navigation);
+    }
+    async void FinishCanceledNavigation(Page p,CoreWebView2 core,ulong navigation){
+        // A canceled navigation may be an attachment; don't destroy the view
+        // until its native download callback had time to classify it.
+        await Task.Delay(4000);
+        if(!AwaitingNavigationResult(p,navigation))return;
+        if(p.popupCandidate&&!p.committed||p.documentNavigation!=navigation)RestoreDownloadNavigation(p,core);
+        else UpdateState(p,6);
+    }
+    async void ReportNavigationFailure(Page p,ulong navigation,CoreWebView2WebErrorStatus status){
+        await Task.Delay(p.popupCandidate?1800:900);
+        if(!AwaitingNavigationResult(p,navigation))return;
+        if(p.provisionalPopup){p.provisionalPopup=false;Position(p);}
+        // Security/authentication/cancellation/HTTP failures remain manual.
+        string retryToken=p.status==0&&TransientInitialFailure(status,p.retryEvidence)?OfferInitialRetry(p,true,navigation):"";
+        ClearInitialRetry(p);
+        RecordIssue("Ошибка сети");Send("pageError",new{tabId=p.id,kind="network",uri=p.pending,retryToken});
     }
     void HandleDownload(Page p,CoreWebView2 core,CoreWebView2DownloadStartingEventArgs e){
         var op=e.DownloadOperation;
         string requested=e.ResultFilePath,actual=op.ResultFilePath;
-        bool navigation=p.provisionalPopup&&!p.committed||SameDownloadUrl(p.pending,op.Uri)&&(p.loading||!p.committed||p.status==0);
-        if(navigation){p.downloadNavigationKnown=true;p.downloadNavigation=p.navigation;}
+        // Preserve the never-committed popup identity through a late error.
+        // Downloads initiated by actual, already committed content do not
+        // represent failed main-frame navigations.
+        bool navigation=p.popupCandidate&&!p.committed||
+            !p.downloadRestored&&p.documentNavigation!=p.navigation&&p.navigation!=0&&SameDownloadUrl(p.pending,op.Uri);
+        if(navigation){ClearInitialRetry(p);autoRetryOffers.Remove(p.id);p.downloadNavigationKnown=true;p.downloadNavigation=p.navigation;}
 #if TEST
         bool flow=Array.IndexOf(Environment.GetCommandLineArgs(),"--download-flow-fixture")>=0;
         if(flow){e.ResultFilePath=Path.Combine(Root,"testing","download-"+Guid.NewGuid().ToString("N")+Path.GetExtension(requested));}
@@ -102,6 +132,7 @@ sealed partial class Glass{
         return false;
     }
     void CloseContentPage(Page p){
+        ClearInitialRetry(p);
         pages.Remove(p.id);
 #if TEST
         Log("Closing content "+p.id+" active transfer="+TransferNeedsView(p.id));

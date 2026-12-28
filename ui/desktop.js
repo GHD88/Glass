@@ -244,6 +244,7 @@ function renderStrip(){
     if(isDesktop)fitStrip();
     for(const id of thumbnails.keys())if(!tabs.has(id))thumbnails.delete(id);
     if($('tabCount').textContent!==String(items.length))$('tabCount').textContent=items.length;
+    window.topbar?.updateTabCount?.();
 }
 function pin(id){
     const t=tabs.get(id);if(!t)return;
@@ -707,6 +708,7 @@ function handleDesktopEvent(message,a){
         case 'downloadSource':if(web(a.uri)){closeDownloadMenu(false,false);if(libraryType==='downloads')closeLibrary(false);if(modal==='recentFiles')dismiss();createNewTab(true,a.uri)}return true;
         case 'externalAppConfirm':showExternalAppDialog(a);return true;
         case 'externalAppExpired':if(a.request===externalAppDialogRequest){externalAppDialogRequest='';if(modal==='externalAppConfirm')dismiss()}return true;
+        case 'backgroundRetryResult':backgroundRetryResult(a);return true;
         case 'pageError':
             if(a.tabId<0){
                 aiPages.delete(a.tabId);
@@ -715,8 +717,13 @@ function handleDesktopEvent(message,a){
                 const t=tabs.get(a.tabId),intent=t.popupIntent;
                 delete t.popupIntent;
                 if(web(a.uri)){t.uri=a.uri;t.title=domain(a.uri)}
+                if(intent)treeAttach(a.tabId,intent);
                 Object.assign(t,{failure:a.kind||'create',isLoading:false,lazy:false,sleeping:false,home:false,pending:''});
+                delete t.backgroundRetryPending;
+                delete t.backgroundRetryToken;
+                if(typeof a.retryToken==='string'&&/^[a-f0-9]{32}$/.test(a.retryToken))t.backgroundRetryToken=a.retryToken;
                 if(pair.includes(a.tabId))pair=[];
+                requestBackgroundRetry(a.tabId);
                 if(intent?.foreground&&activeTabId===intent.opener)switchToTab(a.tabId);
                 else {drawTabs();updateNavigationUI();position()}
             }

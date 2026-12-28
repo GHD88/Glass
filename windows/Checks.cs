@@ -52,6 +52,7 @@ sealed partial class Glass {
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--external-link-fixture")>=0){await ExternalLinkFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--external-app-fixture")>=0){await ExternalAppFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--download-flow-fixture")>=0){await DownloadFlowFixture();return;}
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--background-retry-fixture")>=0){await BackgroundRetryFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--foreground-popup-fixture")>=0){await ForegroundPopupFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--background-links-fixture")>=0){await BackgroundLinksFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tab-tree-fixture")>=0){await TabTreeFixture();return;}
@@ -71,6 +72,7 @@ sealed partial class Glass {
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bumper-gemini-fixture")>=0){await BumperGeminiFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--video-gemini-native-fixture")>=0){await VideoGeminiNativeFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--bumper-speech-fixture")>=0){await BumperSpeechFixture();return;}
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"--voice-input-fixture")>=0){await VoiceInputFixture();return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray-background-fixture")>=0){await TrayBackgroundFixture(false);return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--tray-exit-fixture")>=0){await TrayBackgroundFixture(true);return;}
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"--profile-security-fixture")>=0){await ProfileSecurityFixture(false);return;}

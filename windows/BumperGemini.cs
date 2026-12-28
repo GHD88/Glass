@@ -97,10 +97,15 @@ sealed partial class Glass {
         geminiAllow=consent&&GeminiAvailable();
         return consent;
     }
-    void GeminiState(bool migrationDone=false){
-        string key=GeminiReadKey();bool consent=GeminiRefreshAccess();
+    void GeminiState(bool migrationDone=false,int stateRequest=0){
+        string key=GeminiReadKey();
         bool remembered=GeminiKeyValid(key)&&!GeminiKeyValid(geminiSessionKey);
-        Send("bumperGeminiState",new{configured=key!=null,allowed=geminiAllow,consent,model=remembered?GeminiReadAccess(key).Model:geminiSessionModel,legacy=remembered&&!File.Exists(GeminiAccessPath),migrationDone,offline=bumperOfflineOnly});
+        // Read the protected grant once for this exact key, rather than
+        // decrypting both files repeatedly while restoring the same state.
+        var access=remembered?GeminiReadAccess(key):null;
+        bool consent=GeminiKeyValid(key)&&!geminiDeny&&(remembered?access.Consent:geminiSessionConsent);
+        geminiAllow=consent&&GeminiAvailable();
+        Send("bumperGeminiState",new{stateRequest,configured=key!=null,allowed=geminiAllow,consent,model=remembered?access.Model:geminiSessionModel,legacy=remembered&&!File.Exists(GeminiAccessPath),migrationDone,offline=bumperOfflineOnly});
     }
     void GeminiSetAccess(bool allow,bool migrate){
         if(incognito||!ModeActive||Frame.profileBlocked||Frame.profilePromptOpen||allow&&bumperOfflineOnly)return;
@@ -175,7 +180,6 @@ sealed partial class Glass {
             };
             dialog.ShowDialog(Frame);key.Clear();
         }
-        GeminiState();
     }
     async Task<object> GeminiHttp(string route,object request,CancellationToken cancel,bool bumperConsent=false){
         if(!GeminiAvailable())throw new GeminiFailure("Сетевой режим выключен.");
@@ -272,24 +276,27 @@ sealed partial class Glass {
         return text.Trim().Equals("[NO_SPEECH]",StringComparison.OrdinalIgnoreCase)?"":text.Trim();
     }
     async void BumperGemini(string command,Args a){
+        int stateRequest=Number(a,"stateRequest");
         if(command=="bumperOfflineMode"){
             bumperOfflineOnly=a.ContainsKey("offline")&&a["offline"] is bool&&(bool)a["offline"];
             if(bumperOfflineOnly){geminiAllow=false;GeminiCancel();if(bumperGatewayPending!=null)bumperGatewayPending.Cancel();if(videoJob!=null&&(videoJob.translate||videoJob.gemini))StopVideoAll();}
-            GeminiState();return;
+            GeminiState(false,stateRequest);return;
         }
-        if(command=="bumperGeminiStatus"){GeminiState();return;}
+        if(command=="bumperGeminiStatus"){GeminiState(false,stateRequest);return;}
         if(command=="bumperGeminiAllow"){
             bool migrate=a.ContainsKey("migrate")&&a["migrate"] is bool&&(bool)a["migrate"];
             if(a.ContainsKey("allowed")&&a["allowed"] is bool)GeminiSetAccess((bool)a["allowed"],migrate);
-            GeminiState(migrate);return;
+            GeminiState(migrate,stateRequest);return;
         }
-        if(command=="bumperGeminiSelectModel"){string selected;if(GatewayArg(a,"model",160,out selected))GeminiSelectModel(selected);GeminiState();return;}
-        if(command=="bumperGeminiConfigure"){GeminiConfigure();return;}
+        if(command=="bumperGeminiSelectModel"){string selected;if(GatewayArg(a,"model",160,out selected))GeminiSelectModel(selected);GeminiState(false,stateRequest);return;}
+        if(command=="bumperGeminiConfigure"){GeminiConfigure();GeminiState(false,stateRequest);return;}
         if(command=="bumperGeminiRemove"){
-            if(incognito||!ModeActive||Frame.profileBlocked)return;
-            if(File.Exists(ProfileGatePath)&&!ReauthenticateProfile("GLASS — удалить ключ Gemini"))return;
-            if(MessageBox.Show(Frame,"Убрать сохранённый ключ Gemini с этого устройства? Ключ в Google AI Studio не отзывается.","Glass · Gemini",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes){try{GeminiRemoveKey();}catch{Note("Не удалось удалить локальный ключ.");}GeminiState();}
-            return;
+            if(!incognito&&ModeActive&&!Frame.profileBlocked&&
+                (!File.Exists(ProfileGatePath)||ReauthenticateProfile("GLASS — удалить ключ Gemini"))&&
+                MessageBox.Show(Frame,"Убрать сохранённый ключ Gemini с этого устройства? Ключ в Google AI Studio не отзывается.","Glass · Gemini",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes){
+                try{GeminiRemoveKey();}catch{Note("Не удалось удалить локальный ключ.");}
+            }
+            GeminiState(false,stateRequest);return;
         }
         int request=Number(a,"request");
         if(!GatewayRequestId(request))return;

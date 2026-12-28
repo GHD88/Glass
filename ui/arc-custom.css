@@ -21,17 +21,13 @@
 .arcCalendarGrid button{min-width:0;height:35px;padding:0;position:relative;font-variant-numeric:tabular-nums}
 .arcCalendarGrid button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 25%,transparent);outline:1px solid var(--accent)}
 .arcCalendarGrid button i{position:absolute;width:4px;height:4px;bottom:3px;left:calc(50% - 2px);background:var(--accent);border-radius:50%}
-.arcNotesGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
-.arcNotesGrid article,.arcBoardPreview>div{background:color-mix(in srgb,var(--note-color) 20%,var(--panel));border:1px solid color-mix(in srgb,var(--note-color) 60%,transparent);border-radius:13px;padding:10px;min-width:0;overflow-wrap:anywhere}
-.arcNotesGrid article p{white-space:pre-wrap;max-height:160px;overflow:auto}
-.arcNotesGrid button{padding:5px 8px;min-height:28px;font-size:12px}
+.arcNotesGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px;align-items:start;min-width:0}
 .arcWidget{position:relative;display:grid;gap:8px}
 .arcWidgetBody{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
 #widgets .arcWidgetBody small{margin:0;display:block}
 .arcWidget p{margin:0;color:var(--tint);font-size:13px}
 .arcWeatherTemp{font-size:32px;font-variant-numeric:tabular-nums}
 .arcBrief{display:grid;gap:3px;font-size:13px}.arcBrief time{font-size:11px;color:var(--tint)}
-.arcBoardPreview>div{white-space:pre-wrap;font-size:12px}
 #widgets .arcGrip{position:absolute;top:7px;right:9px;padding:0!important;font-size:22px;line-height:1;height:28px;width:28px;opacity:.72}
 #widgets section:has(.arcGrip){position:relative;padding-right:42px}
 #widgets .arcGrip:focus,#widgets .arcGrip:hover{opacity:1}
@@ -44,19 +40,71 @@
 
 /* Compact personal-tool dialogs: no giant empty canvas, readable fields and
    scrollable event/note lists, without shrinking calendar touch targets. */
-#dialog:is(.arcCalendar,.arcBoard,.arcNotifications){width:min(440px,100%);max-width:100%}
+#dialog:is(.arcCalendar,.arcNotifications){width:min(440px,100%);max-width:100%}
 #dialog:is(.arcCalendar,.arcBoard,.arcNotifications) .arcTool{gap:9px}
 #dialog.arcCalendar #arcEventForm{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 #dialog.arcCalendar #arcEventForm label:nth-child(3),#dialog.arcCalendar #arcEventForm>button{grid-column:1/-1}
 #dialog.arcCalendar .arcCalendarGrid{gap:3px}
 #dialog.arcCalendar .arcCalendarGrid button{height:31px}
-#dialog.arcBoard #arcBoardForm{gap:7px}
-#dialog.arcBoard #arcBoardText{min-height:64px}
-#dialog.arcBoard .arcNotesGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:350px){#dialog.arcBoard .arcNotesGrid{grid-template-columns:1fr}}
+
 
 .arcSourceLink{color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}.arcSourceLink:hover,.arcSourceLink:focus-visible{color:var(--accent)}
 
 /* Native pages stay visible beside this compact notification flyout. */
 .pc04 #overlay.floating #dialog.arcNotifications{width:min(380px,calc(100vw - 24px));max-height:460px;border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
 #dialog.arcNotifications .content{min-height:0;overflow:auto;overscroll-behavior:contain}
+
+/* Personal notes: one compact editor, a stable toolbar, and one scrolling card list. */
+#dialog.arcBoard{width:min(640px,100%);height:min(610px,100%);max-width:100%;max-height:100%}
+#dialog.arcBoard>.content{display:flex;flex:1;min-height:0;overflow:hidden;padding-bottom:14px}
+.arcBoardLayout{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;gap:11px}
+.arcNoteComposer{--draft-color:var(--accent);display:grid;gap:7px;min-width:0;padding:12px;border:1px solid var(--keyline);border-radius:calc(var(--radius) * .75 + 4px);background:var(--soft);box-shadow:inset 3px 0 color-mix(in srgb,var(--draft-color) 75%,transparent)}
+.arcNoteComposerHead{display:flex;justify-content:space-between;align-items:center;gap:6px;min-width:0}
+.arcNoteComposerHead label{font-size:13px;font-weight:650}
+#arcBoardLength{font-size:11px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+#arcBoardText{box-sizing:border-box;width:100%;min-width:0;min-height:74px;max-height:132px;height:82px;resize:vertical;line-height:1.45;font-family:inherit;font-size:14px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+#arcBoardText:focus-visible,#arcBoardSearch:focus-visible,#arcBoardColor:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.arcNoteComposerTools,.arcNoteSubmitTools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.arcNoteSubmitTools{justify-content:flex-end;margin-left:auto}
+.arcNoteColorLabel{display:flex;align-items:center;gap:6px;min-width:0;color:var(--muted);font-size:12px}
+.arcNoteColorLabel i,.arcNoteCardHead i{width:9px;height:9px;border-radius:50%;background:var(--draft-color,var(--note-color));flex:none;box-shadow:0 0 0 2px var(--soft)}
+#arcBoardColor{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 7px;min-width:0;font:inherit}
+#arcBoardSave,#arcBoardCancel{border-radius:10px;min-height:33px;padding:6px 10px;font-size:12px;--sz:15px}
+#arcBoardCancel[hidden]{display:none}
+.arcNotesToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.arcNotesToolbar>div{display:flex;align-items:baseline;gap:8px;min-width:0}
+.arcNotesToolbar strong{font-size:14px}
+#arcBoardCount{color:var(--muted);font-size:11px;white-space:nowrap}
+.arcNoteSearch{display:flex;gap:6px;align-items:center;flex:0 1 190px;min-width:0;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:var(--tint);--sz:14px}
+#arcBoardSearch{width:100%;min-width:0;height:30px;padding:0 3px;background:none;border:0;color:var(--ink);font:inherit;font-size:12px}
+.arcNotesScroll{flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:1px 3px 2px 1px}
+.arcNotesFoot{flex:none;color:var(--muted);font-size:11px;line-height:1.25}
+.arcNoteCard{min-width:0;display:grid;gap:10px;padding:11px 12px;border-radius:12px;background:color-mix(in srgb,var(--note-color) 15%,var(--panel));border:1px solid color-mix(in srgb,var(--note-color) 35%,var(--line));box-shadow:inset 0 2px color-mix(in srgb,var(--note-color) 68%,transparent)}
+.arcNoteCard.arcNoteEditing{border-color:var(--accent);box-shadow:inset 0 2px var(--note-color),0 0 0 1px var(--accent)}
+.arcNoteCardHead{display:flex;gap:6px;align-items:center;justify-content:space-between;min-width:0;color:var(--muted);font-size:11px}
+.arcNoteCardHead>span{display:flex;align-items:center;gap:6px}
+.arcNoteCardHead small{font-size:10px;color:var(--tint)}
+.arcNoteCard p{margin:0;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:14px;user-select:text;color:var(--ink)}
+.arcNoteCardActions{display:flex;gap:5px;align-items:center;justify-content:space-between;padding-top:6px;border-top:1px solid var(--line)}
+.arcNoteCardActions button,.arcNoteDeleteAsk button,.arcNotesEmpty button{padding:5px 8px;min-height:28px;font-size:12px;border-radius:8px;background:var(--soft);border:1px solid var(--line);--sz:14px}
+.arcNoteCardActions .arcNoteRemove{padding:5px 7px}
+.arcNoteDeleteAsk{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line)}
+.arcNoteDeleteAsk span{width:100%;font-size:12px;color:var(--ink)}
+.arcNoteDeleteAsk .arcNoteDanger{background:color-mix(in srgb,#c94858 25%,var(--panel));border-color:#c94858;color:var(--ink)}
+.arcNotesEmpty{grid-column:1/-1;min-height:116px;display:grid;justify-items:center;align-content:center;gap:7px;text-align:center;padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);--sz:25px}
+.arcNotesEmpty strong{color:var(--ink)}
+.arcNotesEmpty p{margin:0;font-size:12px}
+.arcNotesEmpty button{--sz:14px}
+@media(max-width:480px){
+ .arcNotesGrid{grid-template-columns:minmax(0,1fr)}
+ .arcNoteComposer{padding:9px;gap:6px}
+ .arcNoteSearch{flex:1 1 145px}
+ .arcNoteColorLabel>span{display:none}
+}
+@media(max-height:500px){
+ #dialog.arcBoard>.content{display:block;overflow:auto;overscroll-behavior:contain}
+ .arcBoardLayout{min-height:0;gap:8px}
+ .arcNotesScroll{flex:none;overflow:visible;padding:0}
+ .arcNoteComposer{padding:8px;gap:6px}
+ #arcBoardText{min-height:58px;height:58px}
+}

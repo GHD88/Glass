@@ -17,6 +17,51 @@ let aiPageAccess=false;
 function aiAccessSwitch(){
     return '<label class="aiAccess"><span>Чтение вкладок для ИИ</span><input type="checkbox" role="switch" data-ai-access '+(aiPageAccess?'checked':'')+'></label>';
 }
+
+// This chip describes potential context. It never reads or sends a page.
+let aiScopeLayout=null,aiScopeSignature='';
+function aiScopeMarkup(){
+    return '<div id="aiAccessRow" class="aiAccessRow">'+aiAccessSwitch()+
+        '<button type="button" id="aiScopeButton" hidden aria-expanded="false" aria-controls="aiScopeDetails">'+
+        '<span class="aiScopeIcon" aria-hidden="true">'+ico('eye-off')+'</span><span class="aiScopeCount">0</span>'+ico('chevron-down')+
+        '</button><div id="aiScopeDetails" hidden class="aiScopeDetails" role="region" aria-label="Доступные вкладки ИИ"></div></div>';
+}
+function closeAiPageScope(){
+    const b=$('aiScopeButton'),details=$('aiScopeDetails');if(!b||!details)return;
+    if(!details.hidden){b.setAttribute('aria-expanded','false');details.hidden=true;}
+}
+function updateAiPageScope(rects){
+    const t=active(),id=activeTabId;
+    if(Array.isArray(rects))aiScopeLayout=t&&rects.some(r=>r.id===id&&r.w>0&&r.h>0)?{id,uri:t.uri}:null;
+    const b=$('aiScopeButton'),details=$('aiScopeDetails'),side=$('side');if(!b||!details||!side)return;
+    const show=!incognito&&viewMode==='bumper'&&!side.hidden&&!side.inert;
+    b.hidden=!show;
+    if(!show){closeAiPageScope();if(aiScopeSignature){details.replaceChildren();aiScopeSignature='';}return;}
+    const eligible=aiPageAccess&&!document.hidden&&id>0&&t&&!t.home&&!t.config&&!t.lazy&&!t.sleeping&&!t.popupIntent&&!t.failure&&!t.reputation&&!t.isLoading&&
+        web(t.uri)&&aiScopeLayout?.id===id&&aiScopeLayout.uri===t.uri&&!$('main').classList.contains('wide');
+    const stage=eligible&&typeof glassBumper!=='undefined'?glassBumper.pageScopeState(id,t.uri):'';
+    const title=eligible?String(t.title||domain(t.uri)).slice(0,200):'';
+    const hostName=eligible?domain(t.uri):'';
+    const marker=eligible?siteMark(t):'';
+    const signature=JSON.stringify([!!eligible,aiPageAccess,title,hostName,marker,stage]);
+    if(signature===aiScopeSignature)return;aiScopeSignature=signature;
+    b.classList.toggle('hasPage',!!eligible);
+    b.querySelector('.aiScopeCount').textContent=eligible?'1':'0';
+    b.querySelector('.aiScopeIcon').innerHTML=ico(eligible?'eye':'eye-off');
+    b.title=eligible?'1 вкладка доступна по запросу':aiPageAccess?'Нет доступной вкладки':'Чтение вкладок выключено';
+    b.setAttribute('aria-label',b.title+'. Показать подробности');
+    details.innerHTML='<header><b>Контекст вкладок</b><small>'+(eligible?'Доступна 1 вкладка':'Нет доступных вкладок')+'</small></header>'+
+        (eligible?'<ul class="aiScopeList"><li class="aiScopeActive"><span class="aiScopeSite">'+marker+'</span><span class="aiScopeText"><b title="'+h(title)+'">'+h(title)+'</b><small>'+h(hostName)+'</small></span><span class="aiScopeTag">'+h(stage||'Активная')+'</span></li></ul>':
+        '<p class="aiScopeEmpty">'+(aiPageAccess?'Откройте видимую загруженную веб-страницу.':'Включите чтение вкладок, чтобы помощник мог использовать текущую страницу по вашему запросу.')+'</p>')+
+        '<p class="aiScopeNote">Только активная страница, по вашей команде. Список показывает доступность, а не факт чтения или отправки содержимого.</p>';
+}
+function bindAiPageScope(){
+    const b=$('aiScopeButton'),details=$('aiScopeDetails'),row=$('aiAccessRow');if(!b||!details||!row)return;
+    b.onclick=()=>{updateAiPageScope();if(b.hidden)return;const open=details.hidden;details.hidden=!open;b.setAttribute('aria-expanded',String(open));};
+    row.addEventListener('keydown',e=>{if(e.key==='Escape'&&!details.hidden){e.preventDefault();e.stopPropagation();closeAiPageScope();b.focus();}});
+    document.addEventListener('visibilitychange',()=>updateAiPageScope());
+}
+
 function allowAiRead(){
     if(aiPageAccess)return true;
     toast('Разрешите чтение вкладок в панели ИИ или в настройках ИИ');
@@ -31,6 +76,7 @@ function setAiPageAccess(on){
         glassBumper.revokePage();
         if(viewMode==='pickTabs'&&!$('side').hidden)pickTabs();
     }
+    updateAiPageScope();
     toast(aiPageAccess?'Чтение по запросу разрешено до закрытия окна':'Чтение выключено. Уже созданные черновики сохранены.');
 }
 let section='Внешний вид',libraryVersion=0,anchor,previousConfig=0;
@@ -69,10 +115,11 @@ function initWorkspace(){
     $('side').insertAdjacentHTML('afterbegin',`
       <div id="divider" tabindex="0" role="separator" aria-label="Ширина панели ИИ" aria-orientation="vertical"></div>
       <button id="toPage" data-act="hideAI">${ico('arrow-left')}Назад к странице</button>
-      <div id="services"></div><div id="modes"></div>${aiAccessSwitch()}<div id="desk"></div>
+      <div id="services"></div><div id="modes"></div>${aiScopeMarkup()}<div id="desk"></div>
       <div id="webTools" hidden><div class="line">${button('aiHome','square-pen','Новый чат')}<span id="hostName"></span>${button('aiReload','refresh-cw','Обновить')}</div>
       <button data-act="external">${ico('external-link')}Открыть в обычном браузере</button></div>`);
     document.addEventListener('change',e=>{if(e.target.matches('[data-ai-access]'))setAiPageAccess(e.target.checked)});
+    bindAiPageScope();
     $('bar').querySelector('[data-act=ai]').innerHTML=ico('sparkles')+'ИИ';
     $('search').querySelector('[data-act=ask]').innerHTML=ico('sparkles')+'ИИ';
     $('query').placeholder='Поиск или адрес сайта';
@@ -202,7 +249,7 @@ function assistantView(mode,id=provider(),body=''){
         $('question').onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();$('copyDraft').click()}};
         refreshDraft();
     }
-    fitWorkspace();host('focus');
+    fitWorkspace();updateAiPageScope();host('focus');
     ($('bumperInput')||$('question')||$('desk').querySelector('input,select')||$('services').querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
 }
 let priorDraft=null;
@@ -225,7 +272,7 @@ function hideAssistant(focus=true,preserveDraft=true){
     stopRead();
     if($('side').hidden)return;
     assistantSession++;host('chatVisible',{visible:false});
-    concealPanel($('side'));paired=false;batch++;fitWorkspace();if(focus)restoreFocus(sideFocus);
+    concealPanel($('side'));paired=false;batch++;closeAiPageScope();updateAiPageScope();fitWorkspace();if(focus)restoreFocus(sideFocus);
 }
 function closeLibrary(focus=true){
     if(!libraryType)return;

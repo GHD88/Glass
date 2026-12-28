@@ -1,0 +1,15 @@
+/* Local microphone input: independent of the selected AI provider. */
+.glassVoiceControl[hidden],#glassVoiceIndicator[hidden]{display:none!important}
+#address .glassVoiceMic,#search .glassVoiceMic{flex:none!important;display:grid;place-items:center;min-width:28px;width:32px;height:30px;border-radius:8px;padding:0!important;color:var(--text);opacity:.85}
+#search .glassVoiceMic{height:34px;width:36px;border-radius:10px}
+#address .glassVoiceMic:hover,#search .glassVoiceMic:hover,.glassVoiceMic.voiceActive{background:color-mix(in srgb,var(--accent,#a458ff) 15%,transparent);color:var(--accent,#a458ff);opacity:1}
+#glassVoiceIndicator:not([hidden]){display:inline-flex!important;flex:none;align-items:center;gap:4px;padding:0 6px;min-height:26px;font-size:10px;border:1px solid currentColor;border-radius:13px;color:var(--accent,#a458ff);margin:0 2px;background:var(--haze,transparent)}
+#glassVoiceIndicator.recording{color:#fa626d}
+#glassVoiceIndicator .ic{width:13px;height:13px}
+#glassVoiceIndicator:focus-visible,.glassVoiceMic:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.bumperComposer .glassVoiceMic{min-width:32px;width:32px;padding:0}
+.glassVoiceSetup p{font-size:12px;line-height:1.55}
+.glassVoiceSetupActions{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.glassVoiceSetup details{font-size:11px}
+@media (max-width:950px){#glassVoiceLabel{display:none}#glassVoiceIndicator:not([hidden]){width:26px;padding:0;justify-content:center}}
+@media(forced-colors:active){#glassVoiceIndicator.recording{color:Highlight;border:2px solid Highlight}}

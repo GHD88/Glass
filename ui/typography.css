@@ -19,14 +19,14 @@ body:not([data-interface-font=system]) :is(button,input,select,textarea,#address
 .pc04:not(.private)[data-theme=Clay]:before{background:linear-gradient(#1b100d99,#1b1411cd),var(--wall) center/cover no-repeat}
 html:not(.daylight) .pc04:not(.private).darkClayWall[data-theme=Clay]:before{background:linear-gradient(#1b100d0d,#1b141125),var(--wall) center/cover no-repeat}
 .pc04:not(.private)[data-theme=Clay] .brand img{filter:hue-rotate(117deg) saturate(.57)}
-html.daylight .pc04:not(.private)[data-theme=Clay]{--base:#efe7db;--surface:#fbf6ee;--ink:#30251f;--muted:#655044;--panel:#fffaf2;--tint:#8c402b;--line:#b5876a55;--haze:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--ink)}
-html.daylight .pc04:not(.private)[data-theme=Clay]:before{background:linear-gradient(#fffdf554,#f7eee336),var(--wall) center/cover no-repeat}
+html.daylight .pc04:not(.private)[data-theme=Clay]{--base:#ddd0bf;--surface:#e9ddcf;--ink:#30251f;--muted:#655044;--panel:#f0e7dc;--tint:#80462e;--line:#78543f38;--haze:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--ink)}
+html.daylight .pc04:not(.private)[data-theme=Clay]:before{background:var(--wall) center/cover no-repeat}
 html.daylight .pc04:not(.private)[data-theme=Clay] :is(#home,#config){background-color:transparent}
-html.daylight .pc04:not(.private,.customWall,.living)[data-theme=Clay][data-arc-layout=classic] #home{background-image:linear-gradient(165deg,#fff6e912,#f4e3d11c)}
-html.daylight .pc04:not(.private)[data-theme=Clay] #config article{background:#fffaf3f2}
+html.daylight .pc04:not(.private,.customWall,.living)[data-theme=Clay][data-arc-layout=classic] #home{background-image:none}
+html.daylight .pc04:not(.private)[data-theme=Clay] #config article{background:var(--panel)}
 html.daylight .pc04:not(.private)[data-theme=Clay] :is(#strip,#rail,#bar){background:color-mix(in srgb,var(--surface) 96%,var(--accent))}
-html.daylight .pc04:not(.private)[data-theme=Clay] :is(.tile,.card,.tool,.pill,.circle,#search,#widgets section){background:linear-gradient(135deg,#fffdfaeb,#fff6e8ac);color:var(--ink)}
-html.daylight .pc04:not(.private)[data-theme=Clay] :is(.primary,#tickToggle,#sections button[aria-pressed=true],#modes button[aria-pressed=true],#services button[aria-pressed=true]){background:#98472e;color:#fff}
+html.daylight .pc04:not(.private)[data-theme=Clay] :is(.tile,.card,.tool,.pill,.circle,#search,#widgets section){background:linear-gradient(135deg,color-mix(in srgb,var(--panel) 94%,transparent),color-mix(in srgb,var(--surface) 81%,transparent));color:var(--ink)}
+html.daylight .pc04:not(.private)[data-theme=Clay] :is(.primary,#tickToggle,#sections button[aria-pressed=true],#modes button[aria-pressed=true],#services button[aria-pressed=true]){background:var(--tint);color:#fff}
 html:not(.daylight) .pc04:not(.private)[data-theme=Clay] #t stop:first-child{stop-color:#fff5e8}
 html:not(.daylight) .pc04:not(.private)[data-theme=Clay] #t stop:nth-child(2){stop-color:#ecccb4}
 html:not(.daylight) .pc04:not(.private)[data-theme=Clay] #t stop:nth-child(3){stop-color:#b87859}
@@ -38,5 +38,5 @@ html.daylight .pc04:not(.private)[data-theme=Clay] #t stop:nth-child(3){stop-col
 html.daylight .pc04:not(.private)[data-theme=Clay] #t stop:nth-child(4){stop-color:#b47758}
 html.daylight .pc04:not(.private)[data-theme=Clay] #t stop:nth-child(5){stop-color:#85523e}
 html.daylight .pc04:not(.private)[data-theme=Clay] #fx-vignette{background:radial-gradient(ellipse at 50% 42%,transparent 58%,#b28a6530 100%)}
-html.daylight .pc04:not(.private)[data-theme=Clay] #glassHoverTip{background:#fff9ef;color:#30251f;border-color:#ba906e80}
+html.daylight .pc04:not(.private)[data-theme=Clay] #glassHoverTip{background:var(--panel);color:var(--ink);border-color:#ba906e80}
 html.daylight .pc04:not(.private)[data-theme=Clay] #gridTabs .mini em{background:#684936;color:white}

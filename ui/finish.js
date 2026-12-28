@@ -96,7 +96,7 @@ function overview(){
     input.value=query;
     function show(){
         const q=input.value.trim().toLowerCase();
-        const matches=[...tabs].filter(([,t])=>((t.home?'Новая вкладка':t.title)+' '+t.uri).toLowerCase().includes(q));
+        const matches=userTabEntries().filter(([,t])=>((t.home?'Новая вкладка':t.title)+' '+t.uri).toLowerCase().includes(q));
         bar.dataset.index=selected;
         filters.forEach(([label,test],i)=>{
             const b=bar.children[i];

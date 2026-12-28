@@ -12,7 +12,7 @@ let batch=0,chosen=[],candidateTabs=[];
 const localAI={models:[],model:'',turns:[],busy:false,status:'',question:''};
 function pickTabs(){
     batch++;
-    candidateTabs=[...tabs].filter(([id,t])=>!t.home&&!t.config&&!t.isLoading&&!t.lazy&&web(t.uri))
+    candidateTabs=userTabEntries().filter(([id,t])=>!t.home&&!t.config&&!t.isLoading&&!t.lazy&&web(t.uri))
         .map(([id,t])=>({id,uri:t.uri,title:t.title}));
     const list=candidateTabs.map(t=>`<label class="pick"><input type="checkbox" value="${t.id}" ${t.id===activeTabId?'checked':''}>${ico('globe')}<span>${h(t.title)}<small>${h(domain(t.uri))}</small></span></label>`).join('');
     dialog('pickTabs','Сравнить вкладки','columns-2',`<p>Выберите от двух до четырёх загруженных страниц. В черновик попадут заголовки, домены и до 2 800 символов с каждой страницы.</p><label class="compareStyle">Как сравнить<select id="compareStyle"><option>Основные отличия</option><option>Цены и условия</option><option>Проверка фактов</option><option>Краткое резюме</option><option>Даты и цифры</option></select></label>${list}

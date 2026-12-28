@@ -38,6 +38,7 @@ function host(message,args={}){
     else if(window.GlassAndroid)window.GlassAndroid.postMessage(JSON.stringify(packet));
 }
 function receive({message,args}){
+    if(window.glassVoice?.event(message,args))return;
     if(isDesktop&&message==='privateLayout'&&incognito){glassArc.matchLayout(args.style);return}
     if(isDesktop&&message==='dismissPageChat'){
         dismissOutsideChat();
@@ -81,10 +82,11 @@ function receive({message,args}){
         const t=tabs.get(args.tabId);
         if(!t)return;
         const intent=t.popupIntent;
-        if(args.blank&&intent){
+        if(args.blank&&(intent||args.discardPopup)){
             const wasActive=activeTabId===args.tabId;
+            const source=intent?.opener||args.sourceTab;
             closeTab(args.tabId,false);
-            if(wasActive&&tabs.has(intent.opener))switchToTab(intent.opener);
+            if(wasActive&&tabs.has(source))switchToTab(source);
             return;
         }
         delete t.failure;delete t.popupIntent;
@@ -139,6 +141,7 @@ function position(){
         if(!modal||isFlyout()){if(isFlyout()){r('dialog',0);r('sideMenu',0)} else if(isDesktop&&!$('addressMatches').hidden)r('addressMatches',0);if(dual)pair.forEach((id,i)=>r('view'+i,id));else if(!active()?.failure)r('page',activeTabId);r('chat',paired?-1:provider());if(paired)r('chat2',-2)}
         const escape=isDesktop&&(focusMode||!$('side').hidden||libraryType!==''||!!modal);
         const keep=isDesktop?(dual?pair:[activeTabId]):[];
+        if(isDesktop)updateAiPageScope(rects);
         const shape=JSON.stringify([rects,escape,keep]);
         if(shape!==lastRects){host('layout',{rects,escape,keep});lastRects=shape}
     });
@@ -525,7 +528,7 @@ function act(action,arg=''){
         if(type==='favorites')removeFavorite(items[n].uri,()=>{if(t.uri===items[n].uri)t.isFavorite=false;updateStar();listSaved(type)});
         else removeHistoryItem(items[n].id,()=>listSaved(type));break;
     }
-    case 'tablist':dialog('tablist','Все вкладки','panels-top-left',[...tabs].map(([key,v])=>`<div class="line">${row('switch',v.home?'house':'globe',v.home?'Новая вкладка':v.title,key,key===id?'Текущая':'')}${button('closeOne','x','Закрыть',key)}</div>`).join('')+row('new','plus','Новая вкладка','','Ctrl+T')+(recentlyClosed.length?row('restore','rotate-ccw','Открыть закрытую вкладку','','Ctrl+Shift+T'):''));break;
+    case 'tablist':dialog('tablist','Все вкладки','panels-top-left',userTabEntries().map(([key,v])=>`<div class="line">${row('switch',v.home?'house':'globe',v.home?'Новая вкладка':v.title,key,key===id?'Текущая':'')}${button('closeOne','x','Закрыть',key)}</div>`).join('')+row('new','plus','Новая вкладка','','Ctrl+T')+(recentlyClosed.length?row('restore','rotate-ccw','Открыть закрытую вкладку','','Ctrl+Shift+T'):''));break;
     case 'glassAccount':if(isDesktop&&!incognito)accountPanel();break;
     case 'feedback':if(isDesktop)feedbackDialog();break;
     case 'spaces':dialog('spaces','Пространства','layers',pref.spaces.map((s,i)=>`<div class="line">${row('space','folder',s.title,i,i===pref.space?'Выбрано':'')}${button('renameSpace','pencil','Изменить',i)}${pref.spaces.length>1?button('removeSpace','trash-2','Удалить',i):''}</div>`).join('')+row('newSpace','plus','Создать пространство')+'<p>У каждого пространства свои ярлыки и группы. '+(isDesktop?'Вкладки разделены по пространствам.':'')+' История, закладки и входы на сайты общие.</p>');break;
@@ -558,7 +561,7 @@ function act(action,arg=''){
     case 'editLink':edit('site',n);break;
     case 'removeLink':items.splice(n,1);changed();if(items===space().quick)quickList();else group(groupId);break;
     case 'menu':dialog('menu','Меню','ellipsis',[
-        ['new','plus','Новая вкладка','','Ctrl+T'],...(isDesktop?[['incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито','','Ctrl+Shift+N'],['overview','layout-grid','Обзор вкладок','',tabs.size],['settings','settings','Настройки браузера']]:[['tablist','panels-top-left','Все вкладки','',tabs.size]]),
+        ['new','plus','Новая вкладка','','Ctrl+T'],...(isDesktop?[['incognito','hat-glasses',incognito?'Обычный режим':'Инкогнито','','Ctrl+Shift+N'],['overview','layout-grid','Обзор вкладок','',userTabEntries().length],['settings','settings','Настройки браузера']]:[['tablist','panels-top-left','Все вкладки','',tabs.size]]),
         ...(isDesktop?[['prompt','file-text-sparkles','Обсудить с ИИ','','Ctrl+Shift+S']]:[]),['providers','sparkles','Ассистент','',aiName(provider())],['themes','palette','Темы','',pref.theme.name],
         ['quickList','layout-grid','Быстрый доступ'],['groups','folder-open','Группы вкладок'],['favorites','bookmark','Закладки','','Ctrl+B'],['history','history','История','','Ctrl+H'],
         ...(!document.body.classList.contains('mobile')?[['downloads','download','История загрузок','','Ctrl+J']]:[]),

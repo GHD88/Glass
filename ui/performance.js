@@ -53,10 +53,10 @@ function renderTasks(data){
     const pct=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1})+' %';
     $('ram').textContent=mb(ps.reduce((n,p)=>n+p.bytes,0));
     $('usageCpu').textContent=ps.some(p=>p.cpu>=0)?pct(ps.reduce((n,p)=>n+Math.max(0,p.cpu),0)):'…';
-    $('nap').textContent=data.states.filter(t=>t.asleep&&t.id>0).length+' / '+tabs.size;
+    $('nap').textContent=data.states.filter(t=>t.asleep&&t.id>0&&!tabs.get(t.id)?.popupIntent).length+' / '+userTabEntries().length;
     $('policy').textContent=pref.pc.eco?'Фоновые вкладки засыпают через 2 минуты. Анимации и новые превью отключены.':'Автосон'+(pref.pc.rest?' через '+pref.pc.rest+' мин':' выключен')+'. Звук и загрузки не прерываются.';
     let count=0;
-    const html=[...tabs].map(([id,t])=>{
+    const html=userTabEntries().map(([id,t])=>{
         const state=states.get(id),p=proc.get(state?.pid);
         const status=state?.asleep?'Во сне':state?.visible||id===activeTabId?'На экране':state?.busy?(state.reason||'Занята'):t.lazy?'Отложена':!state?'Внутренняя':'В фоне';
         const shared=p&&data.states.some(s=>s.id!==id&&s.pid===p.pid);

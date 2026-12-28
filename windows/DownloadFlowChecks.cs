@@ -30,15 +30,16 @@ sealed partial class Glass{
         foreach(var d in downloads.Values)Log("Transfer state "+d.op.State+" reason "+d.op.InterruptReason+" bytes "+d.op.BytesReceived);throw new InvalidOperationException("Download transfer wait: "+downloads.Count);
     }
     async Task CheckDownloadFlow(CoreWebView2 core,string selector,string button,int expectedCount,string name){
-        await Eval("window.qaStart=activeTabId;window.qaTabCount=tabs.size;window.qaSource=active().uri;window.qaSawFocusChange=false");
+        await Eval("window.qaStart=activeTabId;window.qaTabCount=tabs.size;window.qaSource=active().uri;window.qaSawFocusChange=false;window.qaVisibleCount=userTabEntries().length;window.qaSawPopup=false");
         await MiddleClick(core,ClickPoint(selector),button);
         for(int i=0;i<100;i++){
             if(await Eval("activeTabId!==qaStart")=="true")await Eval("qaSawFocusChange=true");
+            if(await Eval("userTabEntries().length!==qaVisibleCount||[...tabs].some(([id,t])=>t.popupIntent&&!!$('tab-'+id))")=="true")await Eval("qaSawPopup=true");
             if(downloads.Count>=expectedCount&&downloads.Values.Count(x=>x.op.State==CoreWebView2DownloadState.Completed)>=expectedCount&&await Eval("tabs.size===qaTabCount")=="true")break;
             await Task.Delay(100);
         }
         await WaitTransfer(expectedCount);
-        await AssertUI(name,"!qaSawFocusChange&&activeTabId===qaStart&&tabs.size===qaTabCount&&active().uri===qaSource&&!active().failure&&!active().isLoading");
+        await AssertUI(name,"!qaSawFocusChange&&!qaSawPopup&&userTabEntries().length===qaVisibleCount&&activeTabId===qaStart&&tabs.size===qaTabCount&&active().uri===qaSource&&!active().failure&&!active().isLoading");
         foreach(var d in downloads.Values){
             Check("Download data is intact",File.Exists(d.op.ResultFilePath)&&File.ReadAllText(d.op.ResultFilePath)=="Glass test payload: inert, never executed");
         }
@@ -62,12 +63,13 @@ sealed partial class Glass{
         await CheckDownloadFlow(c,"#direct","left",1,"Direct download preserves original tab");
         await CheckDownloadFlow(c,"#popup","left",2,"Redirect target blank download never focuses new tab");
         await CheckDownloadFlow(c,"#middle","middle",3,"Middle download leaves no empty tab");
-        await Eval("window.qaStart=activeTabId;window.qaTabCount=tabs.size;window.qaSource=active().uri;window.qaSawFocusChange=false");
+        await Eval("window.qaStart=activeTabId;window.qaTabCount=tabs.size;window.qaSource=active().uri;window.qaSawFocusChange=false;window.qaVisibleCount=userTabEntries().length;window.qaSawPopup=false");
         await MiddleClick(c,ClickPoint("#danger"),"left");
-        for(int i=0;i<70;i++){if(await Eval("activeTabId!==qaStart")=="true")await Eval("qaSawFocusChange=true");await Task.Delay(100);}
+        for(int i=0;i<70;i++){if(await Eval("activeTabId!==qaStart")=="true")await Eval("qaSawFocusChange=true");
+            if(await Eval("userTabEntries().length!==qaVisibleCount||[...tabs].some(([id,t])=>t.popupIntent&&!!$('tab-'+id))")=="true")await Eval("qaSawPopup=true");await Task.Delay(100);}
         Check("Suspicious package not added to downloads",downloads.Count==3);
         Log("Cancel state "+await Eval("[qaSawFocusChange,activeTabId,qaStart,tabs.size,qaTabCount,active().uri===qaSource,!!active().failure]"));
-        await AssertUI("Canceled high-risk link stays original","!qaSawFocusChange&&activeTabId===qaStart&&tabs.size===qaTabCount&&active().uri===qaSource&&!active().failure");
+        await AssertUI("Canceled high-risk link stays original","!qaSawFocusChange&&!qaSawPopup&&userTabEntries().length===qaVisibleCount&&activeTabId===qaStart&&tabs.size===qaTabCount&&active().uri===qaSource&&!active().failure");
         await Task.Delay(1200);
         Check("Detached download views released",detachedDownloads.Count==0);
         Check("Direct, middle and redirected download use source page origin",downloads.Values.All(d=>d.sourceOrigin=="https://download-fixture.invalid"));

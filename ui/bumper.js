@@ -45,13 +45,48 @@ const glassBumper=(()=>{
         }catch{}
     }
     let seq=-3500000;
-    const newState=()=>({turns:persistedTurns(),provider:preferredMode().provider,geminiConfigured:false,geminiConsent:false,geminiAuthorized:false,geminiStateKnown:false,geminiRestorePending:null,geminiQuestionPending:null,geminiMigrating:false,geminiOfflineResync:false,models:[],model:previousModel(preferredMode().provider),key:'',pending:null,context:null,confirm:null,tabChoices:[],intentChoices:null,plan:null,status:'',draft:'',generation:0});
-    let state=null,modePrivate=null;
+    const newState=()=>({turns:persistedTurns(),provider:preferredMode().provider,geminiConfigured:false,geminiConsent:false,geminiAuthorized:false,geminiStateKnown:false,geminiStateAt:0,geminiStatusFlight:null,geminiNeedsRestore:false,geminiRestorePending:null,geminiQuestionPending:null,geminiMigrating:false,geminiOfflineResync:false,models:[],model:previousModel(preferredMode().provider),key:'',pending:null,context:null,confirm:null,tabChoices:[],intentChoices:null,plan:null,status:'',draft:'',generation:0});
+    let state=null,modePrivate=null,geminiStatusSeq=0;
+    const geminiStateFreshMs=5000;
+    function clearGeminiStatus(s){
+        if(!s.geminiStatusFlight)return;
+        clearTimeout(s.geminiStatusFlight.timer);s.geminiStatusFlight=null;
+    }
+    // Native state replies belong to the exact latest command. Read-only
+    // restores coalesce; provider/key/permission changes supersede older reads.
+    function sendGeminiState(s,command,args={},invalidate=true){
+        clearGeminiStatus(s);
+        if(incognito)return;
+        if(invalidate){s.geminiStateKnown=false;s.geminiAuthorized=false;s.geminiStateAt=0;}
+        const flight={id:++geminiStatusSeq,command,timer:null};
+        s.geminiStatusFlight=flight;
+        // Native key and remove dialogs may remain open until the user decides.
+        if(command!=='bumperGeminiConfigure'&&command!=='bumperGeminiRemove'){
+            flight.timer=setTimeout(()=>{
+                if(state!==s||s.geminiStatusFlight!==flight)return;
+                s.geminiStatusFlight=null;s.geminiStateKnown=false;s.geminiAuthorized=false;s.geminiStateAt=0;s.geminiMigrating=false;
+                const restore=!!s.geminiRestorePending;s.geminiRestorePending=null;
+                if(s.geminiQuestionPending)cancelGeminiQuestion(s,true);
+                if(restore||panelOpen()&&s.provider==='gemini')status('Не удалось проверить сохранённые настройки Gemini. Повторите запрос.');
+                drawModels();drawReview();
+            },5000);
+        }
+        host(command,{...args,stateRequest:flight.id});
+    }
+    function requestGeminiState(s){
+        if(incognito||s.geminiStatusFlight||s.geminiStateKnown&&!s.geminiNeedsRestore&&Date.now()-s.geminiStateAt<geminiStateFreshMs)return;
+        sendGeminiState(s,'bumperGeminiStatus');
+    }
+    function syncGeminiOffline(s){
+        const value=incognito||s.provider==='ollama';
+        if(incognito)host('bumperOfflineMode',{offline:true});
+        else sendGeminiState(s,'bumperOfflineMode',{offline:value});
+    }
     function S(){
         if(!state||modePrivate!==incognito){
-            if(state?.pending)cancelRequest(state.pending);
+            if(state){clearGeminiStatus(state);if(state.pending)cancelRequest(state.pending);}
             modePrivate=incognito;state=newState();
-            host('bumperOfflineMode',{offline:incognito||state.provider==='ollama'});
+            syncGeminiOffline(state);
         }
         return state;
     }
@@ -71,6 +106,7 @@ const glassBumper=(()=>{
         s.turns.push({role,text});s.turns=s.turns.slice(-30);
         if(saveTurn)remember();
         drawLog();
+        if(role==='assistant')window.glassVoice?.reply(text,speak);
     }
     function status(text){
         S().status=String(text||'');if($('bumperStatus'))$('bumperStatus').textContent=S().status;
@@ -98,6 +134,7 @@ const glassBumper=(()=>{
             '<div class="bumperMenuHeading">Чат</div><button type="button" id="bumperClear">'+ico('square-pen')+' Новый чат</button>'+
             '<button type="button" id="bumperModeToggle" aria-expanded="false" aria-controls="bumperModelPanel">'+ico('sparkles')+' Режим ИИ и модель</button>'+
             '<button type="button" id="bumperSettings">'+ico('settings')+' Персонализация</button>'+
+            (incognito?'':'<button type="button" class="glassVoiceControl" data-voice-action="wake" aria-pressed="false" hidden>'+ico('mic')+' <span class="voiceWakeLabel">Включить фразу «Гоша, слушай»</span></button><button type="button" class="glassVoiceControl" data-voice-action="setup" hidden>'+ico('settings')+' Локальное распознавание речи</button>')+
             '<button type="button" id="bumperPlan">'+ico('list-checks')+' Составить план действий</button>'+
             '<div class="bumperMenuHeading">Инструменты браузера</div>'+
             '<div class="bumperQuick">'+[
@@ -122,7 +159,7 @@ const glassBumper=(()=>{
             '<div id="bumperLog" class="bumperLog" role="log" aria-live="polite"></div>'+
             '<div id="bumperIntentChoices" role="group" aria-label="Варианты ответа" hidden></div><div id="bumperChoices" hidden></div><div id="bumperConfirmation" hidden></div><div id="bumperReview" hidden></div><div id="bumperPlanReview" hidden></div></div>'+
             '<form id="bumperForm"><label for="bumperInput" class="bumperSr">Сообщение помощнику</label><textarea id="bumperInput" rows="2" maxlength="12000" placeholder="Напиши Бамперу…"></textarea>'+
-            '<div class="bumperComposer"><small>Shift + Enter — новая строка</small><span class="grow"></span><button id="bumperCancel" hidden type="button" title="Остановить запрос">'+ico('square')+'</button><button id="bumperSend" class="primary" type="submit" title="Отправить" aria-label="Отправить">'+ico('arrow-up')+'</button></div></form>'+
+            '<div class="bumperComposer"><small>Shift + Enter — новая строка</small><span class="grow"></span><button type="button" class="glassVoiceControl glassVoiceMic" data-voice-action="chat" aria-label="Голосовой ввод сообщения" title="Голосовой ввод сообщения" aria-pressed="false" hidden>'+ico('mic')+'</button><button id="bumperCancel" hidden type="button" title="Остановить запрос">'+ico('square')+'</button><button id="bumperSend" class="primary" type="submit" title="Отправить" aria-label="Отправить">'+ico('arrow-up')+'</button></div></form>'+
             '<p id="bumperStatus" role="status"></p><input id="bumperPdfFile" type="file" accept=".pdf,application/pdf" hidden><input id="bumperImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></section>';
     }
     function open(){
@@ -130,11 +167,10 @@ const glassBumper=(()=>{
         assistantView('bumper',provider(),ui());
         if(!panelOpen())return;
         bind();drawLog();drawReview();drawConfirm();drawChoices();drawIntentChoices();drawPlan();drawModels();
-        host('bumperOfflineMode',{offline:offline()});
-        if(!incognito){S().geminiStateKnown=false;host('bumperGeminiStatus',{});drawModels();drawReview()}
+        if(!incognito){requestGeminiState(S());drawModels();drawReview()}
         if(S().provider==='ollama'&&S().model&&!S().models.length)loadModels();
         $('bumperInput').value=S().draft;
-        status(S().status||'');
+        status(S().status||'');window.glassVoice?.render();
     }
     function bind(){
         const s=S();
@@ -177,14 +213,13 @@ const glassBumper=(()=>{
         $('bumperProvider').onchange=e=>{
             clearPending();s.key='';s.gatewayConsent=false;s.geminiAuthorized=false;s.geminiStateKnown=false;s.geminiRestorePending=null;
             s.provider=!incognito&&['gateway','gemini'].includes(e.target.value)?e.target.value:'ollama';s.models=[];s.model=previousModel(s.provider);rememberMode(s);
-            host('bumperOfflineMode',{offline:offline()});
-            if(s.provider==='gemini')host('bumperGeminiStatus',{});
+            s.geminiOfflineResync=false;s.geminiMigrating=false;syncGeminiOffline(s);
             if(s.confirm?.kind==='siteTranslate'){s.confirm=null;drawConfirm()}
             if($('bumperGatewayKey'))$('bumperGatewayKey').value='';if($('bumperGatewayConsent'))$('bumperGatewayConsent').checked=false;
             drawModels();drawReview();status('Выберите модель. Запрос ещё не отправлен.');
         };
-        $('bumperGeminiConfigure').onclick=()=>{cancelGeminiQuestion(s,true);if(!incognito&&s.provider==='gemini'&&!s.pending)host('bumperGeminiConfigure',{})};
-        $('bumperGeminiRemove').onclick=()=>{cancelGeminiQuestion(s,true);if(!incognito&&s.provider==='gemini'&&!s.pending)host('bumperGeminiRemove',{})};
+        $('bumperGeminiConfigure').onclick=()=>{cancelGeminiQuestion(s,true);if(!incognito&&s.provider==='gemini'&&!s.pending){s.geminiRestorePending=null;s.geminiMigrating=false;sendGeminiState(s,'bumperGeminiConfigure');drawModels();drawReview()}};
+        $('bumperGeminiRemove').onclick=()=>{cancelGeminiQuestion(s,true);if(!incognito&&s.provider==='gemini'&&!s.pending){s.geminiRestorePending=null;s.geminiMigrating=false;sendGeminiState(s,'bumperGeminiRemove');drawModels();drawReview()}};
         $('bumperGeminiConsent').onchange=e=>{
             cancelGeminiQuestion(s,true);
             const allow=e.target.checked===true&&s.geminiConfigured===true&&!incognito&&s.provider==='gemini';
@@ -193,23 +228,25 @@ const glassBumper=(()=>{
             // because the shell has a key or a previously chosen model.
             s.geminiConsent=false;s.geminiAuthorized=false;s.geminiStateKnown=false;
             try{localStorage.removeItem(modeKey+'.enabled')}catch{}
-            host('bumperGeminiAllow',{allowed:allow});drawModels();drawReview();
+            s.geminiRestorePending=null;s.geminiMigrating=false;sendGeminiState(s,'bumperGeminiAllow',{allowed:allow});drawModels();drawReview();
         };
         if($('bumperGatewayKey')){$('bumperGatewayKey').value=s.key;$('bumperGatewayKey').oninput=e=>{s.key=e.target.value.slice(0,512)}}
         if($('bumperGatewayConsent')){$('bumperGatewayConsent').checked=!!s.gatewayConsent;$('bumperGatewayConsent').onchange=e=>{s.gatewayConsent=e.target.checked;if(!s.gatewayConsent&&s.pending?.provider==='gateway')clearPending();drawModels();drawReview()}}
         $('bumperModels').onclick=loadModels;
-        $('bumperModel').onchange=e=>{s.model=e.target.value;rememberMode(s);if(geminiReady(s)&&s.model)host('bumperGeminiSelectModel',{model:s.model});drawModels();drawReview()};
+        $('bumperModel').onchange=e=>{s.model=e.target.value;rememberMode(s);if(geminiReady(s)&&s.model)sendGeminiState(s,'bumperGeminiSelectModel',{model:s.model},false);drawModels();drawReview()};
         $('bumperPdfFile').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readPdf(file)};
         $('bumperImageFile').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(file)readImage(file)};
     }
     function drawModels(){
         if(!panelOpen())return;
+        updateAiPageScope();
         const s=S(),gateway=s.provider==='gateway',gemini=s.provider==='gemini';
         $('bumperProvider').value=s.provider;
         $('bumperGateway').hidden=!gateway;$('bumperGemini').hidden=!gemini;$('bumperOfflineHelp').hidden=!offline();
         $('bumperGeminiState').textContent=s.geminiConfigured?'Ключ настроен':'Ключ не настроен';
-        $('bumperGeminiConfigure').disabled=!!s.pending;$('bumperGeminiRemove').disabled=!!s.pending||!s.geminiConfigured;
-        $('bumperGeminiConsent').checked=s.geminiConsent;$('bumperGeminiConsent').disabled=!s.geminiConfigured;
+        const keyBusy=['bumperGeminiConfigure','bumperGeminiRemove'].includes(s.geminiStatusFlight?.command);
+        $('bumperGeminiConfigure').disabled=!!s.pending||keyBusy;$('bumperGeminiRemove').disabled=!!s.pending||keyBusy||!s.geminiConfigured;
+        $('bumperGeminiConsent').checked=s.geminiConsent;$('bumperGeminiConsent').disabled=keyBusy||!s.geminiConfigured;
         $('bumperModel').innerHTML=s.models.length?s.models.map(m=>'<option value="'+h(m)+'"'+(s.model===m?' selected':'')+'>'+h(m)+'</option>').join(''):'<option value="">Не выбрана</option>';
         $('bumperModel').disabled=!!s.pending||!s.models.length;
         $('bumperModels').disabled=!!s.pending||(gateway&&(!s.gatewayConsent||incognito))||(gemini&&!geminiReady(s));
@@ -239,6 +276,7 @@ const glassBumper=(()=>{
     // Called when the assistant is hidden, the user navigates to another
     // assistant mode, or a library takes over. Never preserve gateway keys.
     function leave(preserveDraft=false){
+        window.glassVoice?.cancelReply(true);
         if(!state)return;
         cancelGeminiQuestion(state,preserveDraft);clearPending();state.key='';state.gatewayConsent=false;state.geminiRestorePending=null;
         if(state.provider==='gateway')state.models=[];
@@ -536,7 +574,7 @@ const glassBumper=(()=>{
         s.geminiQuestionPending=p;s.context.direct=true;drawReview();
         status('Восстанавливаю сохранённое подключение Gemini…');
         p.timer=setTimeout(()=>{if(state!==s||s.geminiQuestionPending!==p)return;cancelGeminiQuestion(s,true);status('Не удалось проверить сохранённое подключение. Повторите отправку.');},5000);
-        host('bumperGeminiStatus',{});
+        requestGeminiState(s);
     }
     function finishGeminiQuestion(s){
         const p=s.geminiQuestionPending;if(!p)return;
@@ -547,9 +585,9 @@ const glassBumper=(()=>{
         status(s.provider==='gemini'&&s.geminiConfigured&&!s.geminiConsent?'Gemini отключён. Откройте ⋯ → Режим ИИ и модель.':'Подключите модель и отправьте вопрос. Он остался в строке чата.');
     }
     function handle(q,fromComposer=false){
-        const s=S();cancelGeminiQuestion(s);if(s.pending){if(fromComposer)prefill(q);return status('Дождитесь окончания операции')}
+        const s=S();cancelGeminiQuestion(s);s.geminiRestorePending=null;if(s.pending){window.glassVoice?.cancelReply();if(fromComposer)prefill(q);return status('Дождитесь окончания операции')}
         s.generation++;s.confirm=null;s.tabChoices=[];s.intentChoices=null;s.context=null;s.plan=null;s.pageInteraction=null;drawConfirm();drawChoices();drawIntentChoices();drawReview();drawPlan();
-        const intent=parse(q,name());add('user',q);
+        const intent=parse(q,name());window.glassVoice?.beginReply(q,intent);add('user',q);
         switch(intent.type){
             case 'new':createNewTab(true);add('assistant','Открыл новую вкладку.');break;
             case 'navigate':createNewTab(true,intent.uri);add('assistant','Открыл '+intent.uri);break;
@@ -611,7 +649,8 @@ const glassBumper=(()=>{
         }
     }
     function quick(k){
-        const s=S();cancelGeminiQuestion(s);if(s.pending)return;
+        window.glassVoice?.cancelReply();
+        const s=S();cancelGeminiQuestion(s);s.geminiRestorePending=null;if(s.pending)return;
         s.generation++;s.confirm=null;s.tabChoices=[];s.intentChoices=null;s.plan=null;s.pageInteraction=null;drawConfirm();drawChoices();drawIntentChoices();drawPlan();
         if(k==='video')return video();
         if(k==='pdf')return $('bumperPdfFile')?.click();
@@ -646,8 +685,8 @@ const glassBumper=(()=>{
         url.search='';url.hash='';
         s.context=null;drawReview();
         if(s.provider==='gemini'&&!s.geminiStateKnown){
-            s.geminiRestorePending={id,uri:active().uri};
-            host('bumperGeminiStatus',{});
+            s.geminiRestorePending={id,uri:active().uri,generation:s.generation};
+            requestGeminiState(s);
             return status('Восстанавливаю сохранённые настройки Gemini…');
         }
         if(s.provider!=='gemini'||!geminiReady(s)){
@@ -694,6 +733,7 @@ const glassBumper=(()=>{
     }
     function drawReview(){
         if(!panelOpen())return;
+        updateAiPageScope();
         const s=S(),c=s.context,box=$('bumperReview');box.hidden=!c;box.innerHTML='';
         if(!c)return; if(c.direct&&(s.pending||s.geminiQuestionPending||c.kind==='link')){box.hidden=true;return;}
         const modelReady=!s.pending&&!!s.model&&s.models.includes(s.model)&&(s.provider!=='gateway'||(!incognito&&s.gatewayConsent&&!c.image))&&(s.provider!=='gemini'||geminiReady(s));
@@ -740,10 +780,10 @@ const glassBumper=(()=>{
     let voiceRequest=0;
     function stopSpeech(){if(voiceRequest){voiceRequest=0;host('bumperSpeechStop',{})}}
     function speak(text){
-        stopSpeech();const value=String(text||'').trim().slice(0,12000);
+        stopSpeech();const value=String(text||'').trim().slice(0,10000);
         if(!value)return status('Нет текста для озвучивания.');
         const ru=/[\u0400-\u04ff]/.test(value);
-        voiceRequest=next();status('Озвучиваю установленным голосом Windows…');
+        voiceRequest=next();status('Озвучиваю голосом Гоши…');
         host('bumperSpeechPlay',{request:voiceRequest,text:value,language:ru?'ru-RU':'en-US'});
     }
     async function fileImage(file,max=1600,limit=8000000){
@@ -787,18 +827,19 @@ const glassBumper=(()=>{
     function event(message,a){
         if(message==='bumperGeminiState'){
             if(incognito)return true;
-            const s=S();
-            // The status/online requests on open may produce several ordered
-            // broadcasts before legacy migration completes. Do not consume a
-            // pending user-initiated summary until its migration has answered.
-            if(s.geminiMigrating&&a?.migrationDone!==true)return true;
-            s.geminiMigrating=false;
+            const s=state;
+            if(!s||modePrivate!==incognito||!s.geminiStatusFlight||a?.stateRequest!==s.geminiStatusFlight.id)return true;
+            // Delayed state from an old mode, permission or credential action
+            // must never re-enable access, replay a draft or replace the model.
+            clearGeminiStatus(s);s.geminiMigrating=false;
+            s.geminiStateAt=Date.now();
             s.geminiConfigured=a?.configured===true;
             s.geminiConsent=s.geminiConfigured&&a?.consent===true;
             s.geminiAuthorized=s.geminiConsent&&a?.allowed===true;
             s.geminiStateKnown=true;
             const saved=typeof a?.model==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,159}$/.test(a.model)?a.model:'';
             const explicitMode=hasExplicitMode();
+            s.geminiNeedsRestore=!explicitMode&&s.geminiConsent&&!!saved&&!panelOpen();
             // Native settings survive even a cleared shell cache or replaced
             // update payload. Never override an explicit local-only selection,
             // or select a network service from the presence of its key alone.
@@ -807,7 +848,7 @@ const glassBumper=(()=>{
             }
             if(s.provider==='gemini'&&a?.offline===true&&!s.geminiOfflineResync){
                 s.geminiStateKnown=false;s.geminiOfflineResync=true;
-                host('bumperOfflineMode',{offline:false});
+                syncGeminiOffline(s);
                 drawModels();drawReview();return true;
             }
             if(a?.offline!==true)s.geminiOfflineResync=false;
@@ -816,25 +857,25 @@ const glassBumper=(()=>{
             if(a?.legacy===true&&s.provider==='gemini'&&panelOpen()){
                 let enabled=false;
                 try{enabled=localStorage.getItem(modeKey+'.enabled')==='true';localStorage.removeItem(modeKey+'.enabled')}catch{}
-                if(enabled){s.geminiStateKnown=false;s.geminiMigrating=true;host('bumperGeminiAllow',{allowed:true,migrate:true});return true}
+                if(enabled){s.geminiMigrating=true;sendGeminiState(s,'bumperGeminiAllow',{allowed:true,migrate:true});return true}
             }
             if(!s.geminiConfigured){
                 s.geminiConsent=false;s.geminiAuthorized=false;
                 if(s.provider==='gemini'){if(s.pending?.provider==='gemini')clearPending();s.models=[];s.model=''}
             }else if(s.provider==='gemini'){
                 if(saved){s.model=saved;if(!s.models.includes(saved))s.models=[saved];rememberMode(s);}
-                else if(geminiReady(s)&&s.model&&!s.models.includes(s.model)){s.models=[s.model];host('bumperGeminiSelectModel',{model:s.model})}
+                else if(geminiReady(s)&&s.model&&!s.models.includes(s.model)){s.models=[s.model];sendGeminiState(s,'bumperGeminiSelectModel',{model:s.model},false)}
             }
             drawModels();drawReview();
             if(s.geminiQuestionPending){finishGeminiQuestion(s);return true;}
             const wanted=s.geminiRestorePending;s.geminiRestorePending=null;
-            if(wanted&&panelOpen()&&wanted.id===activeTabId&&tabs.get(wanted.id)?.uri===wanted.uri&&aiPageAccess){
+            if(wanted&&panelOpen()&&wanted.generation===s.generation&&wanted.id===activeTabId&&tabs.get(wanted.id)?.uri===wanted.uri&&aiPageAccess){
                 summarizeLink(wanted.id);return true;
             }
             return true;
         }
         if(message==='bumperSpeechResult'){
-            if(a?.request===voiceRequest){if(a.error){voiceRequest=0;status(a.error)}else status(a.text||'Озвучивание запущено установленным голосом Windows.')}
+            if(a?.request===voiceRequest){if(a.error){voiceRequest=0;status(a.error)}else status(a.text||'Озвучивание запущено голосом Гоши.')}
             return true;
         }
         if(message==='bumperContextDirect'){
@@ -863,7 +904,7 @@ const glassBumper=(()=>{
             s.models=Array.isArray(a.models)?[...new Set(a.models.filter(m=>typeof m==='string'&&m.length<=200))].slice(0,100):[];
             const previous=s.model;
             s.model=s.models.includes(previous)?previous:s.models[0]||'';rememberMode(s);
-            if(p.provider==='gemini'&&s.model&&geminiReady(s))host('bumperGeminiSelectModel',{model:s.model});
+            if(p.provider==='gemini'&&s.model&&geminiReady(s))sendGeminiState(s,'bumperGeminiSelectModel',{model:s.model},false);
             if(p.afterCheck&&p.afterCheck===s.model&&s.context?.direct){modelSend();return true}
             status(s.models.length?'Модели доступны. Выберите подходящую.':'Доступных моделей нет.');
         }else if(p.kind==='context'){
@@ -929,10 +970,22 @@ const glassBumper=(()=>{
         if(state.context?.meta?.tabId)state.context=null;
         if(panelOpen()){drawReview();drawModels();status('Чтение вкладок выключено')}
     }
+    // UI indicator only; never obtain page text or start a model request here.
+    function pageScopeState(id,uri){
+        if(!state||modePrivate!==incognito||incognito||!aiPageAccess||!panelOpen())return '';
+        const p=state.pending,c=state.context;
+        if(p&&['context','imageCapture'].includes(p.kind)&&p.tabId===id&&p.uri===uri)return 'Чтение по запросу';
+        if(p?.byLink&&c?.kind==='link'&&c.meta?.tabId===id){
+            try{const u=new URL(uri);u.hash='';u.search='';if(c.link===u.href)return 'Запрос по ссылке';}catch{}
+        }
+        if(c?.meta?.tabId!==id||c.meta.uri!==uri)return '';
+        if(p&&['model','imageChat','plan'].includes(p.kind))return 'Запрос к модели';
+        return 'Материал в чате';
+    }
     function keepOpenForPageInteraction(){
         if(!state||!aiPageAccess)return false;
         const p=state.pageInteraction||(['context','imageCapture'].includes(state.pending?.kind)?state.pending:null);
         return !!p&&p.tabId===activeTabId&&tabs.get(p.tabId)?.uri===p.uri;
     }
-    return {action,event,open,leave,name,parse,parsePlan,safeDestination,handle,quick,appearance,prefill,offline,revokePage,keepOpenForPageInteraction};
+    return {action,event,open,leave,name,parse,parsePlan,safeDestination,handle,quick,appearance,prefill,offline,revokePage,pageScopeState,keepOpenForPageInteraction};
 })();

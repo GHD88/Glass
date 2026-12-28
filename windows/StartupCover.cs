@@ -124,13 +124,13 @@ sealed partial class Glass {
     }
 
     sealed class StartupCover : Control {
-        const double LifetimeMs=2200,MotionMs=620;
+        const double MotionMs=620;
         readonly Stopwatch elapsed=Stopwatch.StartNew();
         readonly Timer clock=new Timer();
         readonly Bitmap logo;
         GraphicsPath logoMask;
         readonly bool motion=MotionAllowed();
-        bool finalFrameRequested,hasPainted;
+        bool hasPainted;
         float paintedProgress,paintedDpi;
         readonly Font lettering=new Font("Segoe UI Light",32,FontStyle.Regular,GraphicsUnit.Pixel);
         readonly Font caption=new Font("Segoe UI",13,FontStyle.Regular,GraphicsUnit.Pixel);
@@ -156,13 +156,15 @@ sealed partial class Glass {
             }catch(IOException){
                 if(fallback!=null)logo=fallback.ToBitmap();
             }
-            clock.Interval=motion?16:(int)LifetimeMs;
+            // The one startup visual remains until the real shell is ready.
+            // Finish animation on the stable brand frame and stop the timer,
+            // rather than hiding the cover on an arbitrary deadline.
+            clock.Interval=16;
             clock.Tick+=delegate{
-                if(elapsed.Elapsed.TotalMilliseconds>=LifetimeMs){
-                    clock.Stop();Hide();
-                } else if(motion&&!finalFrameRequested){finalFrameRequested=elapsed.Elapsed.TotalMilliseconds>=MotionMs;Invalidate();}
+                Invalidate();
+                if(elapsed.Elapsed.TotalMilliseconds>=MotionMs)clock.Stop();
             };
-            clock.Start();
+            if(motion)clock.Start();
         }
         protected override void OnPaintBackground(PaintEventArgs e){
             // The first pass of OnPaint fills the entire surface.
@@ -341,7 +343,7 @@ sealed partial class Glass {
         }
 
         internal Bitmap MakeHandoffFrame(){
-            if(!motion||!hasPainted||!Visible||elapsed.Elapsed.TotalMilliseconds>=LifetimeMs||Width<2||Height<2)return null;
+            if(!motion||!hasPainted||!Visible||Width<2||Height<2)return null;
             float limit=Math.Min(1f,Math.Min(900f/Width,620f/Height));
             var image=new Bitmap(Math.Max(1,(int)Math.Round(Width*limit)),Math.Max(1,(int)Math.Round(Height*limit)),PixelFormat.Format32bppPArgb);
             try{

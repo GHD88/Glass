@@ -24,35 +24,62 @@ function removeMarkPlacement(uri){
     barOrder=barOrder.filter(v=>v!==uri);
     saveArrangement(false);
 }
-// The normal bookmark database and workspace pins remain separate stores,
-// but every visible toolbar renders the same deduplicated top-level links.
-function topLevelMarks(){return bookmarkLinks.filter(v=>!markFolder(v.uri))}
-function quickOnBar(){
-    const marked=new Set(topLevelMarks().filter(v=>web(v.uri)).map(v=>new URL(v.uri).href));
-    const seen=new Set(marked);
-    return space().quick.map((link,index)=>({link,index})).filter(({link})=>{
-        if(!web(link.uri))return false;
-        const key=new URL(link.uri).href;if(seen.has(key))return false;seen.add(key);return true;
+// Both chrome surfaces use one projection of the two persistent collections.
+// Ordinary top-level bookmarks win over equivalent workspace links. No data
+// is merged or deleted: a hidden duplicate can reappear when its winner is
+// removed or moved into a folder.
+function orderedMarkItems(){
+    const rank=new Map(barOrder.map((id,i)=>[id,i]));
+    return [...folders,...bookmarkLinks].sort((a,b)=>(rank.get(a.id||a.uri)??-1)-(rank.get(b.id||b.uri)??-1));
+}
+function pinUri(uri){
+    try{return web(uri)?new URL(uri).href:''}catch{return ''}
+}
+function sharedPinEntries(all=orderedMarkItems()){
+    if(incognito)return [];
+    const marks=[],seen=new Set();
+    for(const v of all){
+        if(v.id){marks.push({act:'markFolder',arg:v.id,key:'folder:'+v.id,link:v});continue}
+        if(markFolder(v.uri))continue;
+        const key=pinUri(v.uri);
+        if(!key||seen.has(key))continue;
+        seen.add(key);
+        marks.push({act:'bookLink',arg:bookmarkLinks.indexOf(v),key:'link:'+key,link:v});
+    }
+    const quick=[];
+    space().quick.forEach((v,index)=>{
+        const key=pinUri(v.uri);
+        if(!key||seen.has(key))return;
+        seen.add(key);
+        quick.push({act:'quick',arg:index,key:'link:'+key,link:v});
     });
+    return [...quick,...marks];
+}
+function pinFocusKey(el){
+    const b=el?.closest?.('button');
+    return b?.dataset.pinKey||'';
+}
+function restorePinFocus(container,key,fallback=null){
+    if(key)([...container.querySelectorAll('button[data-pin-key]')].find(b=>b.dataset.pinKey===key)||fallback)?.focus({preventScroll:true});
 }
 function renderMarks(){
     const links=$('bookLinks');if(!links||incognito)return;
-    const rank=new Map(barOrder.map((id,i)=>[id,i]));
-    const all=[...folders,...bookmarkLinks].sort((a,b)=>(rank.get(a.id||a.uri)??-1)-(rank.get(b.id||b.uri)??-1));
+    const all=orderedMarkItems();
     barOrder=all.map(v=>v.id||v.uri);
-    const markup=quickOnBar().map(({link,index})=>'<button data-act="quick" data-arg="'+index+'" title="'+h(markTitle(link)+' · '+link.uri)+'" aria-label="'+h(markTitle(link))+'">'+siteMark(link)+'<span>'+h(markTitle(link))+'</span></button>').join('')+all.map(v=>{
-        if(v.id)return '<button draggable="true" data-act="markFolder" data-arg="'+v.id+'" title="'+h(v.name)+'">'+ico('folder')+'<span>'+h(v.name)+'</span></button>';
-        return markFolder(v.uri)?'':markButton(v);
+    const markup=sharedPinEntries(all).map(({act,arg,key,link})=>{
+        if(act==='markFolder')return '<button draggable="true" data-act="markFolder" data-arg="'+arg+'" data-pin-key="'+h(key)+'" title="'+h(link.name)+'">'+ico('folder')+'<span>'+h(link.name)+'</span></button>';
+        if(act==='bookLink')return markButton(link,key);
+        return '<button data-act="quick" data-arg="'+arg+'" data-pin-key="'+h(key)+'" title="'+h(markTitle(link)+' · '+link.uri)+'" aria-label="'+h(markTitle(link))+'">'+siteMark(link)+'<span>'+h(markTitle(link))+'</span></button>';
     }).join('');
     if(links.markMarkup!==markup){
-        const focused=links.contains(document.activeElement)?[document.activeElement.dataset.act,document.activeElement.dataset.arg]:null;
+        const focused=links.contains(document.activeElement)?pinFocusKey(document.activeElement):'';
         links.markMarkup=markup;links.innerHTML=markup;
-        if(focused)[...links.querySelectorAll('button')].find(b=>b.dataset.act===focused[0]&&b.dataset.arg===focused[1])?.focus({preventScroll:true});
+        restorePinFocus(links,focused);
     }
     window.glassArc?.renderPins();
 }
-function markButton(v){
-    return '<button draggable="true" data-act="bookLink" data-arg="'+bookmarkLinks.indexOf(v)+'" title="'+h(markTitle(v)+' · '+v.uri)+'">'+siteMark(v)+'<span>'+h(markTitle(v))+'</span></button>';
+function markButton(v,key='link:'+pinUri(v.uri)){
+    return '<button draggable="true" data-act="bookLink" data-arg="'+bookmarkLinks.indexOf(v)+'" data-pin-key="'+h(key)+'" title="'+h(markTitle(v)+' · '+v.uri)+'">'+siteMark(v)+'<span>'+h(markTitle(v))+'</span></button>';
 }
 function markTarget(node){
     const b=node?.closest('[data-act=bookLink],[data-act=markFolder]');
@@ -137,7 +164,7 @@ function markMenu(e){
         barOrder=[...folders,...bookmarkLinks].sort((a,b)=>(a.name||markTitle(a)).localeCompare(b.name||markTitle(b),'ru',{numeric:true})).map(v=>v.id||v.uri);
         saveArrangement();
     });
-    body+=entry('Скрыть панель · Ctrl+Shift+B','eye-off',toggleMarkBar);
+    body+=entry((pref.pc.hideMarks?'Показать':'Скрыть')+' классическую панель закладок · Ctrl+Shift+B',pref.pc.hideMarks?'eye':'eye-off',toggleMarkBar);
     dialog('markMenu',folder?.name||(item?markTitle(item):'Панель закладок'),'bookmark',body);
     $('dialog').querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{dismiss();actions[b.dataset.choice]()});
 }
@@ -166,7 +193,7 @@ function arrangeTools(){
     window.topbar?.place();
 }
 function toolSettings(){
-    return (!incognito?glassArc.settings():'')+'<h3>Верхняя панель</h3><div class="settings"><label class="setting">Панель закладок · Ctrl+Shift+B<input id="markVisible" type="checkbox" '+(pref.pc.hideMarks?'':'checked')+'></label>'+
+    return (!incognito?glassArc.settings():'')+'<h3>Верхняя панель</h3><div class="settings"><label class="setting">Панель закладок в классическом стиле · Ctrl+Shift+B<input id="markVisible" type="checkbox" '+(pref.pc.hideMarks?'':'checked')+'></label>'+
         '<div id="toolOrder"></div></div>';
 }
 function bindToolSettings(){

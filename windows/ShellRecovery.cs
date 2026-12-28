@@ -16,6 +16,7 @@ sealed partial class Glass {
     Timer shellWatch;
     Panel shellStatusPanel;
     Label shellStatusTitle,shellStatusDetail;
+    Button shellStatusClose;
     [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr window,IntPtr rect,IntPtr region,uint flags);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
     bool FrameIconic(){var frame=Frame;return frame.IsHandleCreated?IsIconic(frame.Handle):frame.WindowState==FormWindowState.Minimized;}
@@ -27,7 +28,11 @@ sealed partial class Glass {
             if(IsDisposed||Disposing||shellPresented||shellFailed){StopShellReadiness();return;}
             var elapsed=shellBoot.ElapsedMilliseconds;
             if(elapsed>=20000){FailShell("Интерфейс не ответил за 20 секунд.");return;}
-            if(elapsed>=2000&&shellStatusPanel==null)
+            // A normal startup already has a branded native cover. Never
+            // replace it just because initialization takes more than 2 seconds.
+            // The status panel is an accessible fallback only for modes which
+            // do not show that cover, or a genuine startup/renderer failure.
+            if(elapsed>=2000&&startupCover==null&&shellStatusPanel==null)
                 ShowShellStatus(false,"Glass загружается…","Готовим интерфейс. Это может занять несколько секунд.");
         };
         shellWatch.Start();
@@ -48,7 +53,7 @@ sealed partial class Glass {
     }
     void ClearShellStatus(){
         var status=shellStatusPanel;
-        shellStatusPanel=null;shellStatusTitle=null;shellStatusDetail=null;
+        shellStatusPanel=null;shellStatusTitle=null;shellStatusDetail=null;shellStatusClose=null;
         if(status!=null){surface.Controls.Remove(status);status.Dispose();}
     }
     void ShowShellStatus(bool failed,string title,string detail){
@@ -63,18 +68,21 @@ sealed partial class Glass {
             var brand=new Label{Text="GLASS",ForeColor=Color.FromArgb(190,153,245),Font=new Font("Segoe UI Light",34),AutoSize=true,Anchor=AnchorStyles.None,Margin=new Padding(8,8,8,22)};
             shellStatusTitle=new Label{ForeColor=Color.White,Font=new Font("Segoe UI",15,FontStyle.Bold),AutoSize=true,MaximumSize=new Size(420,0),TextAlign=ContentAlignment.MiddleCenter,Anchor=AnchorStyles.None};
             shellStatusDetail=new Label{ForeColor=Color.FromArgb(211,199,230),Font=new Font("Segoe UI",10),AutoSize=true,MaximumSize=new Size(420,0),TextAlign=ContentAlignment.MiddleCenter,Anchor=AnchorStyles.None,Margin=new Padding(6,14,6,16)};
-            var close=new Button{Text="Закрыть окно",AutoSize=true,MinimumSize=new Size(160,42),Anchor=AnchorStyles.None,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(74,41,116),ForeColor=Color.White,Margin=new Padding(8)};
-            close.FlatAppearance.BorderColor=Color.FromArgb(160,112,249);
-            close.Click+=delegate{Close();};
-            stack.Controls.Add(brand,0,1);stack.Controls.Add(shellStatusTitle,0,2);stack.Controls.Add(shellStatusDetail,0,3);stack.Controls.Add(close,0,4);
+            shellStatusClose=new Button{Text="Закрыть окно",AutoSize=true,MinimumSize=new Size(160,42),Anchor=AnchorStyles.None,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(74,41,116),ForeColor=Color.White,Margin=new Padding(8),Visible=failed};
+            shellStatusClose.FlatAppearance.BorderColor=Color.FromArgb(160,112,249);
+            shellStatusClose.Click+=delegate{Close();};
+            stack.Controls.Add(brand,0,1);stack.Controls.Add(shellStatusTitle,0,2);stack.Controls.Add(shellStatusDetail,0,3);stack.Controls.Add(shellStatusClose,0,4);
             shellStatusPanel.Controls.Add(stack);
             surface.Controls.Add(shellStatusPanel);
         }
+        shellStatusClose.Visible=failed;
         shellStatusTitle.Text=title;
         shellStatusDetail.Text=detail+(failed?(incognito||Shell.Contains("?")?"\nЗакройте это окно и откройте Glass снова.":"\nЗакройте окно и запустите Glass снова. Доступные сохранённые вкладки можно восстановить."):"");
         shellStatusPanel.BringToFront();
-        // Keep the native status readable and clickable even if the Chromium renderer is dead.
-        HideStartupCover();
+        // A genuine failure must remain readable and actionable even if the
+        // Chromium renderer is dead. During an ordinary load there is no second
+        // close/cancel page over the brand cover.
+        if(failed)HideStartupCover();
     }
     void FailShell(string reason){
         if(shellFailed||IsDisposed||Disposing)return;

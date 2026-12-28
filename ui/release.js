@@ -160,7 +160,8 @@ function releaseAction(action,arg){
         $('entries').querySelector('[data-act=moreResults]')?.focus({preventScroll:true});break;
     }
     case 'retry':{
-        const t=active();if(!t.failure)break;
+        const t=active();if(!t.failure||t.backgroundRetryPending)break;
+        delete t.backgroundRetryToken;
         delete t.failure;t.isLoading=true;t.keepSent=undefined;
         host('retryPage',{tabId:activeTabId,uri:t.uri});updateNavigationUI();drawTabs();position();break;
     }

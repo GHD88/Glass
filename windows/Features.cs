@@ -79,6 +79,9 @@ sealed partial class Glass {
             if(statDirty)Stats();
             if(dirty||downloads.Values.Any(d=>!d.observed||d.active))Transfers();
             ReleaseDetachedDownloadPages();
+#if !TEST
+            if(DateTime.UtcNow>=trackerFilterRetry)SyncTrackerFilters(false);
+#endif
             Sweep(false);
         };
         timer.Start();
@@ -102,12 +105,46 @@ sealed partial class Glass {
     void Stats(){
         statDirty=false;Send("protection",new{size=rules.Count,count=blocked});
     }
+    // Keep catch-all resource interception enabled only during protection.
+    // TEST still needs interception of locally hosted fixture responses.
+#if !TEST
+    readonly Dictionary<CoreWebView2,bool> trackerFilters=new Dictionary<CoreWebView2,bool>();
+    DateTime trackerFilterRetry=DateTime.MaxValue;
+    void ApplyTrackerFilter(CoreWebView2 core,bool enabled){
+        if(trackerFilters[core]==enabled)return;
+        if(enabled)core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
+        else core.RemoveWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
+        trackerFilters[core]=enabled;
+    }
+    void SyncTrackerFilters(bool notify){
+        bool failed=false;
+        foreach(var core in trackerFilters.Keys.ToArray()){
+            try{ApplyTrackerFilter(core,filter);}
+            catch(Exception){failed=true;}
+        }
+        trackerFilterRetry=failed?DateTime.UtcNow.AddSeconds(5):DateTime.MaxValue;
+        // Retry rejected registrations; never silently assume restoration.
+        if(failed&&filter&&notify)Note("Не удалось включить защиту в одной из вкладок. Повторяем подключение.");
+    }
+#endif
+    void SetTrackerFilter(bool enabled){
+        bool changed=filter!=enabled;
+        filter=enabled;
+        if(changed)decisions.Clear();
+#if !TEST
+        if(changed)SyncTrackerFilters(true);
+#endif
+    }
     void AttachFeatures(Page p,CoreWebView2 c,CoreWebView2Environment env){
 #if TEST
         c.SetVirtualHostNameToFolderMapping("sample.invalid", Path.Combine(Root,"testing"),CoreWebView2HostResourceAccessKind.Deny);
         c.SetVirtualHostNameToFolderMapping("sample-frame.invalid", Path.Combine(Root,"testing"),CoreWebView2HostResourceAccessKind.Allow);
-#endif
         c.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
+#else
+        trackerFilters.Add(c,false);
+        p.view.Disposed+=delegate{trackerFilters.Remove(c);};
+        ApplyTrackerFilter(c,filter);
+#endif
         c.WebResourceRequested+=(s,e)=>{
 #if TEST
             if(DownloadFlowFixtureResponse(e,env)||ForegroundPopupFixtureResponse(e,env))return;
@@ -157,14 +194,14 @@ sealed partial class Glass {
 #if TEST
             if(manual)Log("Suspend readiness "+playing+" "+Protected(p)+" visible "+p.view.Visible+" busy "+Busy(p));
 #endif
-            if(p.view.IsDisposed||p.navigation!=navigation||Protected(p)||playing!="false"||Busy(p))return;
+            if(p.view.IsDisposed||p.navigation!=navigation||p.view.Visible||Protected(p)||playing!="false"||Busy(p))return;
             p.checkVideo=false;
             bool asleep=await c.TrySuspendAsync();
 #if TEST
             if(manual)Log("Suspend response "+asleep+" protected "+Protected(p)+" busy "+Busy(p));
 #endif
             if(p.view.IsDisposed)return;
-            if(Protected(p)||Busy(p)){Resume(p);return;}
+            if(p.view.Visible||Protected(p)||Busy(p)){Resume(p);return;}
             if(asleep)Lean(p,true);
             Send("sleeping",new{tabId=p.id,asleep});
             if(!asleep&&manual)Note("Эту вкладку пока нельзя приостановить");
@@ -334,6 +371,7 @@ sealed partial class Glass {
             case "bumperGatewayModels":case "bumperGatewayChat":case "bumperGatewayCancel":BumperGateway(command,a);break;
             case "bumperGeminiStatus":case "bumperGeminiConfigure":case "bumperGeminiRemove":case "bumperGeminiAllow":case "bumperGeminiSelectModel":case "bumperGeminiModels":case "bumperGeminiChat":case "bumperGeminiCancel":case "bumperOfflineMode":BumperGemini(command,a);break;
             case "bumperSpeechPlay":case "bumperSpeechStop":BumperSpeechCommand(command,a);break;
+            case "voiceInputStatus":case "voiceInputStart":case "voiceInputStop":case "voicePackInstall":case "voicePackCancel":VoiceInputCommand(command,a);break;
             case "arcShotOcr":ArcShotOcr(Number(a,"request"),a);break;
             case "bumperRead":BumperRead(p,a);break;
             case "bumperCapture":BumperCapture(p,a);break;
@@ -350,7 +388,7 @@ sealed partial class Glass {
             case "sleepAll":Sweep(true);break;
             case "preferences":
                 Options(a);
-                minutes=Math.Max(0,Math.Min(120,Number(a,"rest")));filter=Convert.ToBoolean(a["filter"]);
+                minutes=Math.Max(0,Math.Min(120,Number(a,"rest")));SetTrackerFilter(Convert.ToBoolean(a["filter"]));
                 Stats();
                 break;
             case "source":ReadText(p,Convert.ToString(a["mode"]));break;

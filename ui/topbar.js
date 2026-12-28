@@ -46,7 +46,15 @@
    const count=String(roomTabs().length),span=tabSearch.querySelector('.gtTabsCount');
    if(span.textContent!==count)span.textContent=count;
    const body=document.body,classic=body.dataset.arcLayout==='classic'&&!body.classList.contains('vertical');
-   const demand=roomTabs().reduce((sum,[,tab])=>sum+(tab.pinned?40:112),0);
+   // Mirror renderStrip's grouping rules: one handle per group and only
+    // rendered member tabs (the active member remains visible when folded).
+    const groups=new Set();
+    let demand=0;
+    for(const [id,tab] of roomTabs()){
+      const group=liveGroup(tab);
+      if(group&&!groups.has(group)){groups.add(group);demand+=group.folded?34:16;}
+      if(!group?.folded||id===activeTabId)demand+=tab.pinned?40:112;
+    }
    const compact=classic&&demand+360>strip.clientWidth;
    if(body.classList.contains('classicTabsCrowded')!==compact){body.classList.toggle('classicTabsCrowded',compact);if(classic&&typeof fitStrip==='function')fitStrip()}
  }
@@ -172,7 +180,7 @@ window.topbar = {
   setPage(title) { $('page').textContent = title; },
   setLoading(p) { $('load').style.width = p >= 1 ? '0' : p * 260 + 'px'; },
   setPlayer(title, playing) { player.title = title; player.setAttribute('aria-label','Плеер · '+title); player.classList.toggle('playing',!!playing); window.glassArc?.queueTitle(); $('title').textContent = title; $('play').textContent = playing ? '❚❚' : '▶'; },
-  place
+  place,updateTabCount
 };
 
 function positionPlayer(){

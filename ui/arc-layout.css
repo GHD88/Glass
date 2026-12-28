@@ -5,7 +5,8 @@
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #left{border:1px solid var(--keyline);border-radius:16px;background:var(--surface);overflow:hidden;box-shadow:0 10px 24px #0002,inset 0 1px #ffffff10;min-height:0}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #bar{padding:4px 8px;min-height:45px;height:45px;background:transparent;border-bottom:1px solid var(--keyline)}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #address{border-radius:11px;background:color-mix(in srgb,var(--surface) 86%,var(--ink));border-color:var(--keyline)}
-.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #bookShelf{background:transparent;height:30px}
+/* Only Classic owns a horizontal bookmark row; the service rail keeps the same links. */
+.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #bookShelf{display:none!important}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #page{margin:4px 6px 6px;border-radius:4px;box-shadow:0 0 0 1px var(--keyline)}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #rail{position:relative;width:var(--arcRailWidth);padding:9px 10px 8px;border:0;background:transparent;backdrop-filter:none;gap:8px;min-height:0}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #railTabs{gap:4px}
@@ -21,7 +22,7 @@
 #arcRail,#arcSpace,#arcRailResize,#rail [data-act=arcCompact]{display:none}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #arcSpace{display:flex;justify-content:flex-start;gap:8px;border-radius:10px;padding:6px 8px;border:1px solid var(--keyline);background:var(--soft);min-width:0;font-size:13px}
 #arcSpace span:not(.arcSpaceDot,.ic){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.arcSpaceDot{width:9px;height:9px;background:var(--accent);border-radius:50%;box-shadow:0 0 7px var(--lit);flex:none}
+.arcSpaceDot{width:9px;height:9px;background:var(--workspace-dot,var(--accent));border-radius:50%;box-shadow:0 0 7px var(--lit);flex:none}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) .railHead{font-size:12px;gap:4px;padding-left:4px;color:var(--muted)}
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #rail [data-act=arcCompact]{display:inline-flex;margin:0;min-width:31px;--sz:15px}
 .pc04[data-arc-layout=arc] #arcRailResize{display:block;position:absolute;inset:12px -1px 12px auto;width:7px;cursor:ew-resize;touch-action:none;z-index:9;border-radius:8px}
@@ -42,6 +43,15 @@
 .pc04[data-arc-layout=compact] #rail{width:62px;padding:6px;gap:5px}
 .pc04[data-arc-layout=compact] #railTabs .tab>button:first-child{justify-content:center;padding:0}
 .pc04[data-arc-layout=compact] #railTabs .tab>button:first-child span:last-child:not(.ic),.pc04[data-arc-layout=compact] #railTabs .tab>button:not(:first-child),.pc04[data-arc-layout=compact] #railTabs .groupChip b,.pc04[data-arc-layout=compact] #rail #arcSpace span:not(.arcSpaceDot),.pc04[data-arc-layout=compact] #rail .railHead :is(b,#tabCount),.pc04[data-arc-layout=compact] #rail .railFoot,.pc04[data-arc-layout=compact] #remoteTabsRail{display:none!important}
+/* Keep the existing favorites button available in Compact when its service rail is off. */
+.pc04[data-arc-layout=compact]:not(.arcServicesOn) #rail .railFoot{display:flex!important;justify-content:center;padding-top:5px}
+.pc04[data-arc-layout=compact]:not(.arcServicesOn) #rail .railFoot button:not([data-act=favorites]){display:none}
+.pc04[data-arc-layout=compact]:not(.arcServicesOn) #rail .railFoot [data-act=favorites]{width:35px;min-width:35px}
+@media(max-width:820px){
+ .pc04[data-arc-layout=compact] #rail .railFoot{display:flex!important;justify-content:center;padding-top:5px}
+ .pc04[data-arc-layout=compact] #rail .railFoot button:not([data-act=favorites]){display:none}
+ .pc04[data-arc-layout=compact] #rail .railFoot [data-act=favorites]{width:35px;min-width:35px}
+}
 .pc04[data-arc-layout=compact] #rail #arcSpace{justify-content:center}
 .pc04[data-arc-layout=compact] #rail .railHead{flex-direction:column}
 .pc04[data-arc-layout=compact] #railTabs .groupChip{justify-content:center;min-width:0}
@@ -81,7 +91,6 @@
 .pc04.arcTopChrome #strip #bar #extensionPins{max-width:60px}
 .pc04.arcTopChrome #strip #bar #installFromStore{max-width:105px;overflow:hidden;padding-inline:5px}
 .pc04.arcTopChrome #strip #bar #installFromStore span:not(.ic){overflow:hidden;text-overflow:ellipsis}
-.pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]) #bookShelf:has(#bookLinks:empty){display:none}
 .pc04.arcSideChrome #rail #bar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:auto;min-height:0;gap:3px;padding:0 0 7px;border-bottom:1px solid var(--keyline);background:transparent}
 .pc04.arcSideChrome #rail #bar>button{width:100%;min-width:0;height:30px;border-radius:7px;--sz:15px}
 .pc04.arcSideChrome #rail #bar #address{grid-column:1/-1;width:100%;order:1;min-width:0}
@@ -89,8 +98,6 @@
 .pc04.arcSideChrome #rail #bar #addonButton,.pc04.arcSideChrome #rail #bar #translateButton,.pc04.arcSideChrome #rail #bar #transfers,.pc04.arcSideChrome #rail #bar #profileButton,.pc04.arcSideChrome #rail #bar #aiTool{order:2}
 .pc04.arcSideChrome #rail #bar #aiTool{font-size:0;min-width:0;padding:0;gap:0}
 .pc04.arcSideChrome #rail #bar #installFromStore,.pc04.arcSideChrome #rail #bar #extensionPins{grid-column:1/-1;order:3;max-width:100%}
-.pc04.arcSideChrome #rail #bookShelf{padding:0 0 5px}
-.pc04.arcSideChrome #rail #bookShelf>button{font-size:0;padding:0 6px;min-width:28px}
 .pc04[data-arc-layout=arctic] #arcRailResize{display:block;position:absolute;inset:12px -1px 12px auto;width:7px;cursor:ew-resize;touch-action:none;z-index:9;border-radius:8px}
 .arcLayoutChoice.arctic .arcLayoutMini{grid-template-columns:30% 1fr;grid-template-rows:1fr}
 .arcLayoutChoice.arctic .arcLayoutMini i:first-child{grid-column:auto}
@@ -108,9 +115,9 @@
   --arcFrame:8px;
 }
 :root.daylight .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]){
-  --arcChromeTop:color-mix(in srgb,var(--surface) 75%,var(--accent));
-  --arcChromeBottom:color-mix(in srgb,var(--surface) 94%,var(--accent));
-  --arcHomeShade:linear-gradient(165deg,#fff1 0%,#fffcf21c 75%,#fff5 100%);
+  --arcChromeTop:color-mix(in srgb,var(--surface) 86%,var(--accent));
+  --arcChromeBottom:color-mix(in srgb,var(--surface) 95%,var(--accent));
+  --arcHomeShade:linear-gradient(165deg,#201e2610,transparent 58%,#302c3510);
 }
 .pc04:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact])[data-surface=solid]{
   --arcChromeTop:color-mix(in srgb,var(--surface) 65%,var(--accent));
@@ -238,7 +245,7 @@
   border-radius:11px;box-shadow:inset 0 1px #ffffff0a;pointer-events:none;overflow:hidden;font-size:12px;color:var(--ink);
 }
 #arcArcticTitle .arcArcticSpace{display:flex;align-items:center;gap:6px;max-width:136px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;flex:0 1 auto}
-#arcArcticTitle .arcArcticSpace::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--lit);flex:none}
+#arcArcticTitle .arcArcticSpace::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--workspace-dot,var(--accent));box-shadow:0 0 6px var(--lit);flex:none}
 #arcArcticTitle .arcArcticCount{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;flex:none}
 #arcArcticTitle .arcArcticCount::before{content:"";width:10px;height:7px;border:1px solid currentColor;border-radius:2px;box-shadow:2px -2px 0 -1px var(--muted)}
 #arcArcticTitle .arcArcticPage{max-width:240px;padding-left:9px;border-left:1px solid var(--keyline);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px;min-width:0}
@@ -248,4 +255,17 @@
    No GPU texture overlay or page snapshot is needed. */
 @media(prefers-reduced-motion:no-preference){
  .pc04:not(.still,.eco) #rail.arcRailMotion{transition:width 200ms cubic-bezier(.22,.72,.24,1);overflow:hidden}
+}
+
+/* The bright translucent sidebar and solid sidebar share the same quiet daytime material. */
+:root.daylight .pc04:not(.private):is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact])[data-surface=solid]{
+  --arcChromeTop:color-mix(in srgb,var(--surface) 89%,var(--accent));
+  --arcChromeBottom:color-mix(in srgb,var(--surface) 95%,var(--accent));
+}
+:root.daylight .pc04:not(.private):is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact])[data-surface=clear]{
+  --arcChromeTop:color-mix(in srgb,var(--surface) 82%,var(--accent));
+  --arcChromeBottom:color-mix(in srgb,var(--surface) 92%,var(--accent));
+}
+:root.daylight .pc04:not(.private).customWall:is([data-arc-layout=arc],[data-arc-layout=arctic],[data-arc-layout=compact]){
+  --arcHomeShade:color-mix(in srgb,var(--panel) 66%,transparent);
 }

@@ -123,24 +123,18 @@ window.glassArc=(()=>{
       position();
     }
   }
-  // Every style shows the same top-level bookmarks and workspace quick
-  // links; keep their original actions, context commands and persistence.
+  // Same canonical winners and sequence as the ordinary bookmark bar. Folder
+  // entries remain in the full shelf, while this icon rail shows links only.
   function renderPins(){
     const list=$('arcServicePins');if(!list)return;
-    const focused=list.contains(document.activeElement)?[document.activeElement.dataset.act,document.activeElement.dataset.arg]:null;
-    const seen=new Set();
-    function entry(link,index,act){
-      if(!web(link.uri))return '';
-      const key=new URL(link.uri).href;if(seen.has(key))return '';seen.add(key);
-      const label=link.title||domain(link.uri);
-      return '<button type="button" class="arcService" data-act="'+act+'" data-arg="'+index+'" title="'+h(label)+' · правая кнопка для изменения" aria-label="'+h(label)+'">'+site(link)+'</button>';
-    }
-    const markup=incognito?'':space().quick.map((link,index)=>entry(link,index,'quick')).join('')+
-      topLevelMarks().map(link=>entry(link,bookmarkLinks.indexOf(link),'bookLink')).join('')+
-      button('addLink','plus','Закрепить ссылку');
+    const focused=list.contains(document.activeElement)?pinFocusKey(document.activeElement):'';
+    const markup=incognito?'':sharedPinEntries().filter(entry=>entry.act!=='markFolder').map(({act,arg,key,link})=>{
+      const label=markTitle(link);
+      return '<button type="button" class="arcService" data-act="'+act+'" data-arg="'+arg+'" data-pin-key="'+h(key)+'" title="'+h(label)+' · правая кнопка для изменения" aria-label="'+h(label)+'">'+site(link)+'</button>';
+    }).join('')+button('addLink','plus','Закрепить ссылку');
     if(list.pinMarkup===markup)return;
     list.pinMarkup=markup;list.innerHTML=markup;
-    if(focused)([...list.querySelectorAll('button')].find(b=>b.dataset.act===focused[0]&&b.dataset.arg===focused[1])||list.querySelector('[data-act=addLink]'))?.focus({preventScroll:true});
+    if(focused)restorePinFocus(list,focused,list.querySelector('[data-act=addLink]'));
   }
   function drawSpace(){
     if(!$('arcSpace'))return;
